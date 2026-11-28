@@ -40,7 +40,7 @@ requests; finance/accounting move them through a fixed workflow. Data lives in t
 | Role | Can |
 |---|---|
 | `พนักงาน` | submit requests, view table (national ID masked to last 4 digits) — **only for their registered branches** (`branchScope_`: getData, findRecord, saveRequest, location dropdown); no branch = no data |
-| `บัญชี` | + every workflow step, dashboard, all branches |
+| `บัญชี` | + every workflow step, dashboard, all branches; **user management for `พนักงาน` accounts only** (approve, block, add, edit, reset password, delete — `assertCanManageUser_`; never touches or grants `บัญชี`/`แอดมิน`); settings page shows only the user tab |
 | `แอดมิน` | + settings, users, config, sheet setup |
 
 | action | allowed from | to |

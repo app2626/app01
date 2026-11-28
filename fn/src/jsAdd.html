@@ -452,6 +452,7 @@ function loadSettingsData(sheetName) {
       let tr = document.createElement('tr');
       if (sheetName === 'Admin') {
         let pending = row[7] === 'รออนุมัติ';
+        let locked = isUserManagerOnly() && row[3] !== 'พนักงาน'; // บัญชี cannot touch แอดมิน / บัญชี accounts
         let contact = [row[4] ? '<div><i class="fa-regular fa-envelope me-1 text-muted"></i>' + escHtml(row[4]) + '</div>' : '',
           row[5] ? '<div><i class="fa-solid fa-phone me-1 text-muted"></i>' + escHtml(row[5]) + '</div>' : ''].join('') || '<span class="text-muted">-</span>';
         let blocked = row[7] === 'ระงับ';
@@ -464,19 +465,19 @@ function loadSettingsData(sheetName) {
           : blocked ? `<button class="btn btn-sm btn-outline-success me-1" onclick="setUserStatusRow(${index}, 'ใช้งาน')" title="เปิดใช้งาน" aria-label="เปิดใช้งาน"><i class="fa-solid fa-unlock"></i> เปิด</button>`
           : `<button class="btn btn-sm btn-outline-warning me-1" onclick="setUserStatusRow(${index}, 'ระงับ')" title="ระงับการเข้าใช้งาน" aria-label="ระงับการเข้าใช้งาน"><i class="fa-solid fa-ban"></i> บล็อค</button>`;
         tr.innerHTML = `
-          <td class="text-center">${pending ? `<input type="checkbox" class="form-check-input setting-check" value="${index}" onchange="updateBulkDelete('Admin')" aria-label="เลือก ${escHtml(row[0])}">` : ''}</td>
+          <td class="text-center">${pending && !locked ? `<input type="checkbox" class="form-check-input setting-check" value="${index}" onchange="updateBulkDelete('Admin')" aria-label="เลือก ${escHtml(row[0])}">` : ''}</td>
           <td class="fw-semibold">${escHtml(row[0])}</td>
           <td>${escHtml(row[2])}</td>
           <td class="small">${contact}</td>
           <td class="small">${splitBranches(row[6]).map(b => '<div>' + escHtml(b) + '</div>').join('') || '<span class="text-muted">-</span>'}</td>
           <td><span class="badge bg-primary">${escHtml(row[3])}</span></td>
           <td>${statusBadge}</td>
-          <td class="text-center text-nowrap">
+          <td class="text-center text-nowrap">${locked ? '<span class="small text-muted">เฉพาะแอดมิน</span>' : `
             ${pending ? `<button class="btn btn-sm btn-success me-1" onclick="approveUserRow(${index})" title="อนุมัติ"><i class="fa-solid fa-user-check"></i> อนุมัติ</button>` : ''}
             ${toggleBtn}
             <button class="btn btn-sm btn-outline-primary me-1" onclick="editSetting('${sheetName}', ${index})" title="แก้ไข" aria-label="แก้ไข"><i class="fa-solid fa-pen"></i></button>
             <button class="btn btn-sm btn-outline-secondary me-1" onclick="resetUserPassword(${index})" title="รีเซ็ตรหัสผ่าน" aria-label="รีเซ็ตรหัสผ่าน"><i class="fa-solid fa-key"></i></button>
-            <button class="btn btn-sm btn-outline-danger" onclick="deleteSetting('${sheetName}', ${index})" title="${pending ? 'ปฏิเสธ / ลบ' : 'ลบ'}" aria-label="ลบ"><i class="fa-solid fa-trash"></i></button>
+            <button class="btn btn-sm btn-outline-danger" onclick="deleteSetting('${sheetName}', ${index})" title="${pending ? 'ปฏิเสธ / ลบ' : 'ลบ'}" aria-label="ลบ"><i class="fa-solid fa-trash"></i></button>`}
           </td>
         `;
       } else {
@@ -558,9 +559,22 @@ function approveUserRow(index) {
 }
 
 function loadAllSettings() {
+  let limited = isUserManagerOnly();
+  // บัญชี: only the user tab (location is loaded for the branch picker, its tab stays hidden)
+  document.querySelectorAll('#adminTabs .nav-item').forEach(li => {
+    li.style.display = (!limited || li.querySelector('#admin-tab')) ? '' : 'none';
+  });
+  if (limited) {
+    bootstrap.Tab.getOrCreateInstance(document.getElementById('admin-tab')).show();
+    ['Admin', 'location'].forEach(sheet => loadSettingsData(sheet));
+    return;
+  }
   loadGeneralConfig();
   ['Admin', 'location', 'Product', 'Premium', 'guarantee', 'Finance'].forEach(sheet => loadSettingsData(sheet));
 }
+
+/** Roles the current user may give an account: บัญชี creates / keeps พนักงาน only. */
+function assignableRoles() { return isUserManagerOnly() ? ['พนักงาน'] : ['พนักงาน', 'บัญชี', 'แอดมิน']; }
 
 // ---- สร้าง Sheet ทั้งหมด ----
 function initAllSheets() {
@@ -747,7 +761,7 @@ function editSetting(sheetName, rowIndex) {
          </select>
        </div>
        <select id="swal-edit-role" class="swal2-select w-75 mt-3">
-         ${['พนักงาน', 'บัญชี', 'แอดมิน'].map(r => `<option value="${r}"${r === row[3] ? ' selected' : ''}>${r}</option>`).join('')}
+         ${assignableRoles().map(r => `<option value="${r}"${r === row[3] ? ' selected' : ''}>${r}</option>`).join('')}
        </select>`
     : `<input id="swal-edit-name" class="swal2-input" value="${escHtml(row[0])}">
        <div class="small text-muted mt-2">${sheetName === 'location'
@@ -919,9 +933,7 @@ function addSetting(sheetName) {
       <input id="swal-input2" type="password" class="swal2-input" placeholder="Password (อย่างน้อย 6 ตัวอักษร)">
       <input id="swal-input3" class="swal2-input" placeholder="ชื่อผู้ใช้งาน">
       <select id="swal-input4" class="swal2-select w-75 mt-3">
-        <option value="พนักงาน">พนักงาน</option>
-        <option value="บัญชี">บัญชี</option>
-        <option value="แอดมิน">แอดมิน</option>
+        ${assignableRoles().map(r => `<option value="${r}">${r}</option>`).join('')}
       </select>
       <div class="text-start w-75 mx-auto mt-3">
         <label for="swal-input-branch" class="small text-muted mb-1">สาขา (พนักงานเห็นเฉพาะข้อมูลสาขาที่เลือก)</label>

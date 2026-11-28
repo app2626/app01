@@ -145,9 +145,9 @@ function settingsSheet_(sheetName) {
   return sheet;
 }
 
-/** Public (แอดมิน). Admin rows come back without the password. */
+/** Public (แอดมิน; บัญชี may read Admin + location for user management). Admin rows come back without the password. */
 function getSettingsData(token, sheetName) {
-  requireSession_(token, [ROLES.ADMIN]);
+  requireSession_(token, (sheetName === 'Admin' || sheetName === 'location') ? userManagerRoles_() : [ROLES.ADMIN]);
   var sheet = settingsSheet_(sheetName);
   var data = sheet.getDataRange().getDisplayValues().slice(1);
   if (sheetName === 'Admin') {
@@ -160,9 +160,9 @@ function getSettingsData(token, sheetName) {
   return data;
 }
 
-/** Public (แอดมิน). */
+/** Public (แอดมิน; บัญชี may add พนักงาน accounts). */
 function addSettingData(token, sheetName, rowData) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : [ROLES.ADMIN]);
   var sheet = settingsSheet_(sheetName);
   var rawBranches = (rowData || [])[6]; // Admin: array of branch names
   rowData = (rowData || []).map(function (v) { return String(v == null ? '' : v).trim(); });
@@ -174,6 +174,7 @@ function addSettingData(token, sheetName, rowData) {
       if (!rowData[1] || rowData[1].length < 6) throw new Error('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร');
       var roles = [ROLES.ADMIN, ROLES.ACC, ROLES.STAFF];
       if (roles.indexOf(rowData[3]) < 0) throw new Error('สิทธิ์ไม่ถูกต้อง');
+      assertCanManageUser_(me, null, rowData[3], true);
       var branches = normalizeBranches_(rawBranches, true);
       if (rowData[3] === ROLES.STAFF && !branches) throw new Error('พนักงานต้องมีสาขาอย่างน้อย 1 สาขา');
       fillBlankHeaders_(sheet, ADMIN_HEADERS);
@@ -229,9 +230,9 @@ function addSettingDataBulk(token, sheetName, names) {
   return res;
 }
 
-/** Public (แอดมิน). Deletes only if column A still holds expectedKey (protects against stale screens). */
+/** Public (แอดมิน; บัญชี may delete พนักงาน accounts). Deletes only if column A still holds expectedKey (protects against stale screens). */
 function deleteSettingData(token, sheetName, rowIndex, expectedKey) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : [ROLES.ADMIN]);
   var sheet = settingsSheet_(sheetName);
   withLock_(function () {
     var rowNum = Number(rowIndex) + 2;
@@ -241,6 +242,7 @@ function deleteSettingData(token, sheetName, rowIndex, expectedKey) {
     }
     if (sheetName === 'Admin') {
       var target = findUser_(expectedKey);
+      assertCanManageUser_(me, target);
       var admins = activeAdmins_();
       if (target && target.role === ROLES.ADMIN && isActiveUser_(target) && admins.length <= 1) throw new Error('ต้องมีแอดมินอย่างน้อย 1 คน');
     }
@@ -290,13 +292,13 @@ function deleteSettingDataBulk(token, sheetName, names) {
 }
 
 /**
- * Public (แอดมิน). Edits one settings row if column A still holds expectedKey.
+ * Public (แอดมิน; บัญชี may edit พนักงาน accounts, keeping them พนักงาน). Edits one settings row if column A still holds expectedKey.
  * List sheets: rowData[0] is the new name. Admin: username and password are kept
  * (password has its own reset); rowData[2] = display name, rowData[3] = role.
  * Existing Data rows keep the name they were saved with.
  */
 function updateSettingData(token, sheetName, rowIndex, expectedKey, rowData) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : [ROLES.ADMIN]);
   var sheet = settingsSheet_(sheetName);
   var rawBranches = (rowData || [])[6]; // Admin: array of branch names (relief staff)
   rowData = (rowData || []).map(function (v) { return String(v == null ? '' : v).trim(); });
@@ -312,6 +314,7 @@ function updateSettingData(token, sheetName, rowIndex, expectedKey, rowData) {
       var roles = [ROLES.ADMIN, ROLES.ACC, ROLES.STAFF];
       if (roles.indexOf(rowData[3]) < 0) throw new Error('สิทธิ์ไม่ถูกต้อง');
       var target = findUser_(key);
+      assertCanManageUser_(me, target, rowData[3]);
       before = target;
       var admins = activeAdmins_();
       if (target && target.role === ROLES.ADMIN && isActiveUser_(target) && rowData[3] !== ROLES.ADMIN && admins.length <= 1) {
@@ -405,18 +408,19 @@ function renameBranch_(oldName, newName) {
   return { accounts: accounts, requests: requests };
 }
 
-/** Public (แอดมิน). */
+/** Public (แอดมิน; บัญชี for พนักงาน accounts). */
 function resetPassword(token, username, newPwd) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, userManagerRoles_());
   newPwd = String(newPwd || '');
   if (newPwd.length < 6) throw new Error('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร');
   var target = withLock_(function () {
     var user = findUser_(username);
     if (!user) throw new Error('ไม่พบผู้ใช้งาน');
+    assertCanManageUser_(me, user);
     SpreadsheetApp.getActive().getSheetByName('Admin').getRange(user.rowNum, 2).setValue(hashPassword_(newPwd));
     return user.username;
   });
-  audit_(me, 'รีเซ็ตรหัสผ่าน', target, 'โดยแอดมิน');
+  audit_(me, 'รีเซ็ตรหัสผ่าน', target, 'โดย' + me.role);
   return true;
 }
 

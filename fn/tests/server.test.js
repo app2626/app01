@@ -122,7 +122,7 @@ console.log('== REGISTER');
   t('short password rejected', () => throws(() => ctx.register(reg({ empId: 'E5', password: '123' })), /6/));
   t('bad employee id rejected', () => throws(() => ctx.register(reg({ empId: 'a b<' })), /รหัสพนักงาน/));
   t('missing name rejected', () => throws(() => ctx.register(reg({ empId: 'E6', name: ' ' })), /ชื่อ/));
-  t('approveUser needs admin', () => { throws(() => ctx.approveUser('', 'E1001'), /AUTH_REQUIRED/); throws(() => ctx.approveUser(g.tok('acc1'), 'E1001'), /FORBIDDEN/); });
+  t('approveUser needs a user manager', () => { throws(() => ctx.approveUser('', 'E1001'), /AUTH_REQUIRED/); throws(() => ctx.approveUser(g.tok('staff1'), 'E1001'), /FORBIDDEN/); });
   t('approved user can log in as staff', () => { ctx.approveUser(admin, 'E1001'); eq(row('E1001')[7], 'ใช้งาน'); const s = ctx.login('E1001', 'secret12'); eq(s.role, 'พนักงาน'); eq(s.name, 'สมหญิง ใจดี'); });
   t('session dies when set back to pending', () => { const tk = ctx.login('E1001', 'secret12').token; row('E1001')[7] = 'รออนุมัติ'; throws(() => ctx.requireSession_(tk), /AUTH_REQUIRED/); row('E1001')[7] = 'ใช้งาน'; });
   t('dropdown data carries my profile for the request form', () => {
@@ -140,7 +140,7 @@ console.log('== REGISTER');
     ok(ctx.login('M2', 'secret12'));
   });
   t('approveUsers needs admin and a list', () => {
-    throws(() => ctx.approveUsers(g.tok('acc1'), ['M1']), /FORBIDDEN/);
+    throws(() => ctx.approveUsers(g.tok('staff1'), ['M1']), /FORBIDDEN/);
     throws(() => ctx.approveUsers(admin, []), /เลือก/);
   });
   t('legacy 4-column users still log in', () => ok(ctx.login('staff1', 'staffpw')));
@@ -171,7 +171,7 @@ console.log('== BLOCK USERS');
   const g = fixture(); const { ctx, sheets } = g;
   const admin = g.tok('admin1');
   const row = u => sheets.Admin.rows.find(r => String(r[0]).replace(/^'/, '') === u);
-  t('block needs admin', () => { throws(() => ctx.setUserStatus('', 'staff1', 'ระงับ'), /AUTH_REQUIRED/); throws(() => ctx.setUserStatus(g.tok('acc1'), 'staff1', 'ระงับ'), /FORBIDDEN/); });
+  t('block needs a user manager', () => { throws(() => ctx.setUserStatus('', 'staff1', 'ระงับ'), /AUTH_REQUIRED/); throws(() => ctx.setUserStatus(g.tok('staff1'), 'staff1', 'ระงับ'), /FORBIDDEN/); });
   t('blocking ends the session at once and stops login', () => {
     const tk = g.tok('staff1');
     eq(ctx.setUserStatus(admin, 'staff1', 'ระงับ'), { username: 'staff1', status: 'ระงับ' });
@@ -450,6 +450,66 @@ console.log('== TRUST');
   });
 }
 
+// ===================== บัญชี manages staff accounts =====================
+console.log('== USER MANAGEMENT BY บัญชี');
+{
+  const g = fixture(); const { ctx, sheets } = g;
+  const admin = g.tok('admin1'), acc = g.tok('acc1'), staff = g.tok('staff1');
+  g.seedAdmin(['acc2', 'acc2pw', 'บัญชีสอง', 'บัญชี']);
+  sheets.location.appendRow(['สาขา A']);
+  const reg = o => Object.assign({ empId: 'N1', name: 'ใหม่ ลงทะเบียน', email: 'n1@x.co', phone: '0812345678', branches: ['สาขา A'], password: 'secret12' }, o || {});
+  const row = id => sheets.Admin.rows.find(r => String(r[0]).replace(/^'/, '') === id);
+  const idx = id => ctx.getSettingsData(acc, 'Admin').findIndex(r => String(r[0]).replace(/^'/, '') === id);
+  t('บัญชี can read users and locations, not other lists or config', () => {
+    ok(ctx.getSettingsData(acc, 'Admin').length >= 4); ok(Array.isArray(ctx.getSettingsData(acc, 'location')));
+    throws(() => ctx.getSettingsData(acc, 'Product'), /FORBIDDEN/); throws(() => ctx.getConfigProperties(acc), /FORBIDDEN/);
+    throws(() => ctx.getSettingsData(staff, 'Admin'), /FORBIDDEN/);
+  });
+  t('บัญชี approves a pending sign-up (single and bulk)', () => {
+    ctx.register(reg()); ctx.register(reg({ empId: 'N2', email: 'n2@x.co' }));
+    ctx.approveUser(acc, 'N1'); eq(row('N1')[7], 'ใช้งาน');
+    eq(ctx.approveUsers(acc, ['N2']), { approved: ['N2'], skipped: 0 });
+  });
+  t('บัญชี bulk approve skips non-staff pending rows', () => {
+    g.seedAdmin(['P9', 'x', 'pend acc', 'บัญชี', '', '', '', 'รออนุมัติ']);
+    eq(ctx.approveUsers(acc, ['P9']), { approved: [], skipped: 1 }); eq(row('P9')[7], 'รออนุมัติ');
+    throws(() => ctx.approveUser(acc, 'P9'), /เฉพาะบัญชีพนักงาน/);
+  });
+  t('บัญชี blocks / unblocks staff', () => {
+    ctx.setUserStatus(acc, 'staff1', 'ระงับ'); eq(row('staff1')[7], 'ระงับ');
+    ctx.setUserStatus(acc, 'staff1', 'ใช้งาน'); ok(ctx.login('staff1', 'staffpw'));
+  });
+  t('บัญชี cannot block แอดมิน or another บัญชี', () => {
+    throws(() => ctx.setUserStatus(acc, 'admin1', 'ระงับ'), /เฉพาะบัญชีพนักงาน/);
+    throws(() => ctx.setUserStatus(acc, 'acc2', 'ระงับ'), /เฉพาะบัญชีพนักงาน/);
+  });
+  t('บัญชี adds a staff account but not บัญชี / แอดมิน', () => {
+    ctx.addSettingData(acc, 'Admin', ['S50', 'pass123', 'พนักงานใหม่', 'พนักงาน', '', '', ['สาขา A']]); eq(row('S50')[3], 'พนักงาน');
+    throws(() => ctx.addSettingData(acc, 'Admin', ['X1', 'pass123', 'x', 'แอดมิน', '', '', ['สาขา A']]), /เฉพาะบัญชีพนักงาน/);
+    throws(() => ctx.addSettingData(acc, 'Admin', ['X2', 'pass123', 'x', 'บัญชี', '', '', []]), /เฉพาะบัญชีพนักงาน/);
+    ok(!row('X1') && !row('X2'));
+    throws(() => ctx.addSettingData(acc, 'location', ['สาขา Z']), /FORBIDDEN/);
+  });
+  t('บัญชี edits staff but cannot promote, nor edit แอดมิน', () => {
+    ctx.updateSettingData(acc, 'Admin', idx('S50'), 'S50', ['S50', '', 'ชื่อใหม่', 'พนักงาน', '', '', ['สาขา A']]); eq(row('S50')[2], 'ชื่อใหม่');
+    throws(() => ctx.updateSettingData(acc, 'Admin', idx('S50'), 'S50', ['S50', '', 'ชื่อใหม่', 'แอดมิน', '', '', ['สาขา A']]), /เฉพาะบัญชีพนักงาน/);
+    eq(row('S50')[3], 'พนักงาน');
+    throws(() => ctx.updateSettingData(acc, 'Admin', idx('admin1'), 'admin1', ['admin1', '', 'x', 'แอดมิน', '', '', []]), /เฉพาะบัญชีพนักงาน/);
+    throws(() => ctx.updateSettingData(acc, 'location', 0, 'สาขา A', ['สาขา B']), /FORBIDDEN/);
+  });
+  t('บัญชี resets a staff password, not an แอดมิน one', () => {
+    ctx.resetPassword(acc, 'S50', 'newpass9'); ok(ctx.login('S50', 'newpass9'));
+    throws(() => ctx.resetPassword(acc, 'admin1', 'hijack99'), /เฉพาะบัญชีพนักงาน/); ok(ctx.login('admin1', 'adminpw'));
+    throws(() => ctx.resetPassword(staff, 'S50', 'newpass9'), /FORBIDDEN/);
+  });
+  t('บัญชี deletes staff, not แอดมิน / บัญชี', () => {
+    throws(() => ctx.deleteSettingData(acc, 'Admin', idx('acc2'), 'acc2'), /เฉพาะบัญชีพนักงาน/); ok(row('acc2'));
+    ctx.deleteSettingData(acc, 'Admin', idx('S50'), 'S50'); ok(!row('S50'));
+    throws(() => ctx.deleteSettingData(acc, 'location', 0, 'สาขา A'), /FORBIDDEN/);
+  });
+  t('แอดมิน still manages every role', () => { ctx.setUserStatus(admin, 'acc2', 'ระงับ'); ctx.setUserStatus(admin, 'acc2', 'ใช้งาน'); ctx.resetPassword(admin, 'acc2', 'acc2new1'); });
+}
+
 // ===================== Task 3: guards, settings, config =====================
 console.log('== GUARDS / SETTINGS');
 {
@@ -457,8 +517,8 @@ console.log('== GUARDS / SETTINGS');
   const admin = g.tok('admin1'), acc = g.tok('acc1'), staff = g.tok('staff1');
   const lastRow = n => sheets[n].rows[sheets[n].getLastRow() - 1];
   const adminOnly = {
-    getConfigProperties: [], setConfigProperties: [{}], getSettingsData: ['location'], addSettingData: ['location', ['x']],
-    deleteSettingData: ['location', 0, 'x'], updateSettingData: ['location', 0, 'x', ['y']], addSettingDataBulk: ['location', ['a']], deleteSettingDataBulk: ['location', ['a']], resetPassword: ['staff1', 'newpass1'], initializeAllSheets: [],
+    getConfigProperties: [], setConfigProperties: [{}], getSettingsData: ['Product'], addSettingData: ['location', ['x']],
+    deleteSettingData: ['location', 0, 'x'], updateSettingData: ['location', 0, 'x', ['y']], addSettingDataBulk: ['location', ['a']], deleteSettingDataBulk: ['location', ['a']], initializeAllSheets: [],
   };
   const anyRole = { getAllDropdownData: [] };
   Object.keys(Object.assign({}, adminOnly, anyRole)).forEach(fn => {

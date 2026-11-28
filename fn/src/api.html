@@ -146,12 +146,19 @@ function showError(err, title) {
   Swal.fire(title || 'เกิดข้อผิดพลาด', msg, 'error');
 }
 
+/** บัญชี sees only the user tab of the settings page, and manages พนักงาน accounts only (server enforces it). */
+function isUserManagerOnly() { return userRole === 'บัญชี'; }
+
 function applyRoleUI(role, name) {
   userRole = role || '';
   userDisplayName = name || '';
   $('.logout').show();
   $('.table-only').show();
   $('.admin-only').toggle(role === 'แอดมิน');
+  $('.usermgr-only').toggle(role === 'แอดมิน' || role === 'บัญชี'); // บัญชี: approve / manage staff accounts
+  $('.settings-label').text(role === 'บัญชี' ? 'จัดการสมาชิก' : 'ตั้งค่าระบบ');
+  $('.settings-label-short').text(role === 'บัญชี' ? 'สมาชิก' : 'ตั้งค่า');
+  $('#settings-sub').text(role === 'บัญชี' ? 'อนุมัติ ระงับ แก้ไข และรีเซ็ตรหัสผ่านบัญชีพนักงาน' : 'การแจ้งเตือน ผู้ใช้งาน และรายการตัวเลือกในแบบฟอร์ม');
   $('.dashboard-only').toggle(role === 'แอดมิน' || role === 'บัญชี');
   $('#msg-user-name').text(userDisplayName);
   $('#msg-user-role').text(userRole);

@@ -63,8 +63,8 @@
       <a href="#" data-view="table-view" class="side-link table-only" style="display:none;" onclick="switchView('table-view'); return false;"><i class="fa-solid fa-list-check"></i> รายการคำขอ</a>
       <a href="#" data-view="form-view" class="side-link" onclick="switchView('form-view'); return false;"><i class="fa-solid fa-circle-plus"></i> สร้างคำขอ</a>
       <a href="#" data-view="dashboard-view" class="side-link dashboard-only" style="display:none;" onclick="switchView('dashboard-view'); return false;"><i class="fa-solid fa-chart-column"></i> แดชบอร์ด</a>
-      <div class="menu-title admin-only" style="display:none;">ผู้ดูแลระบบ</div>
-      <a href="#" data-view="admin-view" class="side-link admin-only" style="display:none;" onclick="switchView('admin-view'); return false;"><i class="fa-solid fa-sliders"></i> ตั้งค่าระบบ</a>
+      <div class="menu-title usermgr-only" style="display:none;">ผู้ดูแลระบบ</div>
+      <a href="#" data-view="admin-view" class="side-link usermgr-only" style="display:none;" onclick="switchView('admin-view'); return false;"><i class="fa-solid fa-sliders"></i> <span class="settings-label">ตั้งค่าระบบ</span></a>
     </nav>
     <div class="side-foot logout" style="display:none;">
       <button class="btn btn-link btn-sm w-100 text-decoration-none mb-1" type="button" onclick="showInstallHelp()"><i class="fa-solid fa-mobile-screen me-1"></i> ติดตั้งบนมือถือ</button>
@@ -100,7 +100,7 @@
   <a href="#" data-view="table-view" class="table-only" style="display:none;" onclick="switchView('table-view'); return false;"><i class="fa-solid fa-list-check"></i><span>รายการ</span></a>
   <a href="#" data-view="form-view" onclick="switchView('form-view'); return false;"><i class="fa-solid fa-circle-plus"></i><span>สร้างคำขอ</span></a>
   <a href="#" data-view="dashboard-view" class="dashboard-only" style="display:none;" onclick="switchView('dashboard-view'); return false;"><i class="fa-solid fa-chart-column"></i><span>แดชบอร์ด</span></a>
-  <a href="#" data-view="admin-view" class="admin-only" style="display:none;" onclick="switchView('admin-view'); return false;"><i class="fa-solid fa-sliders"></i><span>ตั้งค่า</span></a>
+  <a href="#" data-view="admin-view" class="usermgr-only" style="display:none;" onclick="switchView('admin-view'); return false;"><i class="fa-solid fa-sliders"></i><span class="settings-label-short">ตั้งค่า</span></a>
 </nav>
 
 
@@ -612,8 +612,8 @@
   <section id="admin-view" style="display: none;">
     <div class="page-head">
       <div>
-        <h1>ตั้งค่าระบบ</h1>
-        <p>การแจ้งเตือน ผู้ใช้งาน และรายการตัวเลือกในแบบฟอร์ม</p>
+        <h1 class="settings-label">ตั้งค่าระบบ</h1>
+        <p id="settings-sub">การแจ้งเตือน ผู้ใช้งาน และรายการตัวเลือกในแบบฟอร์ม</p>
       </div>
       <button class="btn btn-light" onclick="switchView('table-view')"><i class="fa-solid fa-arrow-left me-1"></i> กลับไปหน้ารายการ</button>
     </div>
@@ -840,7 +840,7 @@
       document.getElementById('appSidebar').classList.toggle('d-none', !inApp);
       document.getElementById('appSidebar').classList.toggle('d-lg-flex', inApp);
       document.getElementById('bottomNav').style.display = inApp ? '' : 'none';
-      var titles = { 'table-view': 'รายการคำขออนุมัติ', 'form-view': 'สร้างคำขออนุมัติ', 'dashboard-view': 'แดชบอร์ด', 'admin-view': 'ตั้งค่าระบบ' };
+      var titles = { 'table-view': 'รายการคำขออนุมัติ', 'form-view': 'สร้างคำขออนุมัติ', 'dashboard-view': 'แดชบอร์ด', 'admin-view': isUserManagerOnly() ? 'จัดการสมาชิก' : 'ตั้งค่าระบบ' };
       document.getElementById('topbarTitle').textContent = titles[viewId] || 'FN+ Consignment';
       if(viewId === 'login-view' || viewId === '') {
         document.getElementById('mainNavbar').style.display = 'none';

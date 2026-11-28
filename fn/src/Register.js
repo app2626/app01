@@ -93,23 +93,39 @@ function register(form) {
   return { status: ACCOUNT_STATUS.PENDING };
 }
 
+/** Roles that may approve / block / edit accounts. A function: ROLES lives in another file. */
+function userManagerRoles_() { return [ROLES.ADMIN, ROLES.ACC]; }
+
+/**
+ * แอดมิน may manage any account. บัญชี may manage พนักงาน accounts only: it can never touch an
+ * แอดมิน or บัญชี account (no blocking, editing, password reset or delete) and never grant those
+ * roles, so it cannot raise its own rights or take over a higher account.
+ * `target` = the existing account (pass null for a new one), `newRole` = role being set (optional).
+ */
+function assertCanManageUser_(me, target, newRole, isNew) {
+  if (me.role === ROLES.ADMIN) return;
+  var ok = (isNew || (target && target.role === ROLES.STAFF)) && (!newRole || newRole === ROLES.STAFF);
+  if (!ok) throw new Error('สิทธิ์บัญชีจัดการได้เฉพาะบัญชีพนักงาน');
+}
+
 /** แอดมิน accounts that can actually log in (blocked / pending ones do not count). */
 function activeAdmins_() {
   return readUsers_().filter(function (u) { return u.role === ROLES.ADMIN && isActiveUser_(u); });
 }
 
 /**
- * Public (แอดมิน). Block (ระงับ) or re-open (ใช้งาน) an account. Blocking takes effect on the
+ * Public (แอดมิน, บัญชี for staff). Block (ระงับ) or re-open (ใช้งาน) an account. Blocking takes effect on the
  * user's next server call, because requireSession_ re-reads the status every time.
  * An admin cannot block themself, so at least one active admin always remains.
  */
 function setUserStatus(token, username, status) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, userManagerRoles_());
   status = String(status == null ? '' : status).trim();
   if (status !== ACCOUNT_STATUS.ACTIVE && status !== ACCOUNT_STATUS.BLOCKED) throw new Error('สถานะบัญชีไม่ถูกต้อง');
   var res = withLock_(function () {
     var u = findUser_(username);
     if (!u) throw new Error('ไม่พบผู้ใช้งาน');
+    assertCanManageUser_(me, u);
     if (status === ACCOUNT_STATUS.BLOCKED && u.username === me.username) throw new Error('ไม่สามารถระงับบัญชีของตัวเองได้');
     if (status === ACCOUNT_STATUS.BLOCKED && u.role === ROLES.ADMIN && isActiveUser_(u) && activeAdmins_().length <= 1) {
       throw new Error('ต้องมีแอดมินที่ใช้งานได้อย่างน้อย 1 คน');
@@ -123,27 +139,35 @@ function setUserStatus(token, username, status) {
   return res;
 }
 
-/** Public (แอดมิน). Activates one account (also re-activates one that is not pending). */
+/** Public (แอดมิน, บัญชี for staff). Activates one account (also re-activates one that is not pending). */
 function approveUser(token, username) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
-  if (!findUser_(username)) throw new Error('ไม่พบผู้ใช้งาน');
+  var me = requireSession_(token, userManagerRoles_());
+  var target = findUser_(username);
+  if (!target) throw new Error('ไม่พบผู้ใช้งาน');
+  assertCanManageUser_(me, target);
   activateUsers_([username], false).forEach(function (u) { audit_(me, 'อนุมัติบัญชี', u, ''); });
   return true;
 }
 
 /**
- * Public (แอดมิน). Approves the ticked รออนุมัติ accounts in one go; names that are unknown or
- * already active are skipped. Returns { approved: string[], skipped: number }.
+ * Public (แอดมิน, บัญชี for staff). Approves the ticked รออนุมัติ accounts in one go; names that are unknown or
+ * already active (or, for บัญชี, not พนักงาน) are skipped. Returns { approved: string[], skipped: number }.
  */
 function approveUsers(token, usernames) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, userManagerRoles_());
   usernames = Array.isArray(usernames) ? usernames : [];
   if (usernames.length > BULK_MAX_) throw new Error('อนุมัติได้ครั้งละไม่เกิน 2,000 รายการ');
   var want = {};
   usernames.forEach(function (v) { var n = String(v == null ? '' : v).trim(); if (n) want[n] = true; });
   var names = Object.keys(want);
   if (!names.length) throw new Error('กรุณาเลือกบัญชีที่ต้องการอนุมัติ');
-  var approved = activateUsers_(names, true);
+  var allowed = names;
+  if (me.role !== ROLES.ADMIN) {
+    var staff = {};
+    readUsers_().forEach(function (u) { if (u.role === ROLES.STAFF) staff[u.username] = true; });
+    allowed = names.filter(function (n) { return staff[n]; });
+  }
+  var approved = allowed.length ? activateUsers_(allowed, true) : [];
   approved.forEach(function (u) { audit_(me, 'อนุมัติบัญชี', u, ''); });
   return { approved: approved, skipped: names.length - approved.length };
 }
