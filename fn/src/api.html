@@ -97,6 +97,10 @@ function promptRelogin() {
     cancelButtonText: 'ยกเลิก',
     allowOutsideClick: false,
     showLoaderOnConfirm: true,
+    didOpen: function () { // "จดจำฉัน" on the login page: prefill the username
+      var u = storageGet('fnRememberUser');
+      if (u) { document.getElementById('relogin-user').value = u; document.getElementById('relogin-pass').focus(); }
+    },
     preConfirm: function () {
       var u = document.getElementById('relogin-user').value;
       var p = document.getElementById('relogin-pass').value;

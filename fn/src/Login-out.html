@@ -3,6 +3,7 @@ $(document).ready(function () {
   // Pre-2026-11 builds kept the role in localStorage with no server session; drop those keys.
   storageRemove('userName');
   storageRemove('userRole');
+  fillRememberedUser();
 
   if (!getToken()) {
     switchView('login-view');
@@ -25,16 +26,20 @@ $(document).ready(function () {
 
 function login() {
   $('#login-error').hide();
+  setPasswordVisible('password', false); // a text-type field is not offered to the password manager
   loadingStart();
   var username = $('#username').val();
   var pwd = $('#password').val();
   runServer('login', [username, pwd]).then(function (s) {
-    $('#password').val('');
     if (!s) {
       loadingEnd();
       $('#login-error').show();
       return;
     }
+    rememberUser(username);
+    // Clear only after a success, once the browser's password manager has seen the filled form
+    // (Chrome / Safari offer "save password" when the form disappears after a submit).
+    setTimeout(function () { $('#password').val(''); }, 0);
     saveSession(s);
     applyRoleUI(s.role, s.name);
     switchView('table-view');
@@ -43,6 +48,41 @@ function login() {
   }).catch(function (err) {
     showError(err, 'ไม่สามารถเข้าสู่ระบบได้');
   });
+}
+
+// ---------- Remember me / show password ----------
+// Only the username is kept here; the password is never written to localStorage:
+// saving it is left to the browser's own password manager (encrypted, per OS account).
+var REMEMBER_KEY = 'fnRememberUser';
+
+function fillRememberedUser() {
+  var u = storageGet(REMEMBER_KEY) || '';
+  $('#remember-me').prop('checked', !!u);
+  if (u && !$('#username').val()) $('#username').val(u);
+}
+
+function rememberUser(username) {
+  if ($('#remember-me').prop('checked') && username) storageSet(REMEMBER_KEY, String(username).trim());
+  else storageRemove(REMEMBER_KEY);
+}
+
+function setPasswordVisible(id, show) {
+  var input = document.getElementById(id);
+  if (!input) return;
+  input.type = show ? 'text' : 'password';
+  var btn = input.parentNode.querySelector('.pw-toggle');
+  if (!btn) return;
+  var label = show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน';
+  btn.setAttribute('aria-label', label); btn.title = label;
+  btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  btn.innerHTML = show ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>';
+}
+
+function togglePassword(id) {
+  var input = document.getElementById(id);
+  if (!input) return;
+  setPasswordVisible(id, input.type === 'password');
+  input.focus();
 }
 
 // ---------- Self-registration (no token yet, so runServer like login) ----------
@@ -182,6 +222,8 @@ function logout() {
     if (typeof profileApplied !== 'undefined') { profileApplied = {}; myProfile = null; }
     if (typeof clearDraft === 'function') clearDraft(true); // the draft may hold customer data: never leave it on a shared device
     resetRoleUI();
+    $('#username').val(''); $('#password').val(''); setPasswordVisible('password', false);
+    fillRememberedUser();
     switchView('login-view');
     loadingEnd();
   });
