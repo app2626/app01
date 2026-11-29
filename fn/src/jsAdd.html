@@ -592,20 +592,8 @@ function initAllSheets() {
       btn.innerHTML = '<i class="fa-solid fa-database"></i> สร้าง Sheet ทั้งหมด &amp; ตั้งหัวตาราง';
 
       // สร้างตารางผลลัพธ์
-      let sheetColors = {
-        'Data':      '#1a73e8',
-        'Log':       '#34a853',
-        'Admin':     '#ea4335',
-        'Config':    '#5f6368',
-        'location':  '#fbbc04',
-        'Product':   '#9334e6',
-        'Premium':   '#ff6d00',
-        'guarantee': '#00897b',
-        'Finance':   '#4b38b3'
-      };
-
       let rows = results.map(r => {
-        let color = sheetColors[r.name] || '#888';
+        let color = '#5f6b78';
         let isDone = r.status.includes('✅');
         return `
           <tr>
