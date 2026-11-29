@@ -800,11 +800,22 @@ console.log('== ADMIN LEVELS');
   const row = u => sheets.Admin.rows.find(r => r[0] === u);
   const idx = u => sheets.Admin.rows.findIndex(r => r[0] === u) - 1;
   t('roles at login: ผู้พัฒนา and แอดมิน', () => { eq(ctx.login('admin1', 'adminpw').role, 'ผู้พัฒนา'); eq(ctx.login('adm1', 'admpw').role, 'แอดมิน'); });
-  t('แอดมิน cannot read or change system config, nor run sheet setup', () => {
-    throws(() => ctx.getConfigProperties(adm), /FORBIDDEN/);
-    throws(() => ctx.setConfigProperties(adm, { notifyNewToken: 'x' }), /FORBIDDEN/);
+  t('แอดมิน sets the Email recipients only', () => {
+    ctx.setConfigProperties(dev, { notifyNewToken: '123456:SECRET', driveFolderId: ctx.getConfig_().driveFolderId });
+    ctx.setConfigProperties(adm, { emailTo: 'a@x.co,b@x.co', emailCc: 'c@x.co' });
+    eq(ctx.getConfig_().emailTo, 'a@x.co,b@x.co'); eq(ctx.getConfig_().emailCc, 'c@x.co');
+    const c = ctx.getConfigProperties(adm);
+    eq(Object.keys(c).sort(), ['emailCc', 'emailTo', 'mailQuotaRemaining']);
+    eq(c.emailTo, 'a@x.co,b@x.co');
+  });
+  t('แอดมิน cannot change Telegram / Drive, nor run sheet setup', () => {
+    throws(() => ctx.setConfigProperties(adm, { emailTo: 'z@x.co', notifyNewToken: 'evil' }), /FORBIDDEN/);
+    throws(() => ctx.setConfigProperties(adm, { driveFolderId: 'abcdefghijkl' }), /FORBIDDEN/);
+    throws(() => ctx.setConfigProperties(adm, { notifyApproveChatId: '1' }), /FORBIDDEN/);
+    eq(ctx.getConfig_().notifyNewToken, '123456:SECRET'); eq(ctx.getConfig_().emailTo, 'a@x.co,b@x.co', 'a refused save writes nothing');
     throws(() => ctx.initializeAllSheets(adm), /FORBIDDEN/);
   });
+  t('ผู้พัฒนา still reads every config key', () => ok(ctx.getConfigProperties(dev).notifyNewToken === '••••CRET'));
   t('ผู้พัฒนา keeps config and sheet setup', () => { ok(ctx.getConfigProperties(dev)); ok(ctx.initializeAllSheets(dev)); });
   t('แอดมิน manages every dropdown list, single and bulk', () => {
     ctx.addSettingData(adm, 'location', ['สาขา L1']);

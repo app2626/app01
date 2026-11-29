@@ -616,7 +616,7 @@
         <div class="card-body">
           <ul class="nav nav-tabs" id="adminTabs" role="tablist">
             <li class="nav-item" role="presentation">
-              <button class="nav-link active" id="general-tab" data-bs-toggle="tab" data-bs-target="#general" type="button" role="tab">ตั้งค่าแจ้งเตือน Telegram</button>
+              <button class="nav-link active" id="general-tab" data-bs-toggle="tab" data-bs-target="#general" type="button" role="tab"><span class="config-tab-label">ตั้งค่าแจ้งเตือน Telegram</span></button>
             </li>
             <li class="nav-item" role="presentation">
               <button class="nav-link" id="admin-tab" data-bs-toggle="tab" data-bs-target="#admin-tab-pane" type="button" role="tab">Admin</button>
@@ -640,6 +640,7 @@
           <div class="tab-content pt-4" id="adminTabsContent">
             <!-- General Settings (Telegram & Email) -->
             <div class="tab-pane fade show active" id="general" role="tabpanel">
+              <div class="dev-only">
               <h2 class="section-title mb-3"><i class="fa-brands fa-telegram"></i> การตั้งค่าแจ้งเตือน Telegram</h2>
               <div class="row">
                 <div class="col-md-6 mb-3">
@@ -653,9 +654,10 @@
                   <input type="text" class="form-control" id="notifyApproveChatId" placeholder="Chat ID">
                 </div>
               </div>
-              
+
               <hr class="my-4">
-              
+              </div>
+
               <h2 class="section-title mb-3"><i class="fa-solid fa-envelope"></i> การตั้งค่าแจ้งเตือน Email</h2>
               <div class="row mb-3">
                 <div class="col-12 mb-2"><div id="mailQuotaInfo" class="small text-muted" role="status"></div></div>
@@ -679,8 +681,9 @@
                 </div>
               </div>
 
+              <div class="dev-only">
               <hr class="my-4">
-              
+
               <h2 class="section-title mb-3"><i class="fa-brands fa-google-drive"></i> การตั้งค่า Google Drive สำหรับจัดเก็บไฟล์</h2>
               <div class="row mb-3">
                 <div class="col-md-12 mb-2">
@@ -689,9 +692,11 @@
                   <div class="form-text">วางลิงก์โฟลเดอร์ทั้งลิงก์ได้ ระบบจะตัดเหลือ ID ให้ และตรวจว่าเปิดโฟลเดอร์ได้ก่อนบันทึก</div>
                 </div>
               </div>
+              </div>
 
-              <button class="btn btn-primary mt-2" onclick="saveGeneralConfig()"><i class="fa-solid fa-save"></i> บันทึกการตั้งค่าทั้งหมด</button>
+              <button class="btn btn-primary mt-2" onclick="saveGeneralConfig()"><i class="fa-solid fa-save"></i> <span class="config-save-label">บันทึกการตั้งค่าทั้งหมด</span></button>
 
+              <div class="dev-only">
               <hr class="my-4">
 
               <!-- ปุ่มสร้าง Sheet -->
@@ -708,6 +713,7 @@
               </button>
               <!-- ผลลัพธ์ -->
               <div id="initSheetsResult" class="mt-3" style="display:none;"></div>
+              </div>
 
             </div>
             <!-- Admin -->

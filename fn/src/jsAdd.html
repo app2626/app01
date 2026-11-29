@@ -370,11 +370,10 @@ function addEmailInput(type, value = '') {
 
 function loadGeneralConfig() {
   callServer('getConfigProperties').then(function(config) {
-    document.getElementById('notifyNewToken').value = config.notifyNewToken || '';
-    document.getElementById('notifyNewChatId').value = config.notifyNewChatId || '';
-    document.getElementById('notifyApproveToken').value = config.notifyApproveToken || '';
-    document.getElementById('notifyApproveChatId').value = config.notifyApproveChatId || '';
-    document.getElementById('driveFolderId').value = config.driveFolderId || '';
+    // แอดมิน gets only emailTo / emailCc; the hidden ผู้พัฒนา fields stay blank
+    ['notifyNewToken', 'notifyNewChatId', 'notifyApproveToken', 'notifyApproveChatId', 'driveFolderId'].forEach(id => {
+      document.getElementById(id).value = config[id] || '';
+    });
     let q = document.getElementById('mailQuotaInfo');
     if (q) {
       let left = config.mailQuotaRemaining;
@@ -411,19 +410,16 @@ function saveGeneralConfig() {
   let toEmails = Array.from(document.querySelectorAll('.email-to-input')).map(el => el.value.trim()).filter(v => v !== '');
   let ccEmails = Array.from(document.querySelectorAll('.email-cc-input')).map(el => el.value.trim()).filter(v => v !== '');
   
-  let config = {
-    notifyNewToken: document.getElementById('notifyNewToken').value,
-    notifyNewChatId: document.getElementById('notifyNewChatId').value,
-    notifyApproveToken: document.getElementById('notifyApproveToken').value,
-    notifyApproveChatId: document.getElementById('notifyApproveChatId').value,
-    emailTo: toEmails.join(','),
-    emailCc: ccEmails.join(','),
-    driveFolderId: document.getElementById('driveFolderId').value
-  };
+  let config = { emailTo: toEmails.join(','), emailCc: ccEmails.join(',') };
+  if (isDev()) { // แอดมิน may send only the Email keys (server refuses the rest)
+    ['notifyNewToken', 'notifyNewChatId', 'notifyApproveToken', 'notifyApproveChatId', 'driveFolderId'].forEach(id => {
+      config[id] = document.getElementById(id).value;
+    });
+  }
   
   Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
   callServer('setConfigProperties', config).then(function() {
-    Swal.fire('บันทึกสำเร็จ!', 'อัปเดตการตั้งค่าแล้ว', 'success');
+    Swal.fire('บันทึกแล้ว', 'อัปเดตการตั้งค่าแล้ว', 'success');
     loadGeneralConfig();
   }).catch(function(err) { showError(err, 'บันทึกการตั้งค่าไม่สำเร็จ'); });
 }
@@ -560,9 +556,9 @@ function approveUserRow(index) {
 
 function loadAllSettings() {
   let limited = isUserManagerOnly();
-  let noConfig = !isDev();
+  let noConfig = limited;
   // บัญชี: only the user tab (location is loaded for the branch picker, its tab stays hidden)
-  // แอดมิน (appointed): every tab except system config (Telegram / Email / Drive / sheet tools)
+  // แอดมิน (appointed): every tab; the config tab shows only Email (.dev-only hides Telegram / Drive / sheet tools)
   document.querySelectorAll('#adminTabs .nav-item').forEach(li => {
     let show = limited ? !!li.querySelector('#admin-tab') : !(noConfig && li.querySelector('#general-tab'));
     li.style.display = show ? '' : 'none';

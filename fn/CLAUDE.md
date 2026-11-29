@@ -41,7 +41,7 @@ requests; finance/accounting move them through a fixed workflow. Data lives in t
 |---|---|
 | `พนักงาน` | submit requests, view table (national ID masked to last 4 digits) — **only for their registered branches** (`branchScope_`: getData, findRecord, saveRequest, location dropdown); no branch = no data |
 | `บัญชี` | + every workflow step, dashboard, all branches; **user management for `พนักงาน` accounts only** (approve, block, add, edit, reset password, delete — `assertCanManageUser_`; never touches or grants `บัญชี`/`แอดมิน`); settings page shows only the user tab |
-| `แอดมิน` | appointed admin: + every dropdown list (single + bulk) and **บัญชี / พนักงาน accounts** (`manageableRoles_`); never touches or grants `แอดมิน`/`ผู้พัฒนา`; no system config / sheet setup (Telegram tab hidden) |
+| `แอดมิน` | appointed admin: + every dropdown list (single + bulk) and **บัญชี / พนักงาน accounts** (`manageableRoles_`); never touches or grants `แอดมิน`/`ผู้พัฒนา`; Email recipients only from the config tab (`ADMIN_CONFIG_KEYS_`; any other config key refuses the save), no Telegram / Drive / sheet setup (`.dev-only` hidden) |
 | `ผู้พัฒนา` | developer: everything — + system config (Telegram / Email / Drive), sheet setup, appoints `แอดมิน` / `ผู้พัฒนา`. The last `ผู้พัฒนา` row cannot be demoted or deleted, the last active one cannot be blocked (`assertKeepsDev_`) |
 
 | action | allowed from | to |

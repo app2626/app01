@@ -49,11 +49,19 @@ function maskSecret_(v) {
   return v ? MASK_ + v.slice(-4) : '';
 }
 
-/** Public (ผู้พัฒนา). Bot tokens are masked. */
+/** Config keys an appointed แอดมิน may read and set (Telegram and Drive stay ผู้พัฒนา-only). */
+var ADMIN_CONFIG_KEYS_ = ['emailTo', 'emailCc'];
+
+/** Public (ผู้พัฒนา: every key, bot tokens masked; แอดมิน: Email recipients only). */
 function getConfigProperties(token) {
-  requireSession_(token, devRoles_());
+  var me = requireSession_(token, dataAdminRoles_());
   var config = getConfig_();
   SECRET_KEYS_.forEach(function (k) { config[k] = maskSecret_(config[k]); });
+  if (me.role !== ROLES.DEV) {
+    var mine = {};
+    ADMIN_CONFIG_KEYS_.forEach(function (k) { mine[k] = config[k]; });
+    config = mine;
+  }
   config.mailQuotaRemaining = mailQuota_(); // read-only; not a CONFIG_KEYS_ entry, so never saved
   return config;
 }
@@ -71,10 +79,18 @@ function driveFolderIdFrom_(v) {
   return v;
 }
 
-/** Public (ผู้พัฒนา). Masked values are ignored so the stored secret is kept. */
+/**
+ * Public (ผู้พัฒนา: every key; แอดมิน: Email recipients only — any other key refuses the whole save).
+ * Masked values are ignored so the stored secret is kept.
+ */
 function setConfigProperties(token, configObj) {
-  var user = requireSession_(token, devRoles_());
+  var user = requireSession_(token, dataAdminRoles_());
   configObj = configObj || {};
+  if (user.role !== ROLES.DEV) {
+    CONFIG_KEYS_.forEach(function (k) {
+      if (ADMIN_CONFIG_KEYS_.indexOf(k) < 0 && configObj[k] !== undefined && configObj[k] !== null) throw new Error('FORBIDDEN');
+    });
+  }
   if (configObj.driveFolderId !== undefined && configObj.driveFolderId !== null) {
     configObj.driveFolderId = driveFolderIdFrom_(configObj.driveFolderId);
     // a new folder must be one the script can open, or every upload would fail after saving;
