@@ -102,9 +102,9 @@ function getData(){
                 // plain-text columns: escape sheet values (columns with their own render override this)
                 {targets: '_all', render: $.fn.dataTable.render.text()},
                 
-                (userRole !== "แอดมิน" && userRole !== "บัญชี")?{targets: [32],visible: false}:{targets: [32],visible: true}, 
+                !isBackOffice()?{targets: [32],visible: false}:{targets: [32],visible: true}, 
 
-                (userRole !== "แอดมิน" && userRole !== "บัญชี")?{targets: [2,30,31,32,33,34,35,36,37,38,39,40,41],className: 'all'}:{targets: [2,30,31,32,33,34,35,36,37,38,39,40,41,42],className: 'all'}
+                !isBackOffice()?{targets: [2,30,31,32,33,34,35,36,37,38,39,40,41],className: 'all'}:{targets: [2,30,31,32,33,34,35,36,37,38,39,40,41,42],className: 'all'}
                 ],
 
      columns: [

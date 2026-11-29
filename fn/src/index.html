@@ -835,7 +835,7 @@
       document.getElementById('appSidebar').classList.toggle('d-none', !inApp);
       document.getElementById('appSidebar').classList.toggle('d-lg-flex', inApp);
       document.getElementById('bottomNav').style.display = inApp ? '' : 'none';
-      var titles = { 'table-view': 'รายการคำขออนุมัติ', 'form-view': 'สร้างคำขออนุมัติ', 'dashboard-view': 'แดชบอร์ด', 'admin-view': isUserManagerOnly() ? 'จัดการสมาชิก' : 'ตั้งค่าระบบ' };
+      var titles = { 'table-view': 'รายการคำขออนุมัติ', 'form-view': 'สร้างคำขออนุมัติ', 'dashboard-view': 'แดชบอร์ด', 'admin-view': settingsTitle() };
       document.getElementById('topbarTitle').textContent = titles[viewId] || 'FN+ Consignment';
       if(viewId === 'login-view' || viewId === '') {
         document.getElementById('mainNavbar').style.display = 'none';

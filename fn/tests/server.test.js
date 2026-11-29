@@ -77,8 +77,8 @@ console.log('== AUTH');
   t('requireSession_ ok returns user', () => eq(ctx.requireSession_(g.tok('acc1')).name, 'ฝ่ายบัญชี'));
   t('requireSession_ wrong role', () => throws(() => ctx.requireSession_(g.tok('staff1'), ['แอดมิน']), /FORBIDDEN/));
   t('demoted user loses role immediately', () => {
-    const tk = g.tok('admin1'); ctx.requireSession_(tk, ['แอดมิน']);
-    sheets.Admin.rows[1][3] = 'พนักงาน'; throws(() => ctx.requireSession_(tk, ['แอดมิน']), /FORBIDDEN/);
+    const tk = g.tok('admin1'); ctx.requireSession_(tk, ['ผู้พัฒนา']);
+    sheets.Admin.rows[1][3] = 'พนักงาน'; throws(() => ctx.requireSession_(tk, ['ผู้พัฒนา']), /FORBIDDEN/);
     sheets.Admin.rows[1][3] = 'แอดมิน';
   });
   t('removed user session dies', () => { g.seedAdmin(['tmp', 'tmppw', 't', 'บัญชี']); const tk = ctx.login('tmp', 'tmppw').token; sheets.Admin.rows.pop(); throws(() => ctx.requireSession_(tk), /AUTH_REQUIRED/); });
@@ -765,9 +765,113 @@ console.log('== FINAL REVIEW FIXES');
   // I4: legacy blank role meant admin; keep that when the sheet has no explicit แอดมิน.
   const g = createGas(); const { ctx, ss } = g; ctx.ensureSheets_();
   const ad = ss.getSheetByName('Admin'); ad.appendRow(['old', 'oldpw', 'เจ้าของ', '']); ad.appendRow(['s', 'spw', 'พนง', 'พนักงาน']);
-  t('I4 blank role is admin when no explicit admin exists', () => eq(ctx.login('old', 'oldpw').role, 'แอดมิน'));
+  t('I4 blank role is the top role when no explicit admin exists', () => eq(ctx.login('old', 'oldpw').role, 'ผู้พัฒนา'));
   ad.appendRow(['real', 'realpw', 'แอดมินจริง', 'แอดมิน']);
   t('I4 blank role is staff once an explicit admin exists', () => eq(ctx.login('old', 'oldpw').role, 'พนักงาน'));
+}
+
+// ===================== two admin levels: ผู้พัฒนา (developer) / แอดมิน (appointed) =====================
+console.log('== ADMIN LEVELS');
+{
+  // no ผู้พัฒนา row yet: existing แอดมิน accounts keep full rights (bootstrap), shown as ผู้พัฒนา
+  const g = fixture(); const { ctx, sheets } = g;
+  const boss = g.tok('admin1');
+  t('bootstrap: แอดมิน acts as ผู้พัฒนา while no row says ผู้พัฒนา', () => {
+    eq(ctx.login('admin1', 'adminpw').role, 'ผู้พัฒนา'); ok(ctx.getConfigProperties(boss)); ok(ctx.initializeAllSheets(boss));
+  });
+  t('bootstrap: Admin list still shows the stored role', () => eq(ctx.getSettingsData(boss, 'Admin')[0][3], 'แอดมิน'));
+  t('bootstrap: last top account cannot be demoted', () => throws(() => ctx.updateSettingData(boss, 'Admin', 0, 'admin1', ['', '', 'x', 'บัญชี']), /อย่างน้อย 1/));
+  t('bootstrap: promoting yourself to ผู้พัฒนา keeps you on top', () => {
+    ctx.updateSettingData(boss, 'Admin', 0, 'admin1', ['', '', 'แอดมินใหญ่', 'ผู้พัฒนา']); eq(sheets.Admin.rows[1][3], 'ผู้พัฒนา');
+    eq(ctx.requireSession_(boss).role, 'ผู้พัฒนา');
+  });
+}
+{
+  const g = fixture(); const { ctx, sheets } = g;
+  sheets.Admin.rows[1][3] = 'ผู้พัฒนา'; // admin1 is the developer
+  sheets.location.appendRow(['สาขา A']);
+  g.seedAdmin(['adm1', 'admpw', 'แอดมินแต่งตั้ง', 'แอดมิน']);
+  g.seedAdmin(['adm2', 'adm2pw', 'แอดมินสอง', 'แอดมิน']);
+  g.seedAdmin(['acc2', 'acc2pw', 'บัญชีสอง', 'บัญชี']);
+  g.seedAdmin(['pa', 'papw', 'รอบัญชี', 'บัญชี', '', '', '', 'รออนุมัติ']);
+  g.seedAdmin(['pd', 'pdpw', 'รอแอดมิน', 'แอดมิน', '', '', '', 'รออนุมัติ']);
+  const dev = g.tok('admin1');
+  const adm = ctx.login('adm1', 'admpw').token;
+  const row = u => sheets.Admin.rows.find(r => r[0] === u);
+  const idx = u => sheets.Admin.rows.findIndex(r => r[0] === u) - 1;
+  t('roles at login: ผู้พัฒนา and แอดมิน', () => { eq(ctx.login('admin1', 'adminpw').role, 'ผู้พัฒนา'); eq(ctx.login('adm1', 'admpw').role, 'แอดมิน'); });
+  t('แอดมิน cannot read or change system config, nor run sheet setup', () => {
+    throws(() => ctx.getConfigProperties(adm), /FORBIDDEN/);
+    throws(() => ctx.setConfigProperties(adm, { notifyNewToken: 'x' }), /FORBIDDEN/);
+    throws(() => ctx.initializeAllSheets(adm), /FORBIDDEN/);
+  });
+  t('ผู้พัฒนา keeps config and sheet setup', () => { ok(ctx.getConfigProperties(dev)); ok(ctx.initializeAllSheets(dev)); });
+  t('แอดมิน manages every dropdown list, single and bulk', () => {
+    ctx.addSettingData(adm, 'location', ['สาขา L1']);
+    ok(ctx.getSettingsData(adm, 'Product'));
+    const li = sheets.location.rows.findIndex(r => r[0] === 'สาขา L1') - 1;
+    ctx.updateSettingData(adm, 'location', li, 'สาขา L1', ['สาขา L2']);
+    ctx.deleteSettingData(adm, 'location', li, 'สาขา L2');
+    eq(ctx.addSettingDataBulk(adm, 'Product', ['P1', 'P2']).added, ['P1', 'P2']);
+    eq(ctx.deleteSettingDataBulk(adm, 'Product', ['P1', 'P2']).deleted, 2);
+  });
+  t('แอดมิน runs the workflow', () => ok(ctx.getData(adm)));
+  t('แอดมิน adds บัญชี and พนักงาน, not แอดมิน or ผู้พัฒนา', () => {
+    ctx.addSettingData(adm, 'Admin', ['A10', 'pass123', 'บัญชีใหม่', 'บัญชี', '', '', []]); eq(row('A10')[3], 'บัญชี');
+    ctx.addSettingData(adm, 'Admin', ['S10', 'pass123', 'พนักงานใหม่', 'พนักงาน', '', '', ['สาขา A']]); eq(row('S10')[3], 'พนักงาน');
+    throws(() => ctx.addSettingData(adm, 'Admin', ['X1', 'pass123', 'x', 'แอดมิน', '', '', []]), /เฉพาะบัญชีและพนักงาน/);
+    throws(() => ctx.addSettingData(adm, 'Admin', ['X2', 'pass123', 'x', 'ผู้พัฒนา', '', '', []]), /เฉพาะบัญชีและพนักงาน/);
+    ok(!row('X1') && !row('X2'));
+  });
+  t('แอดมิน edits บัญชี but cannot promote to แอดมิน / ผู้พัฒนา', () => {
+    ctx.updateSettingData(adm, 'Admin', idx('acc2'), 'acc2', ['acc2', '', 'บัญชีสองใหม่', 'บัญชี', '', '', []]); eq(row('acc2')[2], 'บัญชีสองใหม่');
+    throws(() => ctx.updateSettingData(adm, 'Admin', idx('acc2'), 'acc2', ['acc2', '', 'x', 'แอดมิน', '', '', []]), /เฉพาะบัญชีและพนักงาน/);
+    throws(() => ctx.updateSettingData(adm, 'Admin', idx('acc2'), 'acc2', ['acc2', '', 'x', 'ผู้พัฒนา', '', '', []]), /เฉพาะบัญชีและพนักงาน/);
+    eq(row('acc2')[3], 'บัญชี');
+  });
+  t('แอดมิน cannot touch another แอดมิน or the ผู้พัฒนา', () => {
+    ['adm2', 'admin1'].forEach(u => {
+      throws(() => ctx.setUserStatus(adm, u, 'ระงับ'), /เฉพาะบัญชีและพนักงาน/);
+      throws(() => ctx.resetPassword(adm, u, 'hijack99'), /เฉพาะบัญชีและพนักงาน/);
+      throws(() => ctx.updateSettingData(adm, 'Admin', idx(u), u, [u, '', 'x', 'บัญชี', '', '', []]), /เฉพาะบัญชีและพนักงาน/);
+      throws(() => ctx.deleteSettingData(adm, 'Admin', idx(u), u), /เฉพาะบัญชีและพนักงาน/);
+    });
+    ok(ctx.login('admin1', 'adminpw')); ok(ctx.login('adm2', 'adm2pw'));
+  });
+  t('แอดมิน blocks, resets and deletes บัญชี accounts', () => {
+    ctx.setUserStatus(adm, 'acc2', 'ระงับ'); ctx.setUserStatus(adm, 'acc2', 'ใช้งาน');
+    ctx.resetPassword(adm, 'acc2', 'acc2new1'); ok(ctx.login('acc2', 'acc2new1'));
+    ctx.deleteSettingData(adm, 'Admin', idx('A10'), 'A10'); ok(!row('A10'));
+  });
+  t('แอดมิน bulk approve skips pending แอดมิน accounts', () => {
+    eq(ctx.approveUsers(adm, ['pa', 'pd']), { approved: ['pa'], skipped: 1 });
+    throws(() => ctx.approveUser(adm, 'pd'), /เฉพาะบัญชีและพนักงาน/);
+  });
+  t('ผู้พัฒนา appoints a แอดมิน and another ผู้พัฒนา', () => {
+    ctx.addSettingData(dev, 'Admin', ['N1', 'pass123', 'แอดมินใหม่', 'แอดมิน', '', '', []]); eq(ctx.login('N1', 'pass123').role, 'แอดมิน');
+    ctx.updateSettingData(dev, 'Admin', idx('adm2'), 'adm2', ['adm2', '', 'แอดมินสอง', 'ผู้พัฒนา', '', '', []]); eq(ctx.login('adm2', 'adm2pw').role, 'ผู้พัฒนา');
+    ctx.updateSettingData(dev, 'Admin', idx('adm2'), 'adm2', ['adm2', '', 'แอดมินสอง', 'แอดมิน', '', '', []]); eq(ctx.login('adm2', 'adm2pw').role, 'แอดมิน');
+  });
+  t('last ผู้พัฒนา cannot be demoted, blocked or deleted', () => {
+    throws(() => ctx.updateSettingData(dev, 'Admin', 0, 'admin1', ['', '', 'x', 'แอดมิน']), /ผู้พัฒนา.*อย่างน้อย 1/);
+    throws(() => ctx.deleteSettingData(dev, 'Admin', 0, 'admin1'), /อย่างน้อย 1/);
+    eq(row('admin1')[3], 'ผู้พัฒนา');
+    eq(ctx.login('adm1', 'admpw').role, 'แอดมิน', 'appointed admins must not gain ผู้พัฒนา rights');
+  });
+  t('a blocked second ผู้พัฒนา does not count: the active one stays', () => {
+    ctx.updateSettingData(dev, 'Admin', idx('adm2'), 'adm2', ['adm2', '', 'แอดมินสอง', 'ผู้พัฒนา', '', '', []]);
+    ctx.setUserStatus(dev, 'adm2', 'ระงับ');
+    throws(() => ctx.updateSettingData(dev, 'Admin', 0, 'admin1', ['', '', 'x', 'แอดมิน']), /ใช้งานได้อย่างน้อย 1/);
+    throws(() => ctx.setUserStatus(ctx.login('N1', 'pass123').token, 'admin1', 'ระงับ'), /เฉพาะบัญชีและพนักงาน/);
+    ctx.setUserStatus(dev, 'adm2', 'ใช้งาน');
+    ctx.updateSettingData(dev, 'Admin', idx('adm2'), 'adm2', ['adm2', '', 'แอดมินสอง', 'แอดมิน', '', '', []]);
+  });
+  t('ผู้พัฒนา edits their own name without a role change', () => {
+    ctx.updateSettingData(dev, 'Admin', 0, 'admin1', ['', '', 'ผู้พัฒนาหลัก', 'ผู้พัฒนา']); eq(row('admin1')[2], 'ผู้พัฒนาหลัก');
+  });
+  t('แอดมิน role is not FORBIDDEN on user / list endpoints but บัญชี still is on lists', () => {
+    throws(() => ctx.addSettingData(g.tok('acc1'), 'Product', ['Z']), /FORBIDDEN/);
+  });
 }
 
 // @@TASK6@@

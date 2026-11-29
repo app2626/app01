@@ -148,18 +148,28 @@ function showError(err, title) {
 
 /** บัญชี sees only the user tab of the settings page, and manages พนักงาน accounts only (server enforces it). */
 function isUserManagerOnly() { return userRole === 'บัญชี'; }
+/** ผู้พัฒนา: system config (Telegram / Email / Drive) and sheet tools. */
+function isDev() { return userRole === 'ผู้พัฒนา'; }
+/** Appointed แอดมิน: dropdown lists + บัญชี / พนักงาน accounts, no system config. */
+function isDataAdmin() { return userRole === 'แอดมิน'; }
+/** Back office (all branches, workflow, dashboard). */
+function isBackOffice() { return isDev() || isDataAdmin() || isUserManagerOnly(); }
+/** Page title of the settings view for this role. */
+function settingsTitle() { return isUserManagerOnly() ? 'จัดการสมาชิก' : isDataAdmin() ? 'จัดการข้อมูล' : 'ตั้งค่าระบบ'; }
 
 function applyRoleUI(role, name) {
   userRole = role || '';
   userDisplayName = name || '';
   $('.logout').show();
   $('.table-only').show();
-  $('.admin-only').toggle(role === 'แอดมิน');
-  $('.usermgr-only').toggle(role === 'แอดมิน' || role === 'บัญชี'); // บัญชี: approve / manage staff accounts
-  $('.settings-label').text(role === 'บัญชี' ? 'จัดการสมาชิก' : 'ตั้งค่าระบบ');
-  $('.settings-label-short').text(role === 'บัญชี' ? 'สมาชิก' : 'ตั้งค่า');
-  $('#settings-sub').text(role === 'บัญชี' ? 'อนุมัติ ระงับ แก้ไข และรีเซ็ตรหัสผ่านบัญชีพนักงาน' : 'การแจ้งเตือน ผู้ใช้งาน และรายการตัวเลือกในแบบฟอร์ม');
-  $('.dashboard-only').toggle(role === 'แอดมิน' || role === 'บัญชี');
+  $('.admin-only').toggle(isDev() || isDataAdmin());
+  $('.usermgr-only').toggle(isBackOffice()); // บัญชี: approve / manage staff accounts
+  $('.settings-label').text(settingsTitle());
+  $('.settings-label-short').text(isUserManagerOnly() ? 'สมาชิก' : isDataAdmin() ? 'ข้อมูล' : 'ตั้งค่า');
+  $('#settings-sub').text(isUserManagerOnly() ? 'อนุมัติ ระงับ แก้ไข และรีเซ็ตรหัสผ่านบัญชีพนักงาน'
+    : isDataAdmin() ? 'บัญชีผู้ใช้ (บัญชี / พนักงาน) และรายการตัวเลือกในแบบฟอร์ม'
+    : 'การแจ้งเตือน ผู้ใช้งาน และรายการตัวเลือกในแบบฟอร์ม');
+  $('.dashboard-only').toggle(isBackOffice());
   $('#msg-user-name').text(userDisplayName);
   $('#msg-user-role').text(userRole);
   $('#msg-avatar').text((userDisplayName || '?').trim().replace(/^[เ-ไ]/, '').charAt(0).toUpperCase() || '?');

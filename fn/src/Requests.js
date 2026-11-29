@@ -329,7 +329,7 @@ function orDash_(v) { v = str_(v); return v || '-'; }
 
 /** Public (แอดมิน, บัญชี). The server decides the new status; actor comes from the session. */
 function updateStatus(token, obj) {
-  var user = requireSession_(token, [ROLES.ADMIN, ROLES.ACC]);
+  var user = requireSession_(token, [ROLES.DEV, ROLES.ADMIN, ROLES.ACC]);
   obj = obj || {};
   var step = Object.prototype.hasOwnProperty.call(workflow_(), obj.action) ? workflow_()[obj.action] : null;
   if (!step) throw new Error('INVALID_ACTION');

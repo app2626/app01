@@ -49,9 +49,9 @@ function maskSecret_(v) {
   return v ? MASK_ + v.slice(-4) : '';
 }
 
-/** Public (แอดมิน). Bot tokens are masked. */
+/** Public (ผู้พัฒนา). Bot tokens are masked. */
 function getConfigProperties(token) {
-  requireSession_(token, [ROLES.ADMIN]);
+  requireSession_(token, devRoles_());
   var config = getConfig_();
   SECRET_KEYS_.forEach(function (k) { config[k] = maskSecret_(config[k]); });
   config.mailQuotaRemaining = mailQuota_(); // read-only; not a CONFIG_KEYS_ entry, so never saved
@@ -71,9 +71,9 @@ function driveFolderIdFrom_(v) {
   return v;
 }
 
-/** Public (แอดมิน). Masked values are ignored so the stored secret is kept. */
+/** Public (ผู้พัฒนา). Masked values are ignored so the stored secret is kept. */
 function setConfigProperties(token, configObj) {
-  var user = requireSession_(token, [ROLES.ADMIN]);
+  var user = requireSession_(token, devRoles_());
   configObj = configObj || {};
   if (configObj.driveFolderId !== undefined && configObj.driveFolderId !== null) {
     configObj.driveFolderId = driveFolderIdFrom_(configObj.driveFolderId);
@@ -145,9 +145,9 @@ function settingsSheet_(sheetName) {
   return sheet;
 }
 
-/** Public (แอดมิน; บัญชี may read Admin + location for user management). Admin rows come back without the password. */
+/** Public (ผู้พัฒนา, แอดมิน; บัญชี may read Admin + location for user management). Admin rows come back without the password. */
 function getSettingsData(token, sheetName) {
-  requireSession_(token, (sheetName === 'Admin' || sheetName === 'location') ? userManagerRoles_() : [ROLES.ADMIN]);
+  requireSession_(token, (sheetName === 'Admin' || sheetName === 'location') ? userManagerRoles_() : dataAdminRoles_());
   var sheet = settingsSheet_(sheetName);
   var data = sheet.getDataRange().getDisplayValues().slice(1);
   if (sheetName === 'Admin') {
@@ -160,9 +160,9 @@ function getSettingsData(token, sheetName) {
   return data;
 }
 
-/** Public (แอดมิน; บัญชี may add พนักงาน accounts). */
+/** Public (ผู้พัฒนา, แอดมิน; บัญชี may add พนักงาน accounts). */
 function addSettingData(token, sheetName, rowData) {
-  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : [ROLES.ADMIN]);
+  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : dataAdminRoles_());
   var sheet = settingsSheet_(sheetName);
   var rawBranches = (rowData || [])[6]; // Admin: array of branch names
   rowData = (rowData || []).map(function (v) { return String(v == null ? '' : v).trim(); });
@@ -172,7 +172,7 @@ function addSettingData(token, sheetName, rowData) {
     if (sheetName === 'Admin') {
       if (findUser_(rowData[0])) throw new Error('ชื่อผู้ใช้นี้มีอยู่แล้ว');
       if (!rowData[1] || rowData[1].length < 6) throw new Error('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร');
-      var roles = [ROLES.ADMIN, ROLES.ACC, ROLES.STAFF];
+      var roles = [ROLES.DEV, ROLES.ADMIN, ROLES.ACC, ROLES.STAFF];
       if (roles.indexOf(rowData[3]) < 0) throw new Error('สิทธิ์ไม่ถูกต้อง');
       assertCanManageUser_(me, null, rowData[3], true);
       var branches = normalizeBranches_(rawBranches, true);
@@ -198,11 +198,11 @@ var BULK_SHEETS_ = ['location', 'Product', 'Premium'];
 var BULK_MAX_ = 2000;
 
 /**
- * Public (แอดมิน). Appends many list names at once (file upload). Trims, drops blanks and
+ * Public (ผู้พัฒนา, แอดมิน). Appends many list names at once (file upload). Trims, drops blanks and
  * duplicates (within the file and against the sheet). Returns { added: string[], skipped: number }.
  */
 function addSettingDataBulk(token, sheetName, names) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, dataAdminRoles_());
   if (BULK_SHEETS_.indexOf(sheetName) < 0) throw new Error('INVALID_SHEET');
   names = Array.isArray(names) ? names : [];
   if (names.length > BULK_MAX_) throw new Error('อัปโหลดได้ครั้งละไม่เกิน 2,000 รายการ');
@@ -230,9 +230,9 @@ function addSettingDataBulk(token, sheetName, names) {
   return res;
 }
 
-/** Public (แอดมิน; บัญชี may delete พนักงาน accounts). Deletes only if column A still holds expectedKey (protects against stale screens). */
+/** Public (ผู้พัฒนา, แอดมิน; บัญชี may delete พนักงาน accounts). Deletes only if column A still holds expectedKey (protects against stale screens). */
 function deleteSettingData(token, sheetName, rowIndex, expectedKey) {
-  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : [ROLES.ADMIN]);
+  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : dataAdminRoles_());
   var sheet = settingsSheet_(sheetName);
   withLock_(function () {
     var rowNum = Number(rowIndex) + 2;
@@ -243,8 +243,7 @@ function deleteSettingData(token, sheetName, rowIndex, expectedKey) {
     if (sheetName === 'Admin') {
       var target = findUser_(expectedKey);
       assertCanManageUser_(me, target);
-      var admins = activeAdmins_();
-      if (target && target.role === ROLES.ADMIN && isActiveUser_(target) && admins.length <= 1) throw new Error('ต้องมีแอดมินอย่างน้อย 1 คน');
+      assertKeepsDev_(target, 'delete');
     }
     sheet.deleteRow(rowNum);
   });
@@ -254,12 +253,12 @@ function deleteSettingData(token, sheetName, rowIndex, expectedKey) {
 }
 
 /**
- * Public (แอดมิน). Deletes every list row whose column A matches one of `names` (ticked rows).
+ * Public (ผู้พัฒนา, แอดมิน). Deletes every list row whose column A matches one of `names` (ticked rows).
  * Matching by name, not row index, keeps it safe against stale screens. Not for Admin (users are
  * deleted one at a time so the last-admin guard stays simple). Returns { deleted, missing }.
  */
 function deleteSettingDataBulk(token, sheetName, names) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, dataAdminRoles_());
   if (sheetName === 'Admin' || SETTINGS_SHEETS.indexOf(sheetName) < 0) throw new Error('INVALID_SHEET');
   names = Array.isArray(names) ? names : [];
   if (names.length > BULK_MAX_) throw new Error('ลบได้ครั้งละไม่เกิน 2,000 รายการ');
@@ -292,13 +291,13 @@ function deleteSettingDataBulk(token, sheetName, names) {
 }
 
 /**
- * Public (แอดมิน; บัญชี may edit พนักงาน accounts, keeping them พนักงาน). Edits one settings row if column A still holds expectedKey.
+ * Public (ผู้พัฒนา, แอดมิน; บัญชี may edit พนักงาน accounts, keeping them พนักงาน). Edits one settings row if column A still holds expectedKey.
  * List sheets: rowData[0] is the new name. Admin: username and password are kept
  * (password has its own reset); rowData[2] = display name, rowData[3] = role.
  * Existing Data rows keep the name they were saved with.
  */
 function updateSettingData(token, sheetName, rowIndex, expectedKey, rowData) {
-  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : [ROLES.ADMIN]);
+  var me = requireSession_(token, sheetName === 'Admin' ? userManagerRoles_() : dataAdminRoles_());
   var sheet = settingsSheet_(sheetName);
   var rawBranches = (rowData || [])[6]; // Admin: array of branch names (relief staff)
   rowData = (rowData || []).map(function (v) { return String(v == null ? '' : v).trim(); });
@@ -311,15 +310,12 @@ function updateSettingData(token, sheetName, rowIndex, expectedKey, rowData) {
       throw new Error('ข้อมูลมีการเปลี่ยนแปลง กรุณารีเฟรช');
     }
     if (sheetName === 'Admin') {
-      var roles = [ROLES.ADMIN, ROLES.ACC, ROLES.STAFF];
+      var roles = [ROLES.DEV, ROLES.ADMIN, ROLES.ACC, ROLES.STAFF];
       if (roles.indexOf(rowData[3]) < 0) throw new Error('สิทธิ์ไม่ถูกต้อง');
       var target = findUser_(key);
       assertCanManageUser_(me, target, rowData[3]);
       before = target;
-      var admins = activeAdmins_();
-      if (target && target.role === ROLES.ADMIN && isActiveUser_(target) && rowData[3] !== ROLES.ADMIN && admins.length <= 1) {
-        throw new Error('ต้องมีแอดมินอย่างน้อย 1 คน');
-      }
+      assertKeepsDev_(target, 'role', rowData[3]);
       // validate everything first: a rejected edit must leave the row exactly as it was
       var withContact = rowData.length > 4; // older clients send only name + role
       var email = '', phone = '', branches = target ? target.branch : '';
@@ -408,7 +404,7 @@ function renameBranch_(oldName, newName) {
   return { accounts: accounts, requests: requests };
 }
 
-/** Public (แอดมิน; บัญชี for พนักงาน accounts). */
+/** Public (ผู้พัฒนา; แอดมิน for บัญชี / พนักงาน; บัญชี for พนักงาน accounts). */
 function resetPassword(token, username, newPwd) {
   var me = requireSession_(token, userManagerRoles_());
   newPwd = String(newPwd || '');
@@ -424,9 +420,9 @@ function resetPassword(token, username, newPwd) {
   return true;
 }
 
-/** Public (แอดมิน). Creates all sheets / headers; never overwrites data. */
+/** Public (ผู้พัฒนา). Creates all sheets / headers; never overwrites data. */
 function initializeAllSheets(token) {
-  var me = requireSession_(token, [ROLES.ADMIN]);
+  var me = requireSession_(token, devRoles_());
   var res = withLock_(function () { return ensureSheets_(); });
   audit_(me, 'สร้าง/ตรวจ Sheet', 'ทั้งหมด', '');
   return res;

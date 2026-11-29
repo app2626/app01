@@ -41,7 +41,8 @@ requests; finance/accounting move them through a fixed workflow. Data lives in t
 |---|---|
 | `พนักงาน` | submit requests, view table (national ID masked to last 4 digits) — **only for their registered branches** (`branchScope_`: getData, findRecord, saveRequest, location dropdown); no branch = no data |
 | `บัญชี` | + every workflow step, dashboard, all branches; **user management for `พนักงาน` accounts only** (approve, block, add, edit, reset password, delete — `assertCanManageUser_`; never touches or grants `บัญชี`/`แอดมิน`); settings page shows only the user tab |
-| `แอดมิน` | + settings, users, config, sheet setup |
+| `แอดมิน` | appointed admin: + every dropdown list (single + bulk) and **บัญชี / พนักงาน accounts** (`manageableRoles_`); never touches or grants `แอดมิน`/`ผู้พัฒนา`; no system config / sheet setup (Telegram tab hidden) |
+| `ผู้พัฒนา` | developer: everything — + system config (Telegram / Email / Drive), sheet setup, appoints `แอดมิน` / `ผู้พัฒนา`. The last `ผู้พัฒนา` row cannot be demoted or deleted, the last active one cannot be blocked (`assertKeepsDev_`) |
 
 | action | allowed from | to |
 |---|---|---|
@@ -65,6 +66,7 @@ Self-registered accounts are `พนักงาน` with status `รออน�
 Status `ระงับ` (blocked via `setUserStatus`) = cannot log in, session ends on the next call; an admin cannot block themself.
 blank status (older rows) = active. Branch cell may list several branches (relief staff), joined by ", " in location order. Renaming a location (`updateSettingData` → `renameBranch_`) renames it in every account and in Data `สาขา :` (exact match), so scope keeps working. Registration is throttled to 30 sign-ups / 10 min app-wide.
 Blank role cell = แอดมิน only while no row says แอดมิน explicitly (legacy behaviour), otherwise พนักงาน.
+While no row says ผู้พัฒนา, every แอดมิน acts as ผู้พัฒนา (`effectiveRole_`, bootstrap after the role was added); `user.role` = effective, `user.storedRole` = cell value (shown in the user list and kept on edit).
 
 Sheet grid: sheets created by `appendRow` are only as wide as their first row, and `getRange` past
 `getMaxColumns()` throws in real GAS. `getDataSheet_()` widens the grid; the mock enforces the limit (26 default).

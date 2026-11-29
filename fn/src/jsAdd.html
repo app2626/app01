@@ -452,7 +452,7 @@ function loadSettingsData(sheetName) {
       let tr = document.createElement('tr');
       if (sheetName === 'Admin') {
         let pending = row[7] === 'รออนุมัติ';
-        let locked = isUserManagerOnly() && row[3] !== 'พนักงาน'; // บัญชี cannot touch แอดมิน / บัญชี accounts
+        let locked = assignableRoles().indexOf(row[3]) < 0; // only accounts below your own level (server enforces it)
         let contact = [row[4] ? '<div><i class="fa-regular fa-envelope me-1 text-muted"></i>' + escHtml(row[4]) + '</div>' : '',
           row[5] ? '<div><i class="fa-solid fa-phone me-1 text-muted"></i>' + escHtml(row[5]) + '</div>' : ''].join('') || '<span class="text-muted">-</span>';
         let blocked = row[7] === 'ระงับ';
@@ -472,7 +472,7 @@ function loadSettingsData(sheetName) {
           <td class="small">${splitBranches(row[6]).map(b => '<div>' + escHtml(b) + '</div>').join('') || '<span class="text-muted">-</span>'}</td>
           <td><span class="badge bg-primary">${escHtml(row[3])}</span></td>
           <td>${statusBadge}</td>
-          <td class="text-center text-nowrap">${locked ? '<span class="small text-muted">เฉพาะแอดมิน</span>' : `
+          <td class="text-center text-nowrap">${locked ? '<span class="small text-muted">สิทธิ์สูงกว่า</span>' : `
             ${pending ? `<button class="btn btn-sm btn-success me-1" onclick="approveUserRow(${index})" title="อนุมัติ"><i class="fa-solid fa-user-check"></i> อนุมัติ</button>` : ''}
             ${toggleBtn}
             <button class="btn btn-sm btn-outline-primary me-1" onclick="editSetting('${sheetName}', ${index})" title="แก้ไข" aria-label="แก้ไข"><i class="fa-solid fa-pen"></i></button>
@@ -560,21 +560,28 @@ function approveUserRow(index) {
 
 function loadAllSettings() {
   let limited = isUserManagerOnly();
+  let noConfig = !isDev();
   // บัญชี: only the user tab (location is loaded for the branch picker, its tab stays hidden)
+  // แอดมิน (appointed): every tab except system config (Telegram / Email / Drive / sheet tools)
   document.querySelectorAll('#adminTabs .nav-item').forEach(li => {
-    li.style.display = (!limited || li.querySelector('#admin-tab')) ? '' : 'none';
+    let show = limited ? !!li.querySelector('#admin-tab') : !(noConfig && li.querySelector('#general-tab'));
+    li.style.display = show ? '' : 'none';
   });
+  if (noConfig) bootstrap.Tab.getOrCreateInstance(document.getElementById('admin-tab')).show();
   if (limited) {
-    bootstrap.Tab.getOrCreateInstance(document.getElementById('admin-tab')).show();
     ['Admin', 'location'].forEach(sheet => loadSettingsData(sheet));
     return;
   }
-  loadGeneralConfig();
+  if (!noConfig) loadGeneralConfig();
   ['Admin', 'location', 'Product', 'Premium', 'guarantee', 'Finance'].forEach(sheet => loadSettingsData(sheet));
 }
 
-/** Roles the current user may give an account: บัญชี creates / keeps พนักงาน only. */
-function assignableRoles() { return isUserManagerOnly() ? ['พนักงาน'] : ['พนักงาน', 'บัญชี', 'แอดมิน']; }
+/** Roles the current user may give an account (mirrors manageableRoles_ on the server). */
+function assignableRoles() {
+  if (isDev()) return ['พนักงาน', 'บัญชี', 'แอดมิน', 'ผู้พัฒนา'];
+  if (isDataAdmin()) return ['พนักงาน', 'บัญชี'];
+  return isUserManagerOnly() ? ['พนักงาน'] : [];
+}
 
 // ---- สร้าง Sheet ทั้งหมด ----
 function initAllSheets() {

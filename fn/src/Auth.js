@@ -1,6 +1,8 @@
 // Authentication: hashed passwords + server-side sessions kept in ScriptCache.
 
-var ROLES = { ADMIN: 'แอดมิน', ACC: 'บัญชี', STAFF: 'พนักงาน' };
+// DEV (ผู้พัฒนา) = full control incl. system config; ADMIN (แอดมิน) = appointed to run the data and the
+// บัญชี / พนักงาน accounts; ACC (บัญชี) = workflow + พนักงาน accounts; STAFF (พนักงาน) = own branches.
+var ROLES = { DEV: 'ผู้พัฒนา', ADMIN: 'แอดมิน', ACC: 'บัญชี', STAFF: 'พนักงาน' };
 var SESSION_TTL_ = 21600;      // 6 h (CacheService maximum)
 var LOGIN_MAX_FAILS_ = 5;
 var LOGIN_LOCK_TTL_ = 900;     // 15 min
@@ -39,12 +41,25 @@ function verifyPassword_(plain, stored) {
  */
 function normalizeRole_(role, hasExplicitAdmin) {
   role = String(role || '').trim();
-  if (role === ROLES.ADMIN || role === ROLES.ACC || role === ROLES.STAFF) return role;
+  if (role === ROLES.DEV || role === ROLES.ADMIN || role === ROLES.ACC || role === ROLES.STAFF) return role;
   return (role === '' && !hasExplicitAdmin) ? ROLES.ADMIN : ROLES.STAFF;
 }
 
 function hasExplicitAdmin_(rows) {
-  return rows.some(function (r) { return String(r[3] || '').trim() === ROLES.ADMIN; });
+  return rows.some(function (r) { var v = String(r[3] || '').trim(); return v === ROLES.ADMIN || v === ROLES.DEV; });
+}
+
+function hasExplicitDev_(rows) {
+  return rows.some(function (r) { return String(r[3] || '').trim() === ROLES.DEV; });
+}
+
+/**
+ * Role used for permissions. ผู้พัฒนา was added after แอดมิน accounts already existed: while no row
+ * says ผู้พัฒนา, every แอดมิน keeps full rights (acts as ผู้พัฒนา) so nobody loses access to the
+ * config. Once a row names ผู้พัฒนา, the other แอดมิน rows become appointed แอดมิน.
+ */
+function effectiveRole_(storedRole, explicitDev) {
+  return (storedRole === ROLES.ADMIN && !explicitDev) ? ROLES.DEV : storedRole;
 }
 
 /** Admin sheet rows as objects; rowNum is the 1-based sheet row. */
@@ -56,9 +71,13 @@ function readUsers_() {
   var data = sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getDisplayValues();
   var users = [];
   var explicitAdmin = hasExplicitAdmin_(data);
+  var explicitDev = hasExplicitDev_(data);
   data.forEach(function (r, i) {
     var username = String(r[0]).trim();
-    if (username) users.push({ rowNum: i + 2, username: username, password: r[1], name: String(r[2]).trim(), role: normalizeRole_(r[3], explicitAdmin),
+    var stored = normalizeRole_(r[3], explicitAdmin);
+    // role = effective (permissions); storedRole = what the cell says (shown and kept on edit)
+    if (username) users.push({ rowNum: i + 2, username: username, password: r[1], name: String(r[2]).trim(),
+      role: effectiveRole_(stored, explicitDev), storedRole: stored,
       email: String(r[4] || '').trim(), phone: String(r[5] || '').trim(), branch: String(r[6] || '').trim(), status: String(r[7] || '').trim() });
   });
   return users;
