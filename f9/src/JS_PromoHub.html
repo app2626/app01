@@ -15,7 +15,9 @@ window.app.promoHub = {
       { id: 'autopromotions', icon: 'fa-magic', title: 'ส่วนลดซื้อคู่อัตโนมัติ', when: 'อยากลดราคาเมื่อลูกค้าซื้อสินค้าคู่กัน',
         how: 'ระบบลดให้เองในตะกร้าเมื่อมีสินค้าครบตามหมวดที่ตั้งไว้ และแนะนำสินค้าคู่ให้ลูกค้าเห็น — พนักงานไม่ต้องกดอะไร',
         example: 'ซื้อมือถือคู่กับหูฟัง ลดราคาหูฟัง 20%',
-        count: () => (g.autoPromotions || []).filter(r => on(r.Status)).length },
+        count: () => (g.autoPromotions || []).filter(r => on(r.Status)).length,
+        // ชีตว่าง = หน้าร้านและ processCheckout_ ใช้กติกาค่าเริ่มต้น (โมบาย + อุปกรณ์เสริม ลด 10%) — ห้ามบอกว่า "ไม่มีรายการที่เปิดใช้"
+        emptyNote: () => (g.autoPromotions || []).length ? '' : 'ยังไม่ได้ตั้งกติกา — ระบบใช้ค่าเริ่มต้น ซื้อโมบายคู่อุปกรณ์เสริม ลด 10%' },
       { id: 'promotions', icon: 'fa-tags', title: 'ส่วนลดตอนจอง', when: 'อยากให้พนักงานเลือกใส่ส่วนลดเองตอนจอง',
         how: 'พนักงานเลือกส่วนลดจากรายการในตะกร้า ลดเป็นบาทหรือเปอร์เซ็นต์ — ลูกค้าไม่ต้องรู้โค้ด',
         example: 'ส่วนลดพิเศษงานอีเวนต์ 500 บาท',
@@ -42,7 +44,7 @@ window.app.promoHub = {
         + '<div class="min-w-0"><h2>' + esc(k.title) + '</h2><p class="ph-when">' + esc(k.when) + '</p></div></div>'
         + '<p class="ph-how">' + esc(k.how) + '</p>'
         + '<p class="ph-ex"><b>ตัวอย่าง</b> ' + esc(k.example) + '</p>'
-        + '<div class="ph-foot"><span class="ph-count" id="phCount-' + k.id + '">' + this.countText(n) + '</span>'
+        + '<div class="ph-foot"><span class="ph-count" id="phCount-' + k.id + '">' + (k.emptyNote && k.emptyNote() ? '<i class="fas fa-circle ph-dot on" aria-hidden="true"></i> ' + esc(k.emptyNote()) : this.countText(n)) + '</span>'
         + '<span class="ph-btns"><a class="cms-btn cms-btn-line" href="#' + k.id + '">ดูรายการ</a>'
         + (admin ? '<button type="button" class="cms-btn cms-btn-green" onclick="window.app.promoHub.add(\'' + k.id + '\')"><i class="fas fa-plus"></i> สร้างใหม่</button>' : '')
         + '</span></div></section>';

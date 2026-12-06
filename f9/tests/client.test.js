@@ -1299,6 +1299,24 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     eq(JSON.parse(mgr), [true, ['giftmappings'], false], 'overview follows the promotion pages the member may open');
     ok(await ev("!window.app.grid.pendingAdd"), 'pending add flag is cleared');
   });
+  await T('page descriptions: every grid / content page says what it is for under its title; confusing fields carry a help line', async () => {
+    const pages = ['products', 'inventorylog', 'branches', 'channels', 'members', 'giftmappings', 'autopromotions', 'promotions', 'coupons', 'interests', 'auditlog', 'banners', 'news', 'newscats'];
+    const miss = [];
+    for (const r of pages) {
+      await ev(`window.location.hash='#${r}';true`); await sleep(1200);
+      const d = await ev("(()=>{const e=document.querySelector('#page-content .cms-desc:not(.hidden)');return e?e.textContent.trim():''})()");
+      if (d.length < 20) miss.push(r);
+      await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
+    }
+    eq(miss, [], 'pages without a description');
+    ok(/10%/.test(await ev("window.app.grid.DESCS.AutoPromotions")), 'auto promotions page explains the default rule used when the sheet is empty');
+    await ev("window.location.hash='#giftmappings';true"); await sleep(1300);
+    await ev("window.app.grid.handleAddClick();true"); await sleep(700);
+    const t = await ev("document.getElementById('dynamicForm').textContent");
+    ok(t.includes('ลูกค้าได้ทุกชิ้นที่ติ๊กไว้') && t.includes('ลูกค้าเลือกรับได้ชุดเดียว'), 'gift set form help lines missing');
+    await shot('form-giftmapping-help'); await closeForm();
+    await ev("window.location.hash='#autopromotions';true"); await sleep(1300); await shot('admin-autopromotions-desc');
+  });
   await T('member form: branch is a list (blank / ALL / real branches), role shows what it can do, Sales without a branch is stopped before the form closes', async () => {
     await ev("window.location.hash='#members';true"); await sleep(1400);
     await ev("window.app.grid.handleAddClick();true"); await sleep(600);
