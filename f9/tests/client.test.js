@@ -1309,6 +1309,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
     }
     eq(miss, [], 'pages without a description');
+    for (const r of ['news', 'newscats']) { await ev(`window.location.hash='#${r}';true`); await sleep(1200); eq(await ev("document.querySelectorAll('#cmsRoot [data-act=\"goto\"]').length"), 0, 'news pages switch through the tab bar only (no duplicate goto buttons) on #' + r); }
     ok(/10%/.test(await ev("window.app.grid.DESCS.AutoPromotions")), 'auto promotions page explains the default rule used when the sheet is empty');
     await ev("window.location.hash='#giftmappings';true"); await sleep(1300);
     await ev("window.app.grid.handleAddClick();true"); await sleep(700);

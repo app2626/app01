@@ -111,7 +111,6 @@
 
         news: {
           title: 'จัดการข่าวสาร', crumb: 'ข่าวสาร', desc: 'ข่าวที่แสดงเป็นแถวการ์ดบนหน้าร้าน — ข่าวที่เปิดอยู่และอยู่ในช่วงวันที่ที่ตั้งไว้จะแสดงเอง', canAdd: true, searchable: ['title', 'detail', 'category', 'createdBy'],
-          extraButtons: '<button type="button" class="cms-btn cms-btn-line" data-act="goto" data-to="newscats"><i class="fas fa-tags"></i> จัดการหมวดหมู่</button>',
           load: async function(st) {
             const res = await window.app.api('NEWS_LIST', {});
             if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'โหลดข่าวสารไม่สำเร็จ');
@@ -182,7 +181,6 @@
 
         newscats: {
           title: 'จัดการหมวดหมู่ข่าว', crumb: 'ข่าวสาร', desc: 'หมวดหมู่สำหรับจัดกลุ่มข่าว — หมวดที่มีข่าวใช้อยู่ลบไม่ได้ และเปลี่ยนชื่อหมวดแล้วข่าวในหมวดเปลี่ยนตามให้เอง', canAdd: true, searchable: ['name'],
-          extraButtons: '<button type="button" class="cms-btn cms-btn-line" data-act="goto" data-to="news"><i class="fas fa-arrow-left"></i> กลับหน้าข่าวสาร</button>',
           load: async function(st) {
             const res = await window.app.api('NEWS_LIST', {});
             if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'โหลดหมวดหมู่ไม่สำเร็จ');
@@ -376,7 +374,6 @@
         return this.refresh();
       }
       if (act === 'page') { const p = Number(el.getAttribute('data-p')); if (p >= 1) { st.page = p; this.refresh(); } return; }
-      if (act === 'goto') { window.location.hash = '#' + el.getAttribute('data-to'); return; }
     },
     onChange: function(ev) {
       const el = ev.target.closest('[data-act]');
