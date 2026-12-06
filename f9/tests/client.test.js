@@ -1260,12 +1260,12 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('admin menu: four task groups under one parent, ids unchanged', async () => {
     const m = JSON.parse(await ev("(()=>{const sub=document.getElementById('desk-sub-admin_settings');return JSON.stringify({parent:document.querySelector('#nav-desk-admin_settings .nav-th').textContent.trim(),heads:[...sub.children].filter(e=>e.tagName==='DIV').map(e=>e.childNodes[0].textContent.trim()),ids:[...sub.querySelectorAll('a')].map(a=>a.id.replace('nav-desk-',''))})})()"));
     eq(m.parent, 'จัดการร้าน'); eq(m.heads, ['สินค้า', 'ร้านและสาขา', 'โปรโมชั่น', 'เนื้อหาและระบบ']);
-    eq(m.ids, ['hub-catalog', 'hub-stores', 'members', 'giftmappings', 'autopromotions', 'promotions', 'coupons', 'banners', 'hub-content', 'hub-settings']);
+    eq(m.ids, ['hub-catalog', 'hub-stores', 'members', 'hub-promos', 'banners', 'hub-content', 'hub-settings']);
   });
   await T('tab groups: one menu item per group, tab bar above the page, every old page id still routes', async () => {
     const side = JSON.parse(await ev("JSON.stringify({main:[...document.querySelectorAll('#desktopMenu > a')].map(a=>a.id.replace('nav-desk-','')),reports:document.querySelector('#nav-desk-hub-reports .nav-th').textContent,href:document.getElementById('nav-desk-hub-reports').getAttribute('href'),mob:!!document.getElementById('nav-mob-hub-reports')})"));
     eq(side.main, ['dashboard', 'pos', 'orders', 'invoice', 'hub-reports', 'setupguide']); eq(side.reports, 'รายงาน'); eq(side.href, '#analytics'); ok(side.mob, 'mobile menu item');
-    const groups = { analytics: ['analytics', 'target', 'bookingsummary', 'salessummary', 'branchbookingsummary', 'allbookingsummary'], products: ['products', 'inventorylog'], channels: ['branches', 'channels'], newscats: ['news', 'newscats'], interests: ['systemsettings', 'interests', 'auditlog'] };
+    const groups = { analytics: ['analytics', 'target', 'bookingsummary', 'salessummary', 'branchbookingsummary', 'allbookingsummary'], products: ['products', 'inventorylog'], channels: ['branches', 'channels'], newscats: ['news', 'newscats'], coupons: ['promohub', 'giftmappings', 'autopromotions', 'promotions', 'coupons'], interests: ['systemsettings', 'interests', 'auditlog'] };
     for (const r of Object.keys(groups)) {
       await ev(`window.location.hash='#${r}';true`); await sleep(1300);
       const b = JSON.parse(await ev("JSON.stringify({shown:!document.getElementById('hubBar').classList.contains('hidden'),tabs:[...document.querySelectorAll('#hubBar .hub-tab')].map(a=>a.getAttribute('href').slice(1)),on:[...document.querySelectorAll('#hubBar .hub-tab.on')].map(a=>a.getAttribute('href').slice(1)),active:(document.querySelector('#desktopMenu .active-link')||{}).id})"));
@@ -1280,6 +1280,24 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     const lim = await ev("(()=>{const u=window.app.user,bk={r:u.Role,m:u['Accessible Menus']};u.Role='Manager';u['Accessible Menus']='target,salessummary,interests';const t=window.app.hubTabs('reports').map(x=>x.id);const s=window.app.navItems(window.app.menuConfig.find(x=>x.isParent).children).filter(x=>!x.isCategory).map(x=>x.navId||x.id);u.Role=bk.r;u['Accessible Menus']=bk.m;return JSON.stringify([t,s])})()");
     eq(JSON.parse(lim), [['target', 'salessummary'], ['interests']], 'restricted menus: only allowed tabs; a group with one allowed page shows that page itself');
     await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
+  });
+  await T('promotions overview: four cards say when to use each kind, count open items, links + create buttons open that page', async () => {
+    eq(await ev("document.getElementById('nav-desk-hub-promos').getAttribute('href')"), '#promohub', 'the promotions menu item opens the overview first');
+    await ev("window.location.hash='#promohub';true"); await sleep(1800);
+    const p = JSON.parse(await ev("JSON.stringify({cards:[...document.querySelectorAll('.ph-card')].map(c=>c.dataset.kind),when:[...document.querySelectorAll('.ph-when')].every(e=>e.textContent.length>10),links:[...document.querySelectorAll('.ph-card a.cms-btn')].map(a=>a.getAttribute('href')),adds:document.querySelectorAll('.ph-card button').length,counts:[...document.querySelectorAll('.ph-count')].map(e=>e.textContent.trim()),gm:window.app.globalData.giftMappings.filter(r=>window.app.statusOn(r.Status)).length,tab:(document.querySelector('#hubBar .hub-tab.on')||{}).textContent})"));
+    eq(p.cards, ['giftmappings', 'autopromotions', 'promotions', 'coupons']); ok(p.when, 'every card says when to use it');
+    eq(p.links, ['#giftmappings', '#autopromotions', '#promotions', '#coupons']); eq(p.adds, 4, 'Admin gets a create button per kind');
+    ok(p.counts.every(t => /เปิดใช้อยู่ \d+ รายการ|ยังไม่มีรายการที่เปิดใช้/.test(t)), 'counts: ' + p.counts.join(' | '));
+    ok(p.gm > 0 ? p.counts[0].includes(String(p.gm)) : /ยังไม่มี/.test(p.counts[0]), 'gift set count matches open rules: ' + p.counts[0]);
+    eq(p.tab, 'ภาพรวม'); await shot('admin-promohub');
+    await ev("document.querySelector('.ph-card[data-kind=\"coupons\"] button').click();true"); await sleep(1800);
+    eq(await ev("location.hash"), '#coupons');
+    ok(await ev("!document.getElementById('formModal').classList.contains('hidden')"), 'create button must open the add form on the coupons page');
+    eq(await ev("document.getElementById('formModalTitle').textContent"), 'เพิ่มโค้ดส่วนลด');
+    await closeForm();
+    const mgr = await ev("(()=>{const u=window.app.user,bk={r:u.Role,m:u['Accessible Menus']};u.Role='Manager';u['Accessible Menus']='giftmappings';const a=window.app.checkMenuAccess('promohub',['Admin','Manager']);const k=window.app.promoHub.kinds().map(x=>x.id);u['Accessible Menus']='orders';const b=window.app.checkMenuAccess('promohub',['Admin','Manager']);u.Role=bk.r;u['Accessible Menus']=bk.m;return JSON.stringify([a,k,b])})()");
+    eq(JSON.parse(mgr), [true, ['giftmappings'], false], 'overview follows the promotion pages the member may open');
+    ok(await ev("!window.app.grid.pendingAdd"), 'pending add flag is cleared');
   });
   await T('member form: branch is a list (blank / ALL / real branches), role shows what it can do, Sales without a branch is stopped before the form closes', async () => {
     await ev("window.location.hash='#members';true"); await sleep(1400);

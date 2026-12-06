@@ -110,9 +110,12 @@ window.app.grid = {
           // เดิมตั้ง filteredDataList = dataList ตรงๆ ไม่ผ่าน filter() — เรียก loadData() ซ้ำหลัง save/delete สำเร็จ (ยังอยู่หน้าเดิม)
           // จะล้างคำค้น/ตัวกรอง Orders (gridFilterResStatus ฯลฯ) ที่ผู้ใช้ตั้งไว้เงียบๆ ทั้งที่ UI ยังโชว์ค่าที่เลือกอยู่
           this.filter();
+          // ปุ่ม "สร้างใหม่" จากหน้าภาพรวมโปรโมชั่น (promoHub.add) — เปิดฟอร์มเพิ่มหลังโหลดตารางเสร็จ
+          if (this.pendingAdd) { this.pendingAdd = false; if (!this.isReadonly) this.handleAddClick(); }
         }
         else { this.renderLoadError(res ? res.message : 'ไม่สามารถโหลดข้อมูลได้'); }
       } catch(e) { Swal.close(); this.renderLoadError(e.message); }
+      this.pendingAdd = false;
     },
     // แถวข้อความว่าง/ผิดพลาดในตาราง — ตารางกว้างมาก (Orders ~2,700px) ข้อความจัดกลางเซลล์จะไปอยู่นอกจอทางขวา
     // จึงตรึง (sticky) กล่องข้อความไว้ที่ส่วนที่มองเห็นของกรอบเลื่อน และกว้างเท่ากรอบนั้น
@@ -526,7 +529,7 @@ window.app.grid = {
                 window.app.menuConfig.forEach(m => {
                     if(m.isParent) {
                         if (m.id) opts.push({id: m.id, label: `[กลุ่ม] ${m.label}`});
-                        m.children.forEach(child => { if (!child.isCategory && child.id && child.id !== 'systemsettings') opts.push({id: child.id, label: `--- ${child.label}`}); });
+                        m.children.forEach(child => { if (!child.isCategory && child.id && child.id !== 'systemsettings' && child.id !== 'promohub') opts.push({id: child.id, label: `--- ${child.label}`}); });
                     } else if (!m.isCategory && m.id && m.id !== 'setupguide') {
                         opts.push({id: m.id, label: m.label});
                     }

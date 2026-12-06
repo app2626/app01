@@ -38,10 +38,11 @@ window.app = {
           { id: 'channels', icon: 'fa-network-wired', label: 'ช่องทางขาย', sub: 'Channels', roles: ['Admin'], hub: 'stores', tab: 'ช่องทางขาย' },
           { id: 'members', icon: 'fa-users', label: 'ผู้ใช้งาน', sub: 'Members', roles: ['Admin'] },
           { label: 'โปรโมชั่น', sub: 'Promotions', isCategory: true, roles: ['Admin', 'Manager'] },
-          { id: 'giftmappings', icon: 'fa-project-diagram', label: 'ชุดของแถม', sub: 'Gift Sets', roles: ['Admin', 'Manager'] },
-          { id: 'autopromotions', icon: 'fa-magic', label: 'ส่วนลดซื้อคู่อัตโนมัติ', sub: 'Auto Promotions', roles: ['Admin', 'Manager'] },
-          { id: 'promotions', icon: 'fa-tags', label: 'ส่วนลดตอนจอง', sub: 'Checkout Discounts', roles: ['Admin'] },
-          { id: 'coupons', icon: 'fa-ticket-alt', label: 'โค้ดส่วนลด', sub: 'Coupons', roles: ['Admin'] },
+          { id: 'promohub', icon: 'fa-compass', label: 'ภาพรวมโปรโมชั่น', sub: 'Promotions Overview', roles: ['Admin', 'Manager'], hub: 'promos', tab: 'ภาพรวม' },
+          { id: 'giftmappings', icon: 'fa-project-diagram', label: 'ชุดของแถม', sub: 'Gift Sets', roles: ['Admin', 'Manager'], hub: 'promos', tab: 'ชุดของแถม' },
+          { id: 'autopromotions', icon: 'fa-magic', label: 'ส่วนลดซื้อคู่อัตโนมัติ', sub: 'Auto Promotions', roles: ['Admin', 'Manager'], hub: 'promos', tab: 'ส่วนลดซื้อคู่' },
+          { id: 'promotions', icon: 'fa-tags', label: 'ส่วนลดตอนจอง', sub: 'Checkout Discounts', roles: ['Admin'], hub: 'promos', tab: 'ส่วนลดตอนจอง' },
+          { id: 'coupons', icon: 'fa-ticket-alt', label: 'โค้ดส่วนลด', sub: 'Coupons', roles: ['Admin'], hub: 'promos', tab: 'โค้ดส่วนลด' },
           { label: 'เนื้อหาและระบบ', sub: 'Content & System', isCategory: true, roles: ['Admin'] },
           { id: 'banners', icon: 'fa-images', label: 'แบนเนอร์', sub: 'Banners', roles: ['Admin'] },
           { id: 'news', icon: 'fa-newspaper', label: 'ข่าวสาร', sub: 'News', roles: ['Admin'], hub: 'content', tab: 'ข่าวสาร' },
@@ -58,6 +59,7 @@ window.app = {
     reports:  { label: 'รายงาน', sub: 'Reports', icon: 'fa-chart-pie' },
     catalog:  { label: 'สินค้า', sub: 'Products', icon: 'fa-box-open' },
     stores:   { label: 'สาขาและช่องทางขาย', sub: 'Branches & Channels', icon: 'fa-store-alt' },
+    promos:   { label: 'โปรโมชั่น', sub: 'Promotions', icon: 'fa-tags' },
     content:  { label: 'ข่าวสาร', sub: 'News', icon: 'fa-newspaper' },
     settings: { label: 'ตั้งค่าระบบ', sub: 'System Settings', icon: 'fa-sliders-h' }
   },
@@ -1761,6 +1763,8 @@ window.app = {
           if (menuId === 'systemsettings') return window.app.systemSettings.tabs.some(t => list.includes(t.id));
           // สิทธิ์เมนูแบนเนอร์เก่า (herobanners/promogrids/popupbanners) นับเป็นสิทธิ์หน้า banners ใหม่
           if (menuId === 'banners') return ['herobanners', 'promogrids', 'popupbanners'].some(id => list.includes(id));
+          // หน้าภาพรวมโปรโมชั่นไม่มีข้อมูลของตัวเอง — เปิดได้เมื่อเปิดหน้าโปรโมชั่นแบบใดแบบหนึ่งได้ (ไม่ต้องติ๊กแยกในฟอร์มผู้ใช้)
+          if (menuId === 'promohub') return ['giftmappings', 'autopromotions', 'promotions', 'coupons'].some(id => list.includes(id));
           return false;
       }
       return defaultRoles.includes(uRole); 
@@ -1941,6 +1945,9 @@ window.app = {
           break;
         case 'setupguide':
           window.app.setupGuide.init();
+          break;
+        case 'promohub':
+          window.app.promoHub.init();
           break;
         case 'banners': case 'news': case 'newscats':
           window.app.cms.open(hash);

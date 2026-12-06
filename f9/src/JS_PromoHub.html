@@ -1,0 +1,73 @@
+<script>
+// หน้าภาพรวมโปรโมชั่น (#promohub, แท็บแรกของกลุ่ม promos) — อธิบายว่าโปรโมชั่น 4 แบบต่างกันอย่างไร ใช้แบบไหนเมื่อไร
+// ไม่มีกติกาของตัวเอง: นับรายการที่เปิดอยู่จาก globalData (โค้ดส่วนลดอ่าน GET_TABLE Coupons ซึ่งเป็น Admin-only) แล้วลิงก์ไปหน้าเดิมของแต่ละแบบ
+// การ์ดแสดงเฉพาะแบบที่ผู้ใช้เปิดหน้าได้ (checkMenuAccess); ปุ่ม "สร้างใหม่" เฉพาะ Admin (Manager ดูชุดของแถม/ส่วนลดซื้อคู่ได้อย่างเดียว)
+window.app.promoHub = {
+  OPEN_WORDS: ['เปิด', 'open', 'active', 'on', 'true'], // = ตัวกรองส่วนลดตอนจองในหน้าร้าน (pos)
+  kinds: function() {
+    const g = window.app.globalData || {}, on = window.app.statusOn;
+    const promoOn = p => this.OPEN_WORDS.includes(String(p.Status || '').trim().toLowerCase());
+    return [
+      { id: 'giftmappings', icon: 'fa-gift', title: 'ชุดของแถม', when: 'อยากแถมของเมื่อลูกค้าจองรุ่นที่กำหนด',
+        how: 'ลูกค้าติ๊กเลือกของแถมในหน้าสินค้าก่อนกดจอง — ของแถมแบรนด์ได้ทุกชิ้น ของแถมช่องทางเลือกได้ 1 ชุด (ตั้งได้สูงสุด 3 ชุด)',
+        example: 'จองรุ่นที่ร่วมรายการ ได้เคส + ฟิล์ม หรือเลือกรับพาวเวอร์แบงก์แทน',
+        count: () => (g.giftMappings || []).filter(r => on(r.Status)).length },
+      { id: 'autopromotions', icon: 'fa-magic', title: 'ส่วนลดซื้อคู่อัตโนมัติ', when: 'อยากลดราคาเมื่อลูกค้าซื้อสินค้าคู่กัน',
+        how: 'ระบบลดให้เองในตะกร้าเมื่อมีสินค้าครบตามหมวดที่ตั้งไว้ และแนะนำสินค้าคู่ให้ลูกค้าเห็น — พนักงานไม่ต้องกดอะไร',
+        example: 'ซื้อมือถือคู่กับหูฟัง ลดราคาหูฟัง 20%',
+        count: () => (g.autoPromotions || []).filter(r => on(r.Status)).length },
+      { id: 'promotions', icon: 'fa-tags', title: 'ส่วนลดตอนจอง', when: 'อยากให้พนักงานเลือกใส่ส่วนลดเองตอนจอง',
+        how: 'พนักงานเลือกส่วนลดจากรายการในตะกร้า ลดเป็นบาทหรือเปอร์เซ็นต์ — ลูกค้าไม่ต้องรู้โค้ด',
+        example: 'ส่วนลดพิเศษงานอีเวนต์ 500 บาท',
+        count: () => (g.promotions || []).filter(promoOn).length },
+      { id: 'coupons', icon: 'fa-ticket-alt', title: 'โค้ดส่วนลด', when: 'อยากแจกโค้ดให้ลูกค้ากรอกเอง',
+        how: 'พิมพ์โค้ดในตะกร้าเพื่อรับส่วนลด กำหนดยอดซื้อขั้นต่ำ จำนวนครั้งที่ใช้ได้ และวันหมดอายุได้ เลือกให้โค้ดแสดงบนหน้าร้านหรือเก็บเป็นความลับก็ได้',
+        example: 'โค้ด NEWYEAR500 ลด 500 บาท เมื่อซื้อครบ 10,000 บาท',
+        count: null } // นับจาก GET_TABLE Coupons หลังวาดหน้า
+    ].filter(k => { const m = window.app.menuConfig.flatMap(x => x.children || [x]).find(x => x.id === k.id); return m && window.app.checkMenuAccess(k.id, m.roles); });
+  },
+
+  init: function() {
+    const content = document.getElementById('page-content');
+    if (!content) return;
+    const esc = window.app.esc, admin = !!(window.app.user && window.app.user.Role === 'Admin');
+    const kinds = this.kinds();
+    let h = '<div class="cms-page ph-page"><div class="cms-head"><h1>โปรโมชั่น</h1><span class="cms-crumb">จัดการร้าน &gt; โปรโมชั่น</span></div>'
+      + '<p class="ph-lead">โปรโมชั่นมี 4 แบบ เลือกจากสิ่งที่อยากให้ลูกค้าได้ — เปิดใช้หลายแบบพร้อมกันได้ กด "ดูรายการ" เพื่อดูหรือแก้รายการของแบบนั้น</p>'
+      + '<div class="ph-grid">';
+    kinds.forEach(k => {
+      const n = k.count ? k.count() : null;
+      h += '<section class="ph-card" data-kind="' + k.id + '">'
+        + '<div class="ph-top"><span class="ph-ico" aria-hidden="true"><i class="fas ' + k.icon + '"></i></span>'
+        + '<div class="min-w-0"><h2>' + esc(k.title) + '</h2><p class="ph-when">' + esc(k.when) + '</p></div></div>'
+        + '<p class="ph-how">' + esc(k.how) + '</p>'
+        + '<p class="ph-ex"><b>ตัวอย่าง</b> ' + esc(k.example) + '</p>'
+        + '<div class="ph-foot"><span class="ph-count" id="phCount-' + k.id + '">' + this.countText(n) + '</span>'
+        + '<span class="ph-btns"><a class="cms-btn cms-btn-line" href="#' + k.id + '">ดูรายการ</a>'
+        + (admin ? '<button type="button" class="cms-btn cms-btn-green" onclick="window.app.promoHub.add(\'' + k.id + '\')"><i class="fas fa-plus"></i> สร้างใหม่</button>' : '')
+        + '</span></div></section>';
+    });
+    if (!kinds.length) h += '<p class="ph-lead">บัญชีนี้ยังไม่มีสิทธิ์เปิดหน้าโปรโมชั่นแบบใด</p>';
+    content.innerHTML = h + '</div></div>';
+    if (kinds.some(k => k.id === 'coupons')) this.loadCouponCount();
+  },
+  countText: function(n) {
+    if (n === null || n === undefined) return '<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> กำลังนับ...';
+    return n > 0 ? '<i class="fas fa-circle ph-dot on" aria-hidden="true"></i> เปิดใช้อยู่ ' + n + ' รายการ' : '<i class="fas fa-circle ph-dot" aria-hidden="true"></i> ยังไม่มีรายการที่เปิดใช้';
+  },
+  loadCouponCount: async function() {
+    let n = null;
+    try {
+      const res = await window.app.api('GET_TABLE', { tableName: 'Coupons' });
+      if (res && res.status === 'success') n = (res.data || []).filter(c => window.app.statusOn(c.Status)).length;
+    } catch (e) { /* นับไม่ได้ก็แค่ไม่แสดงจำนวน */ }
+    const el = document.getElementById('phCount-coupons'); // ผู้ใช้อาจเปลี่ยนหน้าไปแล้ว
+    if (el) el.innerHTML = n === null ? '' : this.countText(n);
+  },
+  // เปิดหน้าของแบบนั้นแล้วเปิดฟอร์มเพิ่มรายการทันที (grid.pendingAdd ถูกใช้หลัง loadData ของหน้านั้นโหลดเสร็จ)
+  add: function(id) {
+    window.app.grid.pendingAdd = true;
+    if (window.location.hash === '#' + id) window.app.route(); else window.location.hash = '#' + id;
+  }
+};
+</script>

@@ -3855,4 +3855,28 @@
   html.dark .hub-tab:hover { background: #1e293b; }
   html.dark .hub-tab.on { background: #e2e8f0; border-color: #e2e8f0; color: #0f172a; }
   html.sf-site .hub-bar { display: none; }
+
+  /* ===== PROMO HUB — หน้าภาพรวมโปรโมชั่น (#promohub, window.app.promoHub ใน JS_PromoHub.html) ===== */
+  .ph-lead { margin: -4px 0 16px; font-size: 14px; color: var(--ink-2); opacity: .8; }
+  .ph-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 900px) { .ph-grid { grid-template-columns: 1fr 1fr; } }
+  .ph-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 42, 67, .05); }
+  .ph-top { display: flex; gap: 14px; align-items: flex-start; }
+  .ph-ico { flex: 0 0 auto; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; background: #eef3f8; color: #0f2a43; font-size: 16px; }
+  .ph-card h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink-2); line-height: 1.35; }
+  .ph-when { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: #2f6fa3; }
+  .ph-how { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); opacity: .85; }
+  .ph-ex { margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.5; color: var(--ink-2); background: #f8fafc; border-radius: 8px; }
+  .ph-ex b { margin-right: 6px; font-weight: 700; }
+  .ph-foot { margin-top: auto; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid #f1f5f9; }
+  .ph-count { font-size: 13px; font-weight: 600; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+  .ph-dot { font-size: 8px; color: #cbd5e1; }
+  .ph-dot.on { color: #16a34a; }
+  .ph-btns { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+  .ph-btns .cms-btn { text-decoration: none; }
+  html.dark .ph-card { background: #0f172a; border-color: #334155; }
+  html.dark .ph-ico { background: #1e293b; color: #e2e8f0; }
+  html.dark .ph-when { color: #93c5fd; }
+  html.dark .ph-ex { background: #1e293b; }
+  html.dark .ph-foot { border-top-color: #1e293b; }
 </style>
