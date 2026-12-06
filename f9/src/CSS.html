@@ -3883,4 +3883,14 @@
   /* ===== PAGE DESC — คำอธิบายหนึ่งบรรทัดใต้หัวหน้า (#gridDesc ของ grid.DESCS, cfg.desc ของหน้า cms) ===== */
   .cms-desc { margin: -6px 0 16px; max-width: 920px; font-size: 13px; line-height: 1.6; color: var(--ink-2); opacity: .75; }
   .cms-desc.hidden { display: none; }
+
+  /* ===== MENU MODE — การ์ด "เมนูหลังร้าน" ในตั้งค่าระบบ > ร้านค้า (settingsManager.saveMenuMode) ===== */
+  .mm-opts { display: grid; gap: 10px; }
+  .mm-opt { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 10px; cursor: pointer; }
+  .mm-opt:has(input:checked) { border-color: #0f2a43; background: #f8fafc; }
+  .mm-opt input { margin-top: 3px; accent-color: #0f2a43; width: 16px; height: 16px; flex: 0 0 auto; }
+  .mm-opt b { display: block; font-size: 14px; color: var(--ink-2); }
+  .mm-opt small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--ink-2); opacity: .75; }
+  html.dark .mm-opt { border-color: #334155; }
+  html.dark .mm-opt:has(input:checked) { border-color: #e2e8f0; background: #1e293b; }
 </style>

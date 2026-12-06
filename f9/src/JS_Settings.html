@@ -9,7 +9,7 @@ window.app.systemSettings = {
     // type = ชนิดที่ settingsManager.render รู้จัก (bookingsettings / loginbg / autosetup); secs = การ์ดของชนิด autosetup ที่แท็บนี้แสดง (data-sec)
     // id สามตัวเดิม (bookingsettings / loginbg / autosetup) ต้องคงไว้ — เป็น hash เก่าที่ route() redirect มา และเป็นสิทธิ์เมนูเก่าใน checkMenuAccess
     tabs: [
-      { id: 'ss_shop',         icon: 'fa-store',           label: 'ร้านค้า',            type: 'autosetup', secs: ['appname', 'contact'] },
+      { id: 'ss_shop',         icon: 'fa-store',           label: 'ร้านค้า',            type: 'autosetup', secs: ['appname', 'contact', 'menumode'] },
       { id: 'bookingsettings', icon: 'fa-clock',           label: 'การจอง',            type: 'bookingsettings' },
       { id: 'ss_docs',         icon: 'fa-file-contract',   label: 'เอกสารและนโยบาย',   type: 'autosetup', secs: ['policies', 'company'] },
       { id: 'loginbg',         icon: 'fa-image',           label: 'หน้า Login',         type: 'loginbg' },
@@ -166,6 +166,22 @@ window.app.settingsManager = {
               </div>
               <div class="flex justify-end pt-2 border-t border-slate-100">
                 <button type="button" onclick="window.app.settingsManager.saveContactInfo(this)" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูลติดต่อ</button>
+              </div>
+            </div>
+          </div>
+          <div data-sec="menumode" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
+            <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
+              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-bars-staggered text-indigo-500 mr-2"></i> เมนูหลังร้าน</h3>
+              <p class="text-xs text-slate-500 mt-1">ร้านที่ใช้แค่งานหลัก เลือกโหมดพื้นฐานเพื่อซ่อนเมนูที่ไม่ค่อยได้ใช้ — มีผลกับเมนูของทุกคนในร้าน</p>
+            </div>
+            <div class="ss-body p-8 space-y-4">
+              <div class="mm-opts" role="radiogroup" aria-label="โหมดเมนูหลังร้าน">
+                <label class="mm-opt"><input type="radio" name="menuModeInput" value="full" ${window.app.menuMode() === 'basic' ? '' : 'checked'}><span><b>ครบทุกเมนู</b><small>แสดงทุกหน้าที่ผู้ใช้มีสิทธิ์ (ค่าเริ่มต้น)</small></span></label>
+                <label class="mm-opt"><input type="radio" name="menuModeInput" value="basic" ${window.app.menuMode() === 'basic' ? 'checked' : ''}><span><b>พื้นฐาน</b><small>ซ่อน: ${window.app.esc(window.app.BASIC_HIDDEN.map(id => (window.app.menuConfig.flatMap(x => x.children || [x]).find(x => x.id === id) || {}).label || id).join(' · '))}</small></span></label>
+              </div>
+              <p class="text-[11px] text-slate-500">ซ่อนแค่ทางเข้าในเมนู — ข้อมูล สิทธิ์ และการทำงานทุกอย่างเหมือนเดิม (เช่น โค้ดส่วนลดที่เปิดอยู่ยังใช้ได้) หน้าที่ซ่อนยังเปิดได้จากช่องค้นหา (Ctrl+K)</p>
+              <div class="flex justify-end pt-2 border-t border-slate-100">
+                <button type="button" onclick="window.app.settingsManager.saveMenuMode(this)" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกโหมดเมนู</button>
               </div>
             </div>
           </div>
@@ -530,6 +546,26 @@ window.app.settingsManager = {
         if (res && res.status === 'success') {
           await this.init(this.currentType);
           Swal.fire({ icon: 'success', title: 'บันทึกการแจ้งเตือนแล้ว', timer: 1500, showConfirmButton: false });
+        } else {
+          window.app.alertError('ผิดพลาด', res ? res.message : 'Error');
+        }
+      } catch (e) {
+        window.app.alertError('ผิดพลาด', e.message || 'Error');
+      } finally { restoreBtn(); }
+    },
+
+    saveMenuMode: async function(btn) {
+      const sel = document.querySelector('input[name="menuModeInput"]:checked');
+      const mode = sel && sel.value === 'basic' ? 'basic' : 'full';
+      const restoreBtn = window.app.buttonBusy(btn || document.activeElement) || function(){};
+      window.app.showLoading('กำลังบันทึกข้อมูล...');
+      try {
+        const res = await window.app.api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { MenuMode: mode } });
+        if (res && res.status === 'success') {
+          await window.app.refreshGlobalData();
+          window.app.applyMenuMode();
+          await this.init(this.currentType);
+          Swal.fire({ icon: 'success', title: mode === 'basic' ? 'เปลี่ยนเป็นเมนูพื้นฐานแล้ว' : 'แสดงครบทุกเมนูแล้ว', timer: 1500, showConfirmButton: false });
         } else {
           window.app.alertError('ผิดพลาด', res ? res.message : 'Error');
         }

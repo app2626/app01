@@ -1051,7 +1051,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.location.hash='#systemsettings';true"); await sleep(1500);
     const vis = "[...document.querySelectorAll('#ssTabContent [data-sec]')].filter(e=>!e.classList.contains('hidden')).map(e=>e.getAttribute('data-sec')).join(',')";
     const a = JSON.parse(await ev("JSON.stringify({tabs:[...document.querySelectorAll('[id^=ssTab-]')].map(b=>b.textContent.trim()),active:window.app.systemSettings.activeTab,vis:" + vis + "})"));
-    eq(a.tabs.length, 5, a.tabs.join('|')); eq(a.active, 'ss_shop'); eq(a.vis, 'appname,contact', 'shop tab cards');
+    eq(a.tabs.length, 5, a.tabs.join('|')); eq(a.active, 'ss_shop'); eq(a.vis, 'appname,contact,menumode', 'shop tab cards');
     await shot('admin-settings-shop');
     await ev("window.app.systemSettings.openTab('ss_docs');true"); await sleep(900);
     eq(await ev(vis), 'policies,company', 'documents tab cards'); ok(await ev("!!document.getElementById('policyBookingInput') && document.getElementById('policyBookingInput').offsetParent !== null"), 'policy editor not visible');
@@ -1280,6 +1280,31 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     const lim = await ev("(()=>{const u=window.app.user,bk={r:u.Role,m:u['Accessible Menus']};u.Role='Manager';u['Accessible Menus']='target,salessummary,interests';const t=window.app.hubTabs('reports').map(x=>x.id);const s=window.app.navItems(window.app.menuConfig.find(x=>x.isParent).children).filter(x=>!x.isCategory).map(x=>x.navId||x.id);u.Role=bk.r;u['Accessible Menus']=bk.m;return JSON.stringify([t,s])})()");
     eq(JSON.parse(lim), [['target', 'salessummary'], ['interests']], 'restricted menus: only allowed tabs; a group with one allowed page shows that page itself');
     await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
+  });
+  await T('basic menu mode: saved in system settings, hides the rarely used pages from menu / tabs / promo cards for everyone, hidden pages still open and search still finds them, back to full', async () => {
+    await ev("window.location.hash='#systemsettings';true"); await sleep(1600);
+    ok(await ev("!!document.querySelector('[data-sec=\"menumode\"]:not(.hidden)')"), 'menu mode card on the shop tab');
+    await ev("document.querySelector('[data-sec=\"menumode\"]').scrollIntoView({block:'center',behavior:'instant'});true"); await sleep(300); await shot('admin-settings-menumode');
+    await ev("document.querySelector('input[name=\"menuModeInput\"][value=\"basic\"]').click();document.querySelector('[data-sec=\"menumode\"] button').click();true"); await sleep(2600);
+    eq(await ev("window.app.globalData.settings.MenuMode"), 'basic', 'saved through SAVE_SETTINGS_ITEM');
+    await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
+    const m = JSON.parse(await ev("JSON.stringify({ids:[...document.querySelectorAll('#desk-sub-admin_settings a')].map(a=>a.id.replace('nav-desk-','')),main:[...document.querySelectorAll('#desktopMenu > a')].map(a=>a.id.replace('nav-desk-','')),ls:localStorage.getItem('f9_menu_mode')})"));
+    eq(m.ids, ['products', 'hub-stores', 'members', 'hub-promos', 'banners', 'systemsettings']); eq(m.main, ['dashboard', 'pos', 'orders', 'invoice', 'hub-reports', 'setupguide']); eq(m.ls, 'basic');
+    await ev("window.location.hash='#analytics';true"); await sleep(1300);
+    eq(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#hubBar .hub-tab')].map(a=>a.getAttribute('href').slice(1)))")), ['analytics', 'bookingsummary']);
+    await ev("window.location.hash='#promohub';true"); await sleep(1300);
+    eq(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.ph-card')].map(c=>c.dataset.kind))")), ['giftmappings', 'autopromotions']);
+    await ev("window.location.hash='#inventorylog';true"); await sleep(1300);
+    const h = JSON.parse(await ev("JSON.stringify({hash:location.hash,tabs:[...document.querySelectorAll('#hubBar .hub-tab')].map(a=>a.getAttribute('href').slice(1)),active:(document.querySelector('#desktopMenu .active-link')||{}).id,rows:document.querySelectorAll('#dataGridBody tr').length})"));
+    eq(h.hash, '#inventorylog', 'a hidden page still opens'); eq(h.tabs, ['products', 'inventorylog']); eq(h.active, 'nav-desk-products'); ok(h.rows > 0, 'hidden page still loads its data');
+    ok(await ev("window.app.search.menuItems().some(x=>x.id==='coupons')"), 'search still finds hidden pages');
+    await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
+    await shot('admin-menu-basic');
+    await ev("window.location.hash='#systemsettings';true"); await sleep(1600);
+    await ev("document.querySelector('input[name=\"menuModeInput\"][value=\"full\"]').click();document.querySelector('[data-sec=\"menumode\"] button').click();true"); await sleep(2600);
+    await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
+    eq(await ev("window.app.globalData.settings.MenuMode"), 'full');
+    eq(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desk-sub-admin_settings a')].map(a=>a.id.replace('nav-desk-','')))")), ['hub-catalog', 'hub-stores', 'members', 'hub-promos', 'banners', 'hub-content', 'hub-settings']);
   });
   await T('promotions overview: four cards say when to use each kind, count open items, links + create buttons open that page', async () => {
     eq(await ev("document.getElementById('nav-desk-hub-promos').getAttribute('href')"), '#promohub', 'the promotions menu item opens the overview first');

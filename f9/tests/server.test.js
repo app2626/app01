@@ -272,6 +272,12 @@ t('B: booking window order enforced server-side, even when only one side is sent
   eq(saveSet({ ReserveStart: '2026-06-01T00:00', ReserveEnd: '2026-07-01T00:00' }).status, 'success');
   eq(saveSet({ ReserveEnd: '2026-05-01T00:00' }).status, 'error'); eq(saveSet({ ReserveStart: '2026-08-01T00:00' }).status, 'error');
 });
+t('MenuMode: only full / basic (or blank) is accepted; GET_ALL_DATA carries it to non-Admin roles', () => {
+  eq(saveSet({ MenuMode: 'basic' }).status, 'success'); eq(ksv().MenuMode, 'basic');
+  ['advanced', '<b>', 'BASIC '].forEach(v => eq(saveSet({ MenuMode: v }).status, 'error', v));
+  eq(api('GET_ALL_DATA', {}, sales).settings.MenuMode, 'basic', 'sales sees the menu mode');
+  eq(saveSet({ MenuMode: 'full' }).status, 'success'); eq(saveSet({ MenuMode: '' }).status, 'success');
+});
 t('B: valid contact settings accepted and stored', () => { const r = saveSet({ ContactPhone: '02-123-4567', ContactLine: '@mystore', ContactHours: '10:00 - 21:00' }); eq(r.status, 'success', JSON.stringify(r)); eq(ksv().ContactLine, '@mystore'); eq(saveSet({ ContactLine: 'https://line.me/R/ti/p/@x' }).status, 'success'); });
 t('B: policy texts + favicon are saveable settings, reach the storefront, favicon must be https', () => {
   eq(saveSet({ PolicyBooking: 'มัดจำ 1,000 บาท\nคืนไม่ได้', PolicyPrivacy: 'เก็บชื่อและเบอร์โทร', FaviconUrl: 'https://example.com/icon.png' }).status, 'success');

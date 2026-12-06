@@ -63,9 +63,20 @@ window.app = {
     content:  { label: 'ข่าวสาร', sub: 'News', icon: 'fa-newspaper' },
     settings: { label: 'ตั้งค่าระบบ', sub: 'System Settings', icon: 'fa-sliders-h' }
   },
-  // หน้าในกลุ่มที่ผู้ใช้คนนี้เปิดได้ เรียงตาม menuConfig
-  hubTabs: function(hubId) {
-    return this.menuConfig.flatMap(x => x.children || [x]).filter(x => x.hub === hubId && this.checkMenuAccess(x.id, x.roles));
+  // โหมดเมนูพื้นฐาน (Settings MenuMode = basic, ตั้งในตั้งค่าระบบ > ร้านค้า): ซ่อนหน้าเหล่านี้จากเมนูด้านข้าง แถบแท็บ และการ์ดภาพรวมโปรโมชั่น
+  // ซ่อนแค่ทางเข้าในเมนู — สิทธิ์ route ข้อมูล และการทำงานเหมือนเดิมทุกอย่าง (เปิดตรงด้วย #id หรือค้นหา Ctrl+K ได้)
+  BASIC_HIDDEN: ['target', 'salessummary', 'branchbookingsummary', 'allbookingsummary', 'inventorylog', 'interests', 'promotions', 'coupons', 'news', 'newscats', 'auditlog'],
+  // ก่อน GET_ALL_DATA ตอบ ใช้ค่าที่จำไว้ในเบราว์เซอร์ (เมนูวาดก่อนข้อมูลมา — กันเมนูกระพริบตอนเปิดหน้า)
+  menuMode: function() {
+    const st = (this.globalData || {}).settings;
+    let v = st ? st.MenuMode : null;
+    if (v === null || v === undefined) { try { v = localStorage.getItem('f9_menu_mode'); } catch (e) { v = ''; } }
+    return v === 'basic' ? 'basic' : 'full';
+  },
+  menuHidden: function(id) { return this.menuMode() === 'basic' && this.BASIC_HIDDEN.indexOf(id) > -1; },
+  // หน้าในกลุ่มที่ผู้ใช้คนนี้เปิดได้และไม่ถูกซ่อนด้วยโหมดพื้นฐาน เรียงตาม menuConfig — keepId = หน้าที่เปิดอยู่ (ยังเห็นแท็บของตัวเองแม้ถูกซ่อน)
+  hubTabs: function(hubId, keepId) {
+    return this.menuConfig.flatMap(x => x.children || [x]).filter(x => x.hub === hubId && this.checkMenuAccess(x.id, x.roles) && (!this.menuHidden(x.id) || x.id === keepId));
   },
   // รายการเมนูหนึ่งชั้น -> รายการที่แสดงจริง: หัวข้อ/กลุ่มย่อยผ่านไปตามเดิม, หน้าที่ไม่มีสิทธิ์ถูกตัด,
   // หน้าในกลุ่มแท็บเดียวกันรวมเป็นรายการเดียว (navId = hub-<id>, ลิงก์ไปแท็บแรกที่เข้าได้; เข้าได้หน้าเดียว = แสดงหน้านั้นตามปกติ)
@@ -81,7 +92,7 @@ window.app = {
         else if (tabs.length > 1) { const h = this.navHubs[m.hub]; out.push({ id: tabs[0].id, navId: 'hub-' + m.hub, icon: h.icon, label: h.label, sub: h.sub }); }
         return;
       }
-      if (this.checkMenuAccess(m.id, m.roles)) out.push(m);
+      if (this.checkMenuAccess(m.id, m.roles) && !this.menuHidden(m.id)) out.push(m);
     });
     return out;
   },
@@ -90,7 +101,7 @@ window.app = {
     const bar = document.getElementById('hubBar');
     if (!bar) return;
     const item = this.menuConfig.flatMap(x => x.children || [x]).find(x => x.id === hash);
-    const tabs = item && item.hub ? this.hubTabs(item.hub) : [];
+    const tabs = item && item.hub ? this.hubTabs(item.hub, hash) : [];
     if (tabs.length < 2) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
     bar.setAttribute('aria-label', this.navHubs[item.hub].label);
     bar.innerHTML = tabs.map(t => '<a href="#' + t.id + '" role="tab" id="hubTab-' + t.id + '" aria-selected="' + (t.id === hash) + '" class="hub-tab' + (t.id === hash ? ' on' : '') + '"><i class="fas ' + t.icon + '" aria-hidden="true"></i>' + this.esc(t.tab || t.label) + '</a>').join('');
@@ -832,6 +843,13 @@ window.app = {
       seen[t.toLowerCase()] = true; out.push(t);
     });
     return out;
+  },
+
+  // จำโหมดเมนูไว้ในเบราว์เซอร์ + วาดเมนูใหม่ตามโหมด (เรียกหลังได้ GET_ALL_DATA และหลังบันทึกโหมดในตั้งค่าระบบ)
+  applyMenuMode: function() {
+    try { localStorage.setItem('f9_menu_mode', this.menuMode()); } catch (e) {}
+    this.buildMenu();
+    if (this.currentRoute) { this.markActiveNav(this.currentRoute); this.renderHubBar(this.currentRoute); }
   },
 
   refreshGlobalData: async function() {
@@ -1712,6 +1730,7 @@ window.app = {
          window.app.applyAppLogos();
          window.app.preloadBanners();
          window.app.renderFooterCategories();
+         window.app.applyMenuMode();
          // ลิงก์สินค้าที่แชร์ (?p=) ไม่มี hash → พาไปหน้าสั่งจอง (pos) แทน dashboard
          // ปัดจอลงเพื่อรีเฟรช (มือถือ) = โหลด iframe ใหม่ hash หาย → กลับหน้าที่เปิดค้างไว้ (จำไว้ใน sessionStorage) แทนการเริ่มที่ dashboard
          // ลิงก์สินค้าที่แชร์ (?p=) ยังมาก่อนเสมอ
@@ -1844,6 +1863,43 @@ window.app = {
     mobNav.innerHTML = mobHtmlStr;
   },
 
+  // ไฮไลต์รายการเมนูของหน้าที่เปิดอยู่ (เรียกจาก route และหลังวาดเมนูใหม่ เช่น เปลี่ยนโหมดเมนู)
+  markActiveNav: function(hash, targetMenu) {
+    targetMenu = targetMenu || this.menuConfig.flatMap(x => x.children || [x]).find(x => x.id === hash);
+    if (!targetMenu) return;
+    document.querySelectorAll('.nav-link').forEach(el => {
+       el.classList.remove('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'bg-indigo-50', 'text-indigo-600', 'active-link');
+       if(el.id.startsWith('nav-desk-')) el.classList.add('text-slate-500', 'hover:bg-indigo-50', 'hover:text-indigo-600');
+       if(el.id.startsWith('nav-mob-')) el.classList.add('text-slate-600', 'hover:bg-indigo-50', 'hover:text-indigo-600');
+    });
+    
+    // หน้าในกลุ่มแท็บ: รายการที่ไฮไลต์ในเมนูคือรายการของกลุ่ม (nav-*-hub-<id>) ถ้ากลุ่มแสดงเป็นรายการรวม;
+    // กลุ่มที่เหลือรายการเดียวในเมนู (โหมดพื้นฐานซ่อนหน้าที่เปิดอยู่) ไฮไลต์รายการนั้นแทน
+    const vis = targetMenu.hub ? this.hubTabs(targetMenu.hub) : [];
+    const navId = vis.length > 1 ? 'hub-' + targetMenu.hub : (vis.length === 1 ? vis[0].id : hash);
+    const deskActive = document.getElementById('nav-desk-' + navId);
+    const mobActive = document.getElementById('nav-mob-' + navId);
+    
+    if(deskActive) {
+      deskActive.classList.remove('text-slate-500', 'hover:bg-indigo-50');
+      deskActive.classList.add('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'active-link');
+      if(document.getElementById('pageTitle')) { const th = deskActive.querySelector('.nav-th'); document.getElementById('pageTitle').innerText = th ? th.textContent : deskActive.innerText; }
+    }
+    if(mobActive) {
+      mobActive.classList.remove('text-slate-600', 'hover:bg-indigo-50');
+      mobActive.classList.add('bg-indigo-50', 'text-indigo-600', 'active-link');
+    }
+    // หน้าที่เปิดอยู่ในกลุ่มย่อย (จัดการร้าน) — กางกลุ่มนั้นให้เห็นรายการที่เลือก; หัวกลุ่มได้ .has-active
+    document.querySelectorAll('.nav-group').forEach(b => b.classList.remove('has-active'));
+    [deskActive, mobActive].forEach(a => {
+      const sub = a && a.closest('[id^="desk-sub-"], [id^="sub-"]');
+      if (!sub) return;
+      const btn = sub.previousElementSibling;
+      window.app.toggleNavGroup(sub.id, btn, true);
+      if (btn) btn.classList.add('has-active');
+    });
+  },
+
   route: function() {
     if (window.app.pos && window.app.pos.countdownInterval) {
       clearInterval(window.app.pos.countdownInterval);
@@ -1876,36 +1932,8 @@ window.app = {
     window.app.saveRoute_(hash); // ผ่านการเช็คสิทธิ์แล้วเท่านั้น — จำหน้าปัจจุบันไว้ใช้ตอนรีเฟรช
     // หน้าร้าน (#pos) แสดงแบบเว็บไซต์มาตรฐาน: ซ่อน sidebar/แถบบนของระบบหลังร้าน ใช้ header ร้านค้าแทน (CSS html.sf-site)
     document.documentElement.classList.toggle('sf-site', hash === 'pos');
-    document.querySelectorAll('.nav-link').forEach(el => {
-       el.classList.remove('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'bg-indigo-50', 'text-indigo-600', 'active-link');
-       if(el.id.startsWith('nav-desk-')) el.classList.add('text-slate-500', 'hover:bg-indigo-50', 'hover:text-indigo-600');
-       if(el.id.startsWith('nav-mob-')) el.classList.add('text-slate-600', 'hover:bg-indigo-50', 'hover:text-indigo-600');
-    });
-    
-    // หน้าในกลุ่มแท็บ: รายการที่ไฮไลต์ในเมนูคือรายการของกลุ่ม (nav-*-hub-<id>) ถ้ากลุ่มแสดงเป็นรายการรวม
-    const navId = (targetMenu.hub && this.hubTabs(targetMenu.hub).length > 1) ? 'hub-' + targetMenu.hub : hash;
-    const deskActive = document.getElementById('nav-desk-' + navId);
-    const mobActive = document.getElementById('nav-mob-' + navId);
+    this.markActiveNav(hash, targetMenu);
     this.renderHubBar(hash);
-    
-    if(deskActive) {
-      deskActive.classList.remove('text-slate-500', 'hover:bg-indigo-50');
-      deskActive.classList.add('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'active-link');
-      if(document.getElementById('pageTitle')) { const th = deskActive.querySelector('.nav-th'); document.getElementById('pageTitle').innerText = th ? th.textContent : deskActive.innerText; }
-    }
-    if(mobActive) {
-      mobActive.classList.remove('text-slate-600', 'hover:bg-indigo-50');
-      mobActive.classList.add('bg-indigo-50', 'text-indigo-600', 'active-link');
-    }
-    // หน้าที่เปิดอยู่ในกลุ่มย่อย (จัดการร้าน) — กางกลุ่มนั้นให้เห็นรายการที่เลือก; หัวกลุ่มได้ .has-active
-    document.querySelectorAll('.nav-group').forEach(b => b.classList.remove('has-active'));
-    [deskActive, mobActive].forEach(a => {
-      const sub = a && a.closest('[id^="desk-sub-"], [id^="sub-"]');
-      if (!sub) return;
-      const btn = sub.previousElementSibling;
-      window.app.toggleNavGroup(sub.id, btn, true);
-      if (btn) btn.classList.add('has-active');
-    });
 
     const content = document.getElementById('page-content');
     if(!content) return;

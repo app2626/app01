@@ -26,7 +26,7 @@ window.app.promoHub = {
         how: 'พิมพ์โค้ดในตะกร้าเพื่อรับส่วนลด กำหนดยอดซื้อขั้นต่ำ จำนวนครั้งที่ใช้ได้ และวันหมดอายุได้ เลือกให้โค้ดแสดงบนหน้าร้านหรือเก็บเป็นความลับก็ได้',
         example: 'โค้ด NEWYEAR500 ลด 500 บาท เมื่อซื้อครบ 10,000 บาท',
         count: null } // นับจาก GET_TABLE Coupons หลังวาดหน้า
-    ].filter(k => { const m = window.app.menuConfig.flatMap(x => x.children || [x]).find(x => x.id === k.id); return m && window.app.checkMenuAccess(k.id, m.roles); });
+    ].filter(k => { const m = window.app.menuConfig.flatMap(x => x.children || [x]).find(x => x.id === k.id); return m && window.app.checkMenuAccess(k.id, m.roles) && !window.app.menuHidden(k.id); });
   },
 
   init: function() {
@@ -35,7 +35,8 @@ window.app.promoHub = {
     const esc = window.app.esc, admin = !!(window.app.user && window.app.user.Role === 'Admin');
     const kinds = this.kinds();
     let h = '<div class="cms-page ph-page"><div class="cms-head"><h1>โปรโมชั่น</h1><span class="cms-crumb">จัดการร้าน &gt; โปรโมชั่น</span></div>'
-      + '<p class="ph-lead">โปรโมชั่นมี 4 แบบ เลือกจากสิ่งที่อยากให้ลูกค้าได้ — เปิดใช้หลายแบบพร้อมกันได้ กด "ดูรายการ" เพื่อดูหรือแก้รายการของแบบนั้น</p>'
+      + '<p class="ph-lead">เลือกแบบโปรโมชั่นจากสิ่งที่อยากให้ลูกค้าได้ — เปิดใช้หลายแบบพร้อมกันได้ กด "ดูรายการ" เพื่อดูหรือแก้รายการของแบบนั้น'
+      + (window.app.menuMode() === 'basic' ? ' · โหมดเมนูพื้นฐานซ่อนส่วนลดตอนจองและโค้ดส่วนลดไว้ (เปลี่ยนได้ที่ ตั้งค่าระบบ &gt; ร้านค้า)' : '') + '</p>'
       + '<div class="ph-grid">';
     kinds.forEach(k => {
       const n = k.count ? k.count() : null;

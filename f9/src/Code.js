@@ -3380,7 +3380,10 @@ var SETTING_RULES_ = {
   PolicyPrivacy:         { label: 'นโยบายความเป็นส่วนตัว', max: 6000 },
   // หน้าช่วยเหลือท้ายหน้าเว็บ — เว้นว่าง = ใช้ข้อความมาตรฐานฝั่ง client (window.app.POLICY_DEFAULTS)
   HelpHowTo:             { label: 'วิธีการจอง', max: 6000 },
-  HelpFaq:               { label: 'คำถามที่พบบ่อย', max: 6000 }
+  HelpFaq:               { label: 'คำถามที่พบบ่อย', max: 6000 },
+  // โหมดเมนูหลังร้าน: basic = ซ่อนเมนูที่ร้านเล็กไม่ค่อยใช้ (ฝั่ง client: window.app.BASIC_HIDDEN) — เว้นว่าง/full = ครบทุกเมนู
+  // ซ่อนแค่รายการในเมนู ไม่เปลี่ยนสิทธิ์หรือการทำงานใดๆ (ไม่ใช่ความลับ จึงส่งไปกับ GET_ALL_DATA ให้ทุกบทบาท)
+  MenuMode:              { label: 'โหมดเมนูหลังร้าน', type: 'enum', values: ['full', 'basic'], max: 10 }
 };
 
 // คืนค่าที่ผ่านการตรวจ/ทำให้เป็นมาตรฐานแล้ว หรือ throw Error ข้อความไทย — current = ค่าที่เก็บอยู่ในชีต (ถ้าไม่เปลี่ยนจากเดิมจะไม่ตรวจซ้ำ
@@ -3411,6 +3414,9 @@ function validateSettingValue_(key, raw, current) {
       break;
     case 'phone':
       if (!/^[0-9+\-\s().#,]{5,40}$/.test(v)) throw new Error(label + ' ใช้ได้เฉพาะตัวเลข เว้นวรรค และเครื่องหมาย + - ( ) . # ,');
+      break;
+    case 'enum':
+      if (rule.values.indexOf(v) === -1) throw new Error(label + ' ไม่ถูกต้อง');
       break;
     case 'line':
       if (!(/^https:\/\/[^\s<>"']+$/i.test(v) || /^@?[A-Za-z0-9._-]{2,60}$/.test(v))) throw new Error(label + ' ใส่ LINE ID หรือลิงก์ https:// เท่านั้น');
