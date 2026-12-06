@@ -3836,4 +3836,23 @@
     #mobileMenuPanel:not(.hidden), .mnav-backdrop:not(.hidden) { animation: none; }
     .nav-group > i.fa-chevron-down { transition: none; }
   }
+
+  /* ===== HUB TABS — แท็บของหน้าที่รวมเป็นกลุ่มเดียวในเมนู (window.app.renderHubBar, #hubBar เหนือ #page-content) =====
+     ปุ่มแบบเม็ด (navy เมื่อเลือก) เพื่อไม่ให้ซ้ำกับแท็บเส้นใต้ .ss-tabs ภายในหน้าตั้งค่าระบบ */
+  .hub-bar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 16px 16px 0; }
+  .hub-bar::-webkit-scrollbar { display: none; }
+  .hub-bar.hidden { display: none; }
+  @media (min-width: 768px) { .hub-bar { padding: 24px 24px 0; } }
+  @media (min-width: 1024px) { .hub-bar { padding: 32px 32px 0; } }
+  .hub-bar:not(.hidden) + #page-content { padding-top: 16px; }
+  .hub-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none; transition: background-color .15s, color .15s; }
+  .hub-tab i { font-size: 12px; opacity: .55; }
+  .hub-tab:hover { background: #f1f5f9; }
+  .hub-tab.on { background: #0f2a43; border-color: #0f2a43; color: #fff; }
+  .hub-tab.on i { opacity: .9; }
+  .hub-tab:focus-visible { outline: 2px solid #FF6B00; outline-offset: 2px; }
+  html.dark .hub-tab { background: #0f172a; border-color: #334155; color: #cbd5e1; }
+  html.dark .hub-tab:hover { background: #1e293b; }
+  html.dark .hub-tab.on { background: #e2e8f0; border-color: #e2e8f0; color: #0f172a; }
+  html.sf-site .hub-bar { display: none; }
 </style>

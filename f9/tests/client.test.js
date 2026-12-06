@@ -793,7 +793,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('menu: every Thai label is a single line (no wrapping), no horizontal overflow', async () => { const r = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desktopMenu .nav-link')].filter(a=>a.offsetParent).map(a=>{const t=a.querySelector('.nav-th');return {id:a.id,h:Math.round(t.getBoundingClientRect().height),over:a.scrollWidth>a.clientWidth+1}}))")); const bad = r.filter(x => x.h > 24 || x.over); ok(r.length >= 8 && !bad.length, JSON.stringify(bad)); });
   await T('menu: active item gets the orange accent bar', async () => { const c = await ev("(()=>{const a=document.getElementById('nav-desk-pos');return JSON.stringify([a.classList.contains('active-link'),getComputedStyle(a,'::before').backgroundColor,getComputedStyle(a,'::before').content])})()"); const [act, bg, ct] = JSON.parse(c); ok(act && bg === 'rgb(255, 107, 0)' && ct !== 'none', c); });
   await T('menu: section headers are not squeezed by the scrolling flex column (full padding + text visible)', async () => { const h = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desktopMenu > div')].filter(d=>/uppercase/.test(d.className)).map(d=>Math.round(d.getBoundingClientRect().height)))")); ok(h.length >= 2 && Math.min(...h) >= 30, 'squeezed headers: ' + h); });
-  await T('menu: category headers show Thai + English', async () => { const t = await ev("document.getElementById('desktopMenu').textContent"); ok(t.includes('เมนูหลัก') && t.includes('Main Menu') && t.includes('วิเคราะห์/รายงาน'), t.slice(0, 120)); const h = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desktopMenu > div')].filter(d=>/uppercase/.test(d.className)).map(d=>Math.round(d.getBoundingClientRect().height)))")); ok(h.length >= 2 && Math.max(...h) <= 40, 'category header wraps: ' + h); });
+  await T('menu: category headers show Thai + English', async () => { const t = await ev("document.getElementById('desktopMenu').textContent"); ok(t.includes('เมนูหลัก') && t.includes('Main Menu') && t.includes('หลังร้าน'), t.slice(0, 120)); const h = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desktopMenu > div')].filter(d=>/uppercase/.test(d.className)).map(d=>Math.round(d.getBoundingClientRect().height)))")); ok(h.length >= 2 && Math.max(...h) <= 40, 'category header wraps: ' + h); });
   await T('user menu: closed by default, old big buttons gone, opens on click, has 3 actions', async () => {
     ok(await ev("document.getElementById('userMenuPop').classList.contains('hidden')"), 'should start hidden');
     await ev("document.getElementById('userMenuBtn').click();true"); await sleep(150);
@@ -1260,8 +1260,26 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('admin menu: four task groups under one parent, ids unchanged', async () => {
     const m = JSON.parse(await ev("(()=>{const sub=document.getElementById('desk-sub-admin_settings');return JSON.stringify({parent:document.querySelector('#nav-desk-admin_settings .nav-th').textContent.trim(),heads:[...sub.children].filter(e=>e.tagName==='DIV').map(e=>e.childNodes[0].textContent.trim()),ids:[...sub.querySelectorAll('a')].map(a=>a.id.replace('nav-desk-',''))})})()"));
     eq(m.parent, 'จัดการร้าน'); eq(m.heads, ['สินค้า', 'ร้านและสาขา', 'โปรโมชั่น', 'เนื้อหาและระบบ']);
-    eq(m.ids.slice().sort(), ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'coupons', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'systemsettings']);
-    eq(m.ids[0], 'products', 'products stays the first page of the group');
+    eq(m.ids, ['hub-catalog', 'hub-stores', 'members', 'giftmappings', 'autopromotions', 'promotions', 'coupons', 'banners', 'hub-content', 'hub-settings']);
+  });
+  await T('tab groups: one menu item per group, tab bar above the page, every old page id still routes', async () => {
+    const side = JSON.parse(await ev("JSON.stringify({main:[...document.querySelectorAll('#desktopMenu > a')].map(a=>a.id.replace('nav-desk-','')),reports:document.querySelector('#nav-desk-hub-reports .nav-th').textContent,href:document.getElementById('nav-desk-hub-reports').getAttribute('href'),mob:!!document.getElementById('nav-mob-hub-reports')})"));
+    eq(side.main, ['dashboard', 'pos', 'orders', 'invoice', 'hub-reports', 'setupguide']); eq(side.reports, 'รายงาน'); eq(side.href, '#analytics'); ok(side.mob, 'mobile menu item');
+    const groups = { analytics: ['analytics', 'target', 'bookingsummary', 'salessummary', 'branchbookingsummary', 'allbookingsummary'], products: ['products', 'inventorylog'], channels: ['branches', 'channels'], newscats: ['news', 'newscats'], interests: ['systemsettings', 'interests', 'auditlog'] };
+    for (const r of Object.keys(groups)) {
+      await ev(`window.location.hash='#${r}';true`); await sleep(1300);
+      const b = JSON.parse(await ev("JSON.stringify({shown:!document.getElementById('hubBar').classList.contains('hidden'),tabs:[...document.querySelectorAll('#hubBar .hub-tab')].map(a=>a.getAttribute('href').slice(1)),on:[...document.querySelectorAll('#hubBar .hub-tab.on')].map(a=>a.getAttribute('href').slice(1)),active:(document.querySelector('#desktopMenu .active-link')||{}).id})"));
+      ok(b.shown, 'tab bar hidden on #' + r); eq(b.tabs, groups[r]); eq(b.on, [r]); ok(/^nav-desk-hub-/.test(b.active || ''), 'group item not highlighted on #' + r + ': ' + b.active);
+      await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
+    }
+    await ev("window.location.hash='#products';true"); await sleep(1300);
+    await ev("document.querySelector('#hubBar a[href=\"#inventorylog\"]').click();true"); await sleep(1300);
+    eq(await ev("location.hash"), '#inventorylog', 'clicking a tab opens that page');
+    await ev("window.location.hash='#members';true"); await sleep(1200);
+    ok(await ev("document.getElementById('hubBar').classList.contains('hidden')"), 'tab bar must hide on a page outside any group');
+    const lim = await ev("(()=>{const u=window.app.user,bk={r:u.Role,m:u['Accessible Menus']};u.Role='Manager';u['Accessible Menus']='target,salessummary,interests';const t=window.app.hubTabs('reports').map(x=>x.id);const s=window.app.navItems(window.app.menuConfig.find(x=>x.isParent).children).filter(x=>!x.isCategory).map(x=>x.navId||x.id);u.Role=bk.r;u['Accessible Menus']=bk.m;return JSON.stringify([t,s])})()");
+    eq(JSON.parse(lim), [['target', 'salessummary'], ['interests']], 'restricted menus: only allowed tabs; a group with one allowed page shows that page itself');
+    await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
   });
   await T('member form: branch is a list (blank / ALL / real branches), role shows what it can do, Sales without a branch is stopped before the form closes', async () => {
     await ev("window.location.hash='#members';true"); await sleep(1400);
