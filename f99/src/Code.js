@@ -796,8 +796,7 @@ function initAutoPromotionsSheet_(ss) {
     try {
       sheet = ss.insertSheet("AutoPromotions");
       sheet.appendRow(["Rule ID", "Buy Category", "Get Discount Category", "Discount Percent", "Message Suggest", "Message Apply", "Status", "Channel"]);
-      sheet.appendRow(["AP-001", "โมบาย", "อุปกรณ์เสริม", 10, "ลูกค้าซื้อมือถือแล้ว! เสนอขายอุปกรณ์เสริม (เคส/ฟิล์ม/หัวชาร์จ) ตอนนี้ <strong class='text-rose-900'>รับส่วนลดอุปกรณ์เสริม 10% ทันที</strong>", "ลูกค้าได้รับส่วนลดอุปกรณ์เสริม 10% เรียบร้อยแล้ว", "เปิด", ""]);
-      sheet.appendRow(["AP-002", "สมาร์ทวอทช์", "อุปกรณ์เสริม", 5, "ลูกค้าซื้อสมาร์ทวอทช์! เสนอขายสายนาฬิกาเพิ่ม รับส่วนลด 5%", "ได้รับส่วนลดสายนาฬิกา 5% เรียบร้อย", "ปิด", ""]);
+      // ไม่ใส่กติกาตัวอย่างแล้ว (เดิม AP-001 ลด 10% เปิดอยู่ตั้งแต่สร้างชีต) — ร้านเพิ่มเองที่หน้า ส่วนลดซื้อคู่
       sheet.getRange("A1:H1").setFontWeight("bold").setBackground("#d9ead3");
       SpreadsheetApp.flush();
     } catch(e) {}
@@ -1687,10 +1686,7 @@ function processCheckout_(payload, secureUser, ss) {
     if (discountsList.length > 0) {
       const promoList = getTableDataAsJson_(ss.getSheetByName("Promotions"));
       let autoRules = getTableDataAsJson_(ss.getSheetByName("AutoPromotions"));
-      // fallback rule เดียวกับหน้า POS (checkAutoPromotions) กรณีชีต AutoPromotions ว่าง
-      if (autoRules.length === 0) {
-        autoRules = [{ 'Buy Category': 'โมบาย', 'Get Discount Category': 'อุปกรณ์เสริม', 'Discount Percent': 10, 'Status': 'เปิด' }];
-      }
+      // ไม่มีกติกาในชีต = ไม่มีส่วนลดซื้อคู่ (เดิมมีส่วนลด 10% โมบาย→อุปกรณ์เสริม ในตัว — เอาออก 2026-12-15 ตามที่เจ้าของร้านสั่ง)
       // เพดานส่วนลด Auto Bundle คำนวณครั้งเดียวรวมทั้งออเดอร์ (ไม่ใช่ต่อแถว) — client ปกติส่งแถว 'Auto Bundle' แถวเดียวต่อออเดอร์
       // (ดู JS.html pos.confirmCheckout) แต่ payload เป็น input จาก client ดิบๆ ห้ามเชื่อจำนวนแถว ต้องกันแยกกันส่งหลายแถวแล้วได้ส่วนลดคูณ
       let maxAutoTotal = 0;

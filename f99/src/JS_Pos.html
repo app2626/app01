@@ -527,14 +527,12 @@ window.app.pos = {
       }
 
       // แสดงการ์ดโปรโมชั่นอัตโนมัติ (Bundle AutoPromotions) เสริมในแถบคูปอง
-      let autoRules = (window.app.globalData.autoPromotions || []).filter(r => window.app.statusOn(r.Status));
-      if (autoRules.length === 0) {
-        autoRules = [{ 'Buy Category': 'โมบาย', 'Get Discount Category': 'อุปกรณ์เสริม', 'Discount Percent': 10, 'Status': 'เปิด' }];
-      }
+      // ไม่มีกติกาที่เปิดอยู่ = ไม่แสดงการ์ดซื้อคู่ (เอาส่วนลด 10% ในตัวออก 2026-12-15)
+      let autoRules = (window.app.globalData.autoPromotions || []).filter(r => window.app.statusOn(r.Status) && (parseFloat(r['Discount Percent']) || 0) > 0);
       autoRules.slice(0, 2).forEach(r => {
         const buyCat = (r['Buy Category'] || 'โมบาย').toString().trim();
         const getCat = (r['Get Discount Category'] || 'อุปกรณ์เสริม').toString().trim();
-        const pct = parseFloat(r['Discount Percent']) || 10;
+        const pct = parseFloat(r['Discount Percent']) || 0;
         html += '<div class="bnn-voucher-card shrink-0 w-[215px] md:w-[235px] rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer select-none" onclick="window.app.pos.setStoreCategory(\'' + escJs(getCat) + '\')">';
         html += '  <div class="min-w-0 pl-1">';
         html += '    <div class="pm-v-val truncate">ซื้อคู่ ลด ' + esc(pct) + '%</div>';
@@ -1773,19 +1771,18 @@ window.app.pos = {
         });
         html += '</div></section>';
       }
-      // 3) ซื้อคู่ลดพิเศษ (AutoPromotions) — ไม่มีกติกาในชีต = ใช้ค่าเริ่มต้นเดียวกับแถบคูปอง
-      let rules = (g.autoPromotions || []).filter(r => window.app.statusOn(r.Status));
-      if (!rules.length) rules = [{ 'Buy Category': 'โมบาย', 'Get Discount Category': 'อุปกรณ์เสริม', 'Discount Percent': 10 }];
-      html += '<section><div class="pm-sec-head"><h3 class="pm-sec-title">ซื้อคู่ลดพิเศษ</h3><span class="pm-sec-sub">ระบบคำนวณส่วนลดให้อัตโนมัติในตะกร้า</span></div><div class="sf-promo-grid sf-promo-grid-sm">';
+      // 3) ซื้อคู่ลดพิเศษ (AutoPromotions) — เฉพาะกติกาที่เปิดและมีเปอร์เซ็นต์ ไม่มีเลย = ไม่แสดงหัวข้อนี้ (เอาส่วนลด 10% ในตัวออก 2026-12-15)
+      const rules = (g.autoPromotions || []).filter(r => window.app.statusOn(r.Status) && (parseFloat(r['Discount Percent']) || 0) > 0);
+      if (rules.length) html += '<section><div class="pm-sec-head"><h3 class="pm-sec-title">ซื้อคู่ลดพิเศษ</h3><span class="pm-sec-sub">ระบบคำนวณส่วนลดให้อัตโนมัติในตะกร้า</span></div><div class="sf-promo-grid sf-promo-grid-sm">';
       rules.forEach(r => {
         const buyCat = (r['Buy Category'] || 'โมบาย').toString().trim();
         const getCat = (r['Get Discount Category'] || 'อุปกรณ์เสริม').toString().trim();
-        const pct = parseFloat(r['Discount Percent']) || 10;
+        const pct = parseFloat(r['Discount Percent']) || 0;
         html += '<div class="bnn-voucher-card sf-promo-coupon" onclick="window.app.pos.promoHubCategory(\'' + escJs(getCat) + '\')">'
           + '<div class="min-w-0"><div class="pm-v-val truncate">ซื้อคู่ ลด ' + esc(pct) + '%</div><div class="pm-v-name">ซื้อ ' + esc(buyCat) + ' คู่ ' + esc(getCat) + '</div><div class="pm-v-note">ระบบคำนวณลดอัตโนมัติ</div></div>'
           + '<span class="pm-v-btn shrink-0">ดูสินค้า</span></div>';
       });
-      html += '</div></section>';
+      if (rules.length) html += '</div></section>';
       // 4) ข่าวสารโปรโมชั่น (globalData.news) — กดเพื่อเปิดอ่านในรูปแบบ Popup (openNewsPopup)
       const newsList = (g.news || []).filter(n => n && n.id && n.title).slice(0, 12);
       if (newsList.length) {
@@ -2264,7 +2261,6 @@ window.app.pos = {
       let bundleBadge = '';
       {
         let bRules = (window.app.globalData.autoPromotions || []);
-        if (bRules.length === 0) bRules = [{ 'Buy Category': 'โมบาย', 'Get Discount Category': 'อุปกรณ์เสริม', 'Discount Percent': 10, 'Status': 'เปิด' }];
         const myCat = (variant.Category || '').toString().trim();
         let best = null;
         bRules.forEach(r => {
@@ -2848,10 +2844,10 @@ window.app.pos = {
     },
     // ===== แนะนำสินค้าซื้อคู่ (Frequently Bought Together) =====
     // กติกาเลือกสินค้า: ใช้โปร Bundle จาก AutoPromotions (Buy Category ในตะกร้า -> Get Discount Category) เป็นตัวบอกว่าหมวดไหนควรซื้อคู่
-    // ไม่มีกติกาในชีต = ใช้ค่าเริ่มต้นเดียวกับ checkAutoPromotions (โมบาย -> อุปกรณ์เสริม 10%) แล้วจัดอันดับตามความเข้ากันได้กับสินค้าหลัก
+    // ไม่มีกติกาในชีต = ยังแนะนำ โมบาย -> อุปกรณ์เสริม แต่ไม่มีส่วนลด (0%) แล้วจัดอันดับตามความเข้ากันได้กับสินค้าหลัก
     activeAutoRules_: function() {
       let rules = (window.app.globalData && window.app.globalData.autoPromotions) || [];
-      if (rules.length === 0) rules = [{ 'Buy Category': 'โมบาย', 'Get Discount Category': 'อุปกรณ์เสริม', 'Discount Percent': 10, 'Status': 'เปิด' }];
+      if (rules.length === 0) rules = [{ 'Buy Category': 'โมบาย', 'Get Discount Category': 'อุปกรณ์เสริม', 'Discount Percent': 0, 'Status': 'เปิด' }];
       const chSelEl = document.getElementById('posChannelSelect');
       const currentChannel = (chSelEl ? chSelEl.value : '').toString().trim().toLowerCase();
       return rules.filter(r => {
@@ -3006,13 +3002,7 @@ window.app.pos = {
         autoRow.classList.remove('flex');
         
         let rules = (window.app.globalData && window.app.globalData.autoPromotions) || [];
-        if (rules.length === 0) {
-            rules = [{
-                'Buy Category': 'โมบาย', 'Get Discount Category': 'อุปกรณ์เสริม', 'Discount Percent': 10,
-                'Message Suggest': 'ลูกค้าซื้อมือถือแล้ว! เสนอขายอุปกรณ์เสริม (เคส/ฟิล์ม/หัวชาร์จ) ตอนนี้ <strong class="text-rose-900">รับส่วนลดอุปกรณ์เสริม 10% ทันที</strong> (ระบบคำนวณให้อัตโนมัติ)',
-                'Message Apply': 'ลูกค้าได้รับส่วนลดอุปกรณ์เสริม 10% เรียบร้อยแล้ว', 'Status': 'เปิด'
-            }];
-        }
+        // ไม่มีกติกาในชีต = ไม่มีส่วนลดซื้อคู่ (เอาส่วนลด 10% ในตัวออก 2026-12-15)
         
         // เงื่อนไข Channel ร่วมรายการ (เว้นว่าง/'*'/'all' = ทุกช่องทาง) — tokenize เทียบทีละช่องทาง ตามรูปแบบเดียวกับ GiftMappings.Channel (rule 20)
         const chSelEl = document.getElementById('posChannelSelect');

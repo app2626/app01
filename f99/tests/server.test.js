@@ -39,6 +39,12 @@ t('SAVE_RECORD Branches: channel, code and name required; a new channel name can
   eq(api('SAVE_RECORD', { tableName: 'Branches', idField: 'Branch Code', data: { Channel: 'Retail', 'Branch Code': 'BX1', 'Branch Name': '' } }, admin).status, 'error');
 });
 
+t('AutoPromotions: a new sheet has no rules and an empty sheet gives no bundle discount (built-in 10% removed)', () => {
+  ctx.initAutoPromotionsSheet_(ss); eq(sheets.AutoPromotions.rows.length, 1, 'header only');
+  // ชุดกติกาเดิมสำหรับเทสต์ส่วนถัดไป (เดิมระบบใส่ให้เอง)
+  [['AP-001', 'โมบาย', 'อุปกรณ์เสริม', 10, 'ลูกค้าซื้อมือถือแล้ว! รับส่วนลดอุปกรณ์เสริม 10% ทันที', 'ลูกค้าได้รับส่วนลดอุปกรณ์เสริม 10% เรียบร้อยแล้ว', 'เปิด', ''], ['AP-002', 'สมาร์ทวอทช์', 'อุปกรณ์เสริม', 5, 'รับส่วนลด 5%', 'ได้รับส่วนลด 5% เรียบร้อย', 'ปิด', '']].forEach(r => sheets.AutoPromotions.appendRow(r)); cache.remove('TABLE_AutoPromotions');
+});
+
 console.log('== READ');
 let all;
 t('GET_ALL_DATA', () => { all = unwrap(api('GET_ALL_DATA', {}, admin)); ok(all.products && all.products.length === 6, 'products=' + (all.products || []).length); });

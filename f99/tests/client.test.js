@@ -23,6 +23,7 @@ ctx.apiHandler('SAVE_RECORD', { tableName: 'Target', idField: 'Area', data: { Ar
    ['B-002', 'herobanner', 'https://via.placeholder.com/1200x400/4f46e5/ffffff?text=Promo+1', 'เปิด'], ['B-003', 'herobanner', 'https://via.placeholder.com/1200x400/10b981/ffffff?text=Promo+2', 'เปิด'], ['B-004', 'herobanner', 'https://via.placeholder.com/1200x400/8b5cf6/ffffff?text=Promo+3', 'เปิด'],
    ['B-005', 'promogrid', 'https://via.placeholder.com/600x400/f59e0b/ffffff?text=Grid+1', 'เปิด'], ['B-006', 'promogrid', 'https://via.placeholder.com/400x400/ec4899/ffffff?text=Grid+2', 'เปิด'], ['B-007', 'promogrid', 'https://via.placeholder.com/400x400/06b6d4/ffffff?text=Grid+3', 'เปิด'],
    ['B-008', 'popupbanner', 'https://via.placeholder.com/800x800/10b981/ffffff?text=Popup+Banner+1', 'เปิด']].forEach(r => bs.appendRow(r.concat(['', '', '', '', '', '']))); }
+{ const ap = ctx.SpreadsheetApp.getActiveSpreadsheet(); ctx.initAutoPromotionsSheet_(ap); [['AP-001', 'โมบาย', 'อุปกรณ์เสริม', 10, 'ลูกค้าซื้อมือถือแล้ว! รับส่วนลดอุปกรณ์เสริม 10% ทันที', 'ลูกค้าได้รับส่วนลดอุปกรณ์เสริม 10% เรียบร้อยแล้ว', 'เปิด', ''], ['AP-002', 'สมาร์ทวอทช์', 'อุปกรณ์เสริม', 5, 'รับส่วนลด 5%', 'ได้รับส่วนลด 5% เรียบร้อย', 'ปิด', '']].forEach(r => sheets.AutoPromotions.appendRow(r)); } // กติกาซื้อคู่ไม่ถูกใส่ให้เองแล้ว
 const cats = ['โมบาย', 'แท็บเล็ต', 'อุปกรณ์เสริม'];
 const colors = ['Black', 'Blue', 'Silver'];
 for (let m = 1; m <= 30; m++) {
