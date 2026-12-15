@@ -9,8 +9,6 @@ document.addEventListener('keydown', function(e) {
   }
   if (e.key !== 'Escape') return;
   if (window.app.search && window.app.search.isOpen()) { window.app.search.close(); return; }
-  // 6B — filter popover เป็นชั้นบนสุดของหน้า POS: ปิดก่อนทุก modal
-  if (window.app.pos && window.app.pos.openPopover) { window.app.pos.closeFilterPopovers(); return; }
   const popup = document.getElementById('popupBannerModal');
   if (popup && !popup.classList.contains('hidden')) { window.app.closePopupBanner(); return; }
   if (window.app.pos && window.app.pos.sidebarOpen && window.innerWidth < 1024 && window.app.currentRoute === 'pos') { window.app.pos.toggleStoreSidebar(false); return; }
@@ -23,13 +21,6 @@ document.addEventListener('keydown', function(e) {
   if (od && !od.classList.contains('hidden') && window.app.orders) { window.app.orders.closeDrawer(); return; }
   const drawer = document.getElementById('cartDrawer');
   if (drawer && !drawer.classList.contains('translate-x-full')) window.app.pos.toggleCart();
-});
-
-// 6B — คลิกนอก chip/popover (นอก .store-pop-wrap) = ปิด filter popover ที่เปิดอยู่
-document.addEventListener('click', function(e) {
-  if (!window.app.pos || !window.app.pos.openPopover) return;
-  if (e.target && e.target.closest && e.target.closest('.store-pop-wrap')) return;
-  window.app.pos.closeFilterPopovers();
 });
 
 // เอฟเฟกต์ตามเมาส์ (หน้าร้าน): ตั้งตัวแปร CSS --mx/--my ให้แสงตามเมาส์ และ --rx/--ry ให้แท่นรูปเอียงเล็กน้อย

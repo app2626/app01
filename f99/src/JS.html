@@ -1545,7 +1545,6 @@ window.app = {
        }
     }
     if (persist) { try { localStorage.setItem('f9_sidebar_hidden', hide ? '1' : '0'); } catch (e) {} }
-    this.syncSidebarButtons();
   },
   toggleSidebar: function() {
     const sidebar = document.getElementById('desktopSidebar');
@@ -1556,7 +1555,7 @@ window.app = {
   applySidebarPref: function() {
     let pref = null;
     try { pref = localStorage.getItem('f9_sidebar_hidden'); } catch (e) {}
-    if (pref === '1') this.setSidebarHidden(true, false); else this.syncSidebarButtons();
+    if (pref === '1') this.setSidebarHidden(true, false);
     try {
       if (localStorage.getItem('f9_sidebar_rail') === '1') {
         document.documentElement.classList.add('sb-rail');
@@ -1564,19 +1563,6 @@ window.app = {
         if (icon) { icon.classList.remove('fa-chevron-left'); icon.classList.add('fa-chevron-right'); }
       }
     } catch (e) {}
-  },
-  // อัปเดตไอคอน/ข้อความของปุ่ม "เต็มจอ" บนหน้าร้านให้ตรงกับสถานะจริงของ sidebar
-  syncSidebarButtons: function() {
-    const sidebar = document.getElementById('desktopSidebar');
-    const btn = document.getElementById('posFullscreenBtn');
-    if (!sidebar || !btn) return;
-    const hidden = sidebar.classList.contains('lg:hidden');
-    const ico = btn.querySelector('i');
-    if (ico) ico.className = 'fas ' + (hidden ? 'fa-compress' : 'fa-expand');
-    btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
-    btn.title = hidden ? 'ออกจากโหมดเต็มจอ (แสดงเมนูด้านข้าง)' : 'โหมดเต็มจอ (ซ่อนเมนูด้านข้าง)';
-    const lbl = btn.querySelector('.pos-fs-lbl');
-    if (lbl) lbl.textContent = hidden ? 'ย่อ' : 'เต็มจอ';
   },
   
   closeMobileMenu: function() {

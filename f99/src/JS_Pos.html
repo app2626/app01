@@ -16,8 +16,6 @@ window.app.pos = {
     storePageSize: 12,
     sidebarOpen: false,
     lastList: [],
-    // 6B — ชื่อ popover ที่เปิดอยู่ ('cap'|'price'|'sort'|null) — ปิดด้วยคลิกนอก/Esc
-    openPopover: null,
     countdownInterval: null,
     isBookingBlocked: false,
     bookingBlockedMessage: '',
@@ -28,7 +26,6 @@ window.app.pos = {
     recentSkus: [],
     heroIndex: 0,
     heroTimer: null,
-    promoZoneCollapsed: false,
 
     // Stock จาก getDisplayValues อาจมี comma (เช่น "1,200") — ต้องถอดก่อนเทียบ/คำนวณเสมอ (กฎข้อ 1)
     // ใช้จุดเดียวนี้แทนการเทียบ .Stock ตรงๆ ทั่ว pos module (เดิมพลาดในหลายจุดนอก storefront card)
@@ -370,20 +367,6 @@ window.app.pos = {
     // =========================================================================
     // Phase 2 E-Commerce Upgrade: Hero Carousel, Voucher Strip, Compare, Recent
     // =========================================================================
-    togglePromoZone: function() {
-      const zone = document.getElementById('posEcomHeroZone');
-      const ico = document.getElementById('icoTogglePosPromo');
-      if (!zone) return;
-      this.promoZoneCollapsed = !this.promoZoneCollapsed;
-      if (this.promoZoneCollapsed) {
-        zone.classList.add('hidden');
-        if (ico) ico.className = 'fas fa-chevron-down text-[9px]';
-      } else {
-        zone.classList.remove('hidden');
-        if (ico) ico.className = 'fas fa-chevron-up text-[9px]';
-        this.renderPosHeroAndVouchers();
-      }
-    },
 
     renderPosHeroAndVouchers: function() {
       if (this.heroTimer) { clearInterval(this.heroTimer); this.heroTimer = null; }
@@ -1473,7 +1456,6 @@ window.app.pos = {
       const bar = document.getElementById('storeFilterBar');
       const side = document.getElementById('storeSidebar');
       if (!bar) return;
-      this.openPopover = null;
       const esc = window.app.esc, escJs = window.app.escAttrJs, tc = window.app.titleCaseName;
       const f = this.storeFilters;
       const prods = (window.app.globalData.products || []).filter(p => ['เปิด','open','active','on','true'].includes((p.Status || '').toString().trim().toLowerCase()));
@@ -2008,18 +1990,6 @@ window.app.pos = {
           });
         }
       } catch (e) { console.warn('loadUrlState:', e); }
-    },
-    toggleFilterPopover: function(name) {
-      const wasOpen = this.openPopover === name;
-      this.closeFilterPopovers();
-      if (!wasOpen) {
-        const el = document.getElementById('storePop_' + name);
-        if (el) { el.classList.remove('hidden'); this.openPopover = name; }
-      }
-    },
-    closeFilterPopovers: function() {
-      document.querySelectorAll('.store-pop').forEach(el => el.classList.add('hidden'));
-      this.openPopover = null;
     },
     renderProducts: function(products) {
       const row = document.getElementById('productGrid');

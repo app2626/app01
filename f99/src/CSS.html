@@ -298,42 +298,6 @@
   }
 
   /* === Premium Button Styles === */
-  .btn-enterprise {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.625rem 1.25rem;
-    font-weight: 700;
-    font-size: 0.8125rem;
-    border-radius: var(--radius-lg);
-    transition: all var(--transition-fast);
-    cursor: pointer;
-    border: none;
-    outline: none;
-    position: relative;
-    overflow: hidden;
-  }
-  .btn-enterprise-primary {
-    background: var(--color-primary-dark);
-    color: white;
-    box-shadow: var(--shadow-sm);
-  }
-  .btn-enterprise-primary:hover {
-    background: var(--color-primary-darker);
-  }
-  .btn-enterprise-secondary {
-    background: var(--color-surface);
-    color: var(--color-text-secondary);
-    border: 1px solid var(--color-border);
-    box-shadow: var(--shadow-sm);
-  }
-  .btn-enterprise-secondary:hover {
-    background: var(--color-surface-secondary);
-    border-color: #cbd5e1;
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-md);
-  }
 
   /* === Product Group Modal (เพิ่ม/แก้ไขสินค้าแบบหลาย SKU) input — พอร์ตมาจาก f8 2026-09-19 === */
   .pg-input {
@@ -397,22 +361,11 @@
     margin-left: -1rem;
     margin-right: -1rem;
   }
-  .tbleed-foot {
-    background: var(--color-surface);
-    border-left: 1px solid var(--color-border);
-    border-right: 1px solid var(--color-border);
-    border-bottom: 1px solid var(--color-border);
-    border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
-    box-shadow: var(--shadow-sm);
-    overflow: hidden;
-    margin-left: -1rem;
-    margin-right: -1rem;
-  }
   @media (min-width: 768px) {
-    .tbleed-head, .tbleed-foot { margin-left: -1.5rem; margin-right: -1.5rem; }
+    .tbleed-head { margin-left: -1.5rem; margin-right: -1.5rem; }
   }
   @media (min-width: 1024px) {
-    .tbleed-head, .tbleed-foot { margin-left: -2rem; margin-right: -2rem; }
+    .tbleed-head { margin-left: -2rem; margin-right: -2rem; }
   }
   /* ตัวแปรสำหรับหัวตารางที่อยู่ใน grid หลายคอลัมน์ (เช่น dashboard KPI mini-table ใน lg:grid-cols-3) —
      ต้องหยุด bleed ทันทีที่ breakpoint ซึ่ง grid เปลี่ยนเป็นหลายคอลัมน์ (จับคู่กับ .tbleed-body-col3) ไม่งั้น
@@ -517,9 +470,6 @@
   }
 
   /* === Cart Drawer Enhancement === */
-  .cart-drawer-shadow {
-    box-shadow: -4px 0 16px -4px rgba(0, 0, 0, 0.12);
-  }
 
   /* ============================================================
      Cart Drawer — 3-Zone Flexbox Layout
@@ -579,17 +529,6 @@
   }
 
   /* === Countdown Timer Cards === */
-  .countdown-digit {
-    background: #16293f;
-    color: white;
-    padding: 0.375rem 0.5rem;
-    border-radius: var(--radius-sm);
-    font-weight: 900;
-    font-size: 0.875rem;
-    min-width: 2rem;
-    text-align: center;
-    box-shadow: var(--shadow-sm);
-  }
 
   /* === Print Styles === */
   @media print {
@@ -716,19 +655,6 @@
   }
 
   /* แถบ Category Pills สไตล์ BNN */
-  .pos-storefront .bnn-cat-pill {
-    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .pos-storefront .bnn-cat-pill:hover {
-    border-color: #141416;
-    transform: translateY(-1px);
-  }
-  .pos-storefront .bnn-cat-pill.active {
-    background: #141416 !important;
-    color: #FF6B00 !important;
-    border-color: #141416 !important;
-    box-shadow: 0 4px 12px rgba(20, 20, 22, 0.18);
-  }
 
   /* การ์ดสินค้า BNN Flash Sale */
   .pos-storefront .pos-card {
@@ -747,69 +673,8 @@
     color: #ffffff;
     box-shadow: 0 2px 8px rgba(225, 29, 72, 0.3);
   }
-  .pos-storefront .bnn-deal-badge {
-    background: #FF6B00;
-    color: #ffffff;
-    box-shadow: 0 2px 6px rgba(255, 107, 0, 0.35);
-  }
 
   /* หลอดสต๊อก Flash Sale Progress Bar (Sold / Remaining Meter) */
-  .pos-storefront .bnn-stock-bar {
-    height: 18px;
-    border-radius: 9999px;
-    background: #fee2e2;
-    position: relative;
-    overflow: hidden;
-    border: 1px solid rgba(225, 29, 72, 0.16);
-  }
-  .pos-storefront .bnn-stock-bar-fill {
-    position: absolute;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    border-radius: 9999px;
-    background: linear-gradient(90deg, #FF7A00 0%, #E11D48 100%);
-    transition: width 0.4s ease;
-  }
-  .pos-storefront .bnn-stock-bar-fill::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image: linear-gradient(
-      45deg,
-      rgba(255, 255, 255, 0.18) 25%,
-      transparent 25%,
-      transparent 50%,
-      rgba(255, 255, 255, 0.18) 50%,
-      rgba(255, 255, 255, 0.18) 75%,
-      transparent 75%,
-      transparent
-    );
-    background-size: 16px 16px;
-  }
-  .pos-storefront .bnn-stock-bar-label {
-    position: relative;
-    z-index: 2;
-    font-size: 10px;
-    font-weight: 800;
-    line-height: 16px;
-    text-align: center;
-    color: #881337;
-    letter-spacing: 0.01em;
-    text-shadow: 0 0 6px rgba(255, 255, 255, 0.85);
-  }
-  .pos-storefront .bnn-stock-bar.hot .bnn-stock-bar-label {
-    color: #ffffff;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  }
-  .pos-storefront .bnn-stock-bar.oos {
-    background: #e2e8f0;
-    border-color: #cbd5e1;
-  }
-  .pos-storefront .bnn-stock-bar.oos .bnn-stock-bar-label {
-    color: var(--ink-2);
-    text-shadow: none;
-  }
 
   /* ปุ่มสั่งจอง BNN Orange + Black */
   .pos-storefront .bnn-buy-btn {
@@ -939,19 +804,12 @@
   }
 
   /* === Premium micro-interaction polish (flat theme, no structural change) === */
-  .chart-card, .login-card, .swal2-popup, .glass-nav, #cartDrawer, .cart-drawer-footer,
+  .chart-card, .swal2-popup, .glass-nav, #cartDrawer, .cart-drawer-footer,
   .kpi-gradient-total, .kpi-gradient-mob, .kpi-gradient-acc, .kpi-gradient-resT, .kpi-gradient-resF, .kpi-gradient-aov, .kpi-gradient-conv {
     transition: background-color var(--transition-normal), border-color var(--transition-normal), box-shadow var(--transition-normal), color var(--transition-normal);
   }
   .chart-card:hover {
     transform: translateY(-2px);
-  }
-  .btn-enterprise-primary:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-md);
-  }
-  .btn-enterprise-primary:active {
-    transform: translateY(0);
   }
 
   /* ============================================================
@@ -1110,32 +968,8 @@
       border-color: #FF6B00;
       box-shadow: 0 14px 28px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 107, 0, 0.6);
     }
-    html.dark .pos-storefront .bnn-cat-pill.active {
-      background: #FF6B00 !important;
-      color: #ffffff !important;
-      border-color: #FF6B00 !important;
-    }
-    html.dark .pos-storefront .bnn-cat-pill.active span {
-      color: #ffffff !important;
-    }
     html.dark .pos-storefront .sf-stock-bar {
       background: rgba(148, 163, 184, 0.25);
-    }
-    html.dark .pos-storefront .bnn-stock-bar {
-      background: rgba(225, 29, 72, 0.2);
-      border-color: rgba(225, 29, 72, 0.35);
-    }
-    html.dark .pos-storefront .bnn-stock-bar-label {
-      color: #fecdd3;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-    }
-    html.dark .pos-storefront .bnn-stock-bar.oos {
-      background: #334155;
-      border-color: #475569;
-    }
-    html.dark .pos-storefront .bnn-stock-bar.oos .bnn-stock-bar-label {
-      color: #94a3b8;
-      text-shadow: none;
     }
     html.dark .pos-storefront .bnn-buy-btn:hover {
       background: #ffffff;
@@ -1188,12 +1022,6 @@
   html.dark .pos-store-header { background: #1e293b; border-bottom-color: #334155; }
 
   /* ===== โหมดเต็มจอ (ปุ่มซ่อน sidebar บนหน้าร้าน) — แสดงเฉพาะเดสก์ท็อป ===== */
-  .pos-fs-btn { display: none; height: 46px; padding: 0 14px; border-radius: 999px; border: 2px solid #e2e8f0; background: #fff; color: var(--ink-2); font-weight: 800; font-size: 13px; align-items: center; gap: 8px; flex-shrink: 0; transition: all .15s; }
-  .pos-fs-btn:hover { border-color: #FF6B00; color: #FF6B00; }
-  .pos-fs-btn[aria-pressed="true"] { background: #141416; border-color: #141416; color: #fff; }
-  @media (min-width: 1024px) { .pos-fs-btn { display: inline-flex; } }
-  html.dark .pos-fs-btn { background: #0f172a; border-color: #334155; color: #cbd5e1; }
-  html.dark .pos-fs-btn[aria-pressed="true"] { background: #FF6B00; border-color: #FF6B00; color: #fff; }
 
   /* ===== Footer แบบร้านค้า: แบรนด์ + บริการลูกค้า + ติดต่อร้าน ===== */
   .pos-footer { margin-top: 24px; border-top: 1px solid #e2e8f0; background: #fff; }
@@ -1401,12 +1229,6 @@
     box-shadow: 0 10px 22px -8px rgba(15, 42, 67, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
   #loginLogoBox:not(:has(.app-logo-img)) i, #sidebarLogoBox:not(:has(.app-logo-img)) i { color: var(--brand-orange-2); }
-  .btn-brand {
-    background: linear-gradient(180deg, #2a5782 0%, #1b3a59 100%) !important;
-    box-shadow: 0 10px 22px -10px rgba(15, 42, 67, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
-  }
-  .btn-brand:hover { background: linear-gradient(180deg, #31648f 0%, #214568 100%) !important; transform: translateY(-1px); }
-  .btn-brand:active { transform: translateY(1px) scale(0.99); }
 
   /* ---------- แถบเมนูด้านข้าง ---------- */
   #desktopSidebar { box-shadow: 1px 0 0 rgba(15, 42, 67, 0.04), 12px 0 32px -24px rgba(15, 42, 67, 0.25); }
@@ -1649,7 +1471,6 @@
   html.sf-site .pf-links button i { color: #64748b; }
   html.sf-site .pf-trust li { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); color: #e2e8f0; }
   html.sf-site .pf-bottom { border-top-color: rgba(255,255,255,.1); color: #94a3b8; }
-
 
   /* ===== เว็บไซต์มาตรฐาน รอบ 3: หัวหน้าต่าง (dialog) แบบร้านค้า — พื้นขาว ชื่อสีเข้ม ปุ่มปิดเทา; ปุ่มรอง .sf-btn-2 แบบเส้นขอบ =====
      ใช้กับหน้าต่างของหน้าร้านทั้งหมด (เลือกสเปค, ตะกร้า, รายการโปรด, เทียบสเปค, เทรดอิน, ใบเสนอราคา, ติดตามใบจอง, ข้อมูลลูกค้า) */
@@ -1927,10 +1748,6 @@
   @media (min-width: 768px) { .pos-storefront .pm-name { font-size: 15.5px; } }
   .pos-storefront .pm-name[role="link"]:hover { text-decoration: underline; text-underline-offset: 3px; }
   .pos-storefront .pm-name mark { background: rgba(255, 107, 0, .18); color: inherit; border-radius: 3px; }
-  .pos-storefront .pm-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; background: var(--pm-well, #f5f5f7); color: var(--pm-ink-2, #454b57); font-size: 10.5px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
-  .pos-storefront .pm-tag i { font-size: 9px; color: var(--pm-mute, #868c98); }
-  .pos-storefront .pm-tag-deal { color: var(--pm-accent-ink, #c2410c); background: rgba(255, 107, 0, .09); }
-  .pos-storefront .pm-tag-deal i { color: inherit; }
   .pos-storefront .color-dot { width: 16px; height: 16px; border-color: rgba(17, 19, 24, .18); }
   .pos-storefront .pm-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--pm-line, #e8e9ed); background: transparent; color: var(--pm-ink-2, #454b57); font-size: 11px; font-weight: 500; line-height: 1.4; }
   .pos-storefront .pm-chip:hover { border-color: var(--pm-mute, #868c98); }
@@ -2274,10 +2091,10 @@
     .pos-storefront .pm-card:hover .pm-price { transform: scale(1.06); }
     .pos-storefront .pm-card:hover .pm-media > img { animation: pmBob 2.6s ease-in-out .35s infinite; }
     .pos-storefront .pm-card:hover .pm-wish, .pos-storefront .pm-card:hover .bnn-compare-btn { opacity: 1; transform: translateY(-2px); }
-    .pos-storefront .pm-card:hover .bnn-discount-badge, .pos-storefront .pm-card:hover .bnn-deal-badge { animation: pmPop .4s var(--ease-out) both; }
+    .pos-storefront .pm-card:hover .bnn-discount-badge { animation: pmPop .4s var(--ease-out) both; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pos-storefront .pm-card:hover .pm-media > img, .pos-storefront .pm-card:hover .bnn-discount-badge, .pos-storefront .pm-card:hover .bnn-deal-badge { animation: none; }
+    .pos-storefront .pm-card:hover .pm-media > img, .pos-storefront .pm-card:hover .bnn-discount-badge { animation: none; }
     .pos-storefront :has(> .pm-card:hover) > .pm-card:not(:hover) { opacity: 1; filter: none; }
   }
 
@@ -2654,7 +2471,7 @@
   html.sf-site .pos-storefront .pm-chip { border-radius: var(--r-tag); }
   html.sf-site .pos-storefront .color-dot:hover, html.sf-site .pos-storefront .pm-card .sf-swatch:hover { transform: scale(1.15); box-shadow: none; }
   html.sf-site .pos-storefront .bnn-discount-badge { top: 10px; left: 10px; border-radius: var(--r-tag); }
-  html.sf-site .pos-storefront .pm-card:hover .bnn-discount-badge, html.sf-site .pos-storefront .pm-card:hover .bnn-deal-badge { animation: none; }
+  html.sf-site .pos-storefront .pm-card:hover .bnn-discount-badge { animation: none; }
   html.sf-site .pm-flag, html.sf-site .sf-new-tag { border-radius: var(--r-tag); }
   html.sf-site .pos-storefront .pm-soldout { border-radius: var(--r-ctl); box-shadow: none; }
   html.sf-site .pos-storefront .pm-card .bnn-compare-btn { border-radius: var(--r-ctl); box-shadow: none; }
