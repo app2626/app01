@@ -9,7 +9,7 @@ if (!CHROME) { console.error('Chrome/Edge not found. Set CHROME_PATH.'); process
 const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 
 // ---------- seed ----------
-const setup = ctx.setupDatabase(null);
+const setup = ctx.setupDatabase(null, { demo: true });
 const ADMIN_PW = setup.initialAdmin.password;
 const st = sheets.Settings;
 for (let i = 2; i <= st.getLastRow(); i++) { if (st._get(i, 1) === 'ReserveStart') st._set(i, 2, '2020-01-01T00:00:00'); if (st._get(i, 1) === 'ReserveEnd') st._set(i, 2, '2099-01-01T00:00:00'); }

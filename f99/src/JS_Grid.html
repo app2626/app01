@@ -474,7 +474,8 @@ window.app.grid = {
       const f = document.getElementById('dynamicForm'); if(!f) return;
       this.editingData = data; // จำไว้ให้ saveForm รู้ว่ากำลังแก้ไขของเดิมหรือสร้างใหม่ (ใช้กันสร้างรหัสซ้ำทับของเดิม)
       delete window.app.pendingImageUploads.gridImage; // เปิดฟอร์มใหม่ทุกครั้ง — ล้างไฟล์รูปที่ค้างจากฟอร์มก่อนหน้า (ถ้ามี)
-      let fHtml = '';
+      let fHtml = '', foldCount = 0;
+      this.foldLabel = this.tableName === 'GiftMappings' ? 'เพิ่มของแถมช่องทางชุดที่ 2 / 3' : 'แสดงช่องเพิ่มเติม (ไม่บังคับ)';
 
       if (this.tableName === 'Orders' && data) fHtml += this.orderTimelineHtml(data);
       if (this.tableName === 'Orders') fHtml += '<datalist id="customerList">' + [...new Set(this.dataList.map(o=>o['Customer Name']))].filter(Boolean).map(c=>'<option value="' + window.app.esc(c) + '">').join('') + '</datalist>';
@@ -587,7 +588,9 @@ window.app.grid = {
           // ช่องพิมพ์อิสระที่แนะนำค่าที่เคยใช้ในคอลัมน์เดียวกัน (กันสะกดต่างกันจนรายงานแตกกลุ่ม)
           const sgId = 'sg_' + c.key.replace(/[^A-Za-z0-9]/g, '');
           const seenSg = {}; let sgOpts = '';
-          (this.dataList || []).forEach(r => { const t = String(r[c.key] === undefined || r[c.key] === null ? '' : r[c.key]).trim(); if (t && !seenSg[t.toLowerCase()]) { seenSg[t.toLowerCase()] = true; sgOpts += '<option value="' + window.app.esc(t) + '">'; } });
+          // c.options (ถ้ามี) มาก่อน แล้วตามด้วยค่าที่ใช้อยู่ในคอลัมน์ — เช่น ช่องทางขายของสาขา = channelNames() พิมพ์ช่องทางใหม่ได้เลย
+          const sgVals = (c.options || []).concat((this.dataList || []).map(r => r[c.key]));
+          sgVals.forEach(v => { const t = String(v === undefined || v === null ? '' : v).trim(); if (t && !seenSg[t.toLowerCase()]) { seenSg[t.toLowerCase()] = true; sgOpts += '<option value="' + window.app.esc(t) + '">'; } });
           inp = '<input type="text" class="'+inputClass+'" id="field_' + c.key + '" value="' + escVal + '" list="' + sgId + '" autocomplete="off" ' + dis + '><datalist id="' + sgId + '">' + sgOpts + '</datalist>';
         }
         else if(c.type==='date') {
@@ -654,12 +657,21 @@ window.app.grid = {
         // ป้ายชื่อช่องที่ลงท้ายด้วยวงเล็บ (คำอธิบาย) — แยกคำอธิบายลงไปเป็นบรรทัดช่วยใต้ช่อง ป้ายจึงสั้นบรรทัดเดียวและช่องในแถวเดียวกันเรียงตรงกัน
         const lbParts = String(c.label || '').match(/^(.*\S)\s*\(([^()]*)\)\s*$/);
         const lbMain = lbParts ? lbParts[1] : c.label, lbNote = lbParts ? '<p class="fm-note text-[11px] mt-1 text-slate-500">' + lbParts[2] + '</p>' : '';
-        fHtml += '<div class="fm-field' + (c.type.startsWith('multi_select_') ? ' fm-wide' : '') + '"><label class="block text-xs font-bold text-slate-600 mb-1.5">' + lbMain + '</label>' + inp + lbNote + (c.hint ? '<p class="text-[11px] mt-1 text-slate-500">' + window.app.esc(c.hint) + '</p>' : '') + '</div>';
+        // c.fold = ช่องไม่จำเป็น: ถ้ายังว่างจะพับไว้ใต้ปุ่ม "แสดงช่องเพิ่มเติม" (มีค่าแล้วแสดงเสมอ) — ฟอร์มตอนเริ่มจึงเหลือเฉพาะช่องที่ต้องกรอก
+        const folded = !!c.fold && !String(val).trim();
+        if (folded) foldCount++;
+        fHtml += '<div class="fm-field' + (c.type.startsWith('multi_select_') ? ' fm-wide' : '') + (folded ? ' fm-fold hidden' : '') + '"><label class="block text-xs font-bold text-slate-600 mb-1.5">' + lbMain + '</label>' + inp + lbNote + (c.hint ? '<p class="text-[11px] mt-1 text-slate-500">' + window.app.esc(c.hint) + '</p>' : '') + '</div>';
       });
+      if (foldCount) fHtml += '<div class="fm-field fm-wide"><button type="button" id="gridFoldBtn" class="text-xs font-bold text-indigo-600 hover:underline" onclick="window.app.grid.unfold()"><i class="fas fa-plus mr-1"></i> ' + window.app.esc(this.foldLabel || 'แสดงช่องเพิ่มเติม') + ' (' + foldCount + ')</button></div>';
       f.innerHTML = fHtml;
       if (this.tableName === 'GiftMappings') this.targetHint(data ? data['Target Mobile (SKU or Group)'] : '');
       if(document.getElementById('formModalTitle')) { const subj = (this.TITLES[this.tableName] || '').replace(/^จัดการ/, '') || 'ข้อมูล'; document.getElementById('formModalTitle').innerText = (data ? 'แก้ไข' : 'เพิ่ม') + subj; }
       window.app.showModal('formModal');
+    },
+    // แสดงช่องที่พับไว้ (c.fold) ทั้งหมด แล้วซ่อนปุ่ม
+    unfold: function() {
+      document.querySelectorAll('#dynamicForm .fm-fold').forEach(el => el.classList.remove('hidden'));
+      const b = document.getElementById('gridFoldBtn'); if (b && b.parentNode) b.parentNode.classList.add('hidden');
     },
     // ตัวเลือกของคอลัมน์ select ในรูป [{value,label}] เสมอ
     optList: function(c) {

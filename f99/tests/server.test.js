@@ -12,7 +12,8 @@ const unwrap = r => (r && typeof r === 'object' && 'status' in r && r.status ===
 
 console.log('== SETUP');
 let admin, adminPw;
-t('setupDatabase creates sheets + admin', () => { const r = ctx.setupDatabase(null); eq(r.status, 'success'); adminPw = r.initialAdmin.password; ok(adminPw.length >= 8); ok(Object.keys(sheets).length >= 15); });
+t('setupDatabase creates sheets + admin', () => { const r = ctx.setupDatabase(null, { demo: true }); eq(r.status, 'success'); adminPw = r.initialAdmin.password; ok(adminPw.length >= 8); ['Products', 'Members', 'Branches', 'GiftMappings', 'Orders', 'InventoryLog', 'AuditLog', 'Settings'].forEach(n => ok(sheets[n], 'core sheet ' + n)); ['Channels', 'OrderStatus', 'UI_Banners', 'Target', 'Invoices'].forEach(n => ok(!sheets[n], 'optional sheet not created at setup: ' + n)); });
+t('setupDatabase: booking window starts today and runs 30 days (not a fixed past date)', () => { const kv = {}; sheets.Settings.rows.slice(1).forEach(r => { kv[r[0]] = String(r[1]); }); const today = ctx.Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd'); ok(kv.ReserveStart.indexOf(today) === 0, kv.ReserveStart); ok(kv.ReserveEnd.slice(0, 10) > today, kv.ReserveEnd); });
 t('setupDatabase re-run requires admin token', () => throws(() => ctx.setupDatabase(null), /Unauthorized/));
 t('Products header has Original Price + specs', () => ok(sheets.Products.rows[0].includes('Original Price') && sheets.Products.rows[0].includes('Warranty')));
 
@@ -23,6 +24,20 @@ t('no token => Unauthorized', () => { const r = api('GET_ALL_DATA', {}, null); o
 t('forged token rejected', () => { const r = api('GET_ALL_DATA', {}, { Token: admin.Token.slice(0, -3) + 'abc' }); ok(r.status === 'error', JSON.stringify(r)); });
 t('verifyToken_(valid) username', () => eq(ctx.verifyToken_(admin.Token).Username, 'admin'));
 t('login rate-limit after 5 fails', () => { for (let i = 0; i < 6; i++) api('LOGIN', { username: 'ghost', password: 'x' }); const r = api('LOGIN', { username: 'ghost', password: 'x' }); ok(/พยายาม|หลาย|ล็อก|lock|many/i.test(JSON.stringify(r)), JSON.stringify(r)); });
+
+console.log('== OPTIONAL SHEETS (created on first use)');
+t('optional sheets are created by the first save / first admin visit', () => {
+  [['CH-01', 'Retail', 'หน้าร้าน'], ['CH-02', 'Online', 'ออนไลน์'], ['CH-03', 'B2B', 'องค์กร']].forEach(c => eq(api('SAVE_RECORD', { tableName: 'Channels', idField: 'Channel ID', data: { 'Channel ID': c[0], 'Channel Name': c[1], Description: c[2] } }, admin).status, 'success', 'channel ' + c[0]));
+  eq(sheets.Channels.rows[0].join('|'), 'Channel ID|Channel Name|Description');
+  eq(api('SAVE_RECORD', { tableName: 'Target', idField: 'Area', data: { Area: 'ALL BRANCHES', 'เป้า': 1000 } }, admin).status, 'success');
+  ok(sheets.Target && sheets.Target.rows.length === 2, 'target');
+  unwrap(api('GET_SETTINGS_LIST', {}, admin)); ok(sheets.UI_Banners && sheets.UI_Banners.rows[0].length === 10, 'banners sheet');
+  eq(unwrap(api('GET_TABLE', { tableName: 'OrderStatus' }, admin)).data.length, 0, 'missing sheet reads as empty');
+});
+t('SAVE_RECORD Branches: channel, code and name required; a new channel name can be typed', () => {
+  eq(api('SAVE_RECORD', { tableName: 'Branches', idField: 'Branch Code', data: { Channel: '', 'Branch Code': 'BX1', 'Branch Name': 'x' } }, admin).status, 'error');
+  eq(api('SAVE_RECORD', { tableName: 'Branches', idField: 'Branch Code', data: { Channel: 'Retail', 'Branch Code': 'BX1', 'Branch Name': '' } }, admin).status, 'error');
+});
 
 console.log('== READ');
 let all;

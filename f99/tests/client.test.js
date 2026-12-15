@@ -8,13 +8,21 @@ if (!CHROME) { console.error('Chrome/Edge not found. Set CHROME_PATH.'); process
 const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 
 // ---------- seed ----------
-const setup = ctx.setupDatabase(null);
+const setup = ctx.setupDatabase(null, { demo: true });
 const ADMIN_PW = setup.initialAdmin.password;
 const st = sheets.Settings;
 for (let i = 2; i <= st.getLastRow(); i++) { if (st._get(i, 1) === 'ReserveStart') st._set(i, 2, '2020-01-01T00:00:00'); if (st._get(i, 1) === 'ReserveEnd') st._set(i, 2, '2099-01-01T00:00:00'); }
 const adminTok = ctx.apiHandler('LOGIN', { username: 'admin', password: ADMIN_PW }, null);
 const AT = adminTok.Token ? adminTok : adminTok.user;
 ctx.apiHandler('SAVE_RECORD', { tableName: 'Members', idField: 'Username', data: { Username: 'sale1', Password: 'Pass1234!', Role: 'Sales', Name: 'พนักงาน', 'Branch Code': 'B01', 'Accessible Menus': '*' } }, AT);
+// ชีตเสริม (ช่องทาง / เป้า / แบนเนอร์) ไม่ถูกสร้างตอน setup แล้ว — เทสต์ต่อจากนี้ใช้ข้อมูลชุดเดิม จึงใส่ไว้ที่นี่
+[['CH-01', 'Retail', 'ช่องทางหน้าร้านปกติ'], ['CH-02', 'Online', 'ช่องทางออนไลน์ / E-Commerce'], ['CH-03', 'B2B', 'ช่องทางลูกค้าองค์กร']].forEach(c => ctx.apiHandler('SAVE_RECORD', { tableName: 'Channels', idField: 'Channel ID', data: { 'Channel ID': c[0], 'Channel Name': c[1], Description: c[2] } }, AT));
+ctx.apiHandler('SAVE_RECORD', { tableName: 'Target', idField: 'Area', data: { Area: 'ALL BRANCHES', 'เป้า': 1000 } }, AT);
+{ const bs = ctx.ensureSheet_(ctx.SpreadsheetApp.getActiveSpreadsheet(), 'UI_Banners');
+  [['B-001', 'loginbg', 'https://images.unsplash.com/photo-1616348436168-de43ad0db179?q=80&w=1000', 'เปิด'],
+   ['B-002', 'herobanner', 'https://via.placeholder.com/1200x400/4f46e5/ffffff?text=Promo+1', 'เปิด'], ['B-003', 'herobanner', 'https://via.placeholder.com/1200x400/10b981/ffffff?text=Promo+2', 'เปิด'], ['B-004', 'herobanner', 'https://via.placeholder.com/1200x400/8b5cf6/ffffff?text=Promo+3', 'เปิด'],
+   ['B-005', 'promogrid', 'https://via.placeholder.com/600x400/f59e0b/ffffff?text=Grid+1', 'เปิด'], ['B-006', 'promogrid', 'https://via.placeholder.com/400x400/ec4899/ffffff?text=Grid+2', 'เปิด'], ['B-007', 'promogrid', 'https://via.placeholder.com/400x400/06b6d4/ffffff?text=Grid+3', 'เปิด'],
+   ['B-008', 'popupbanner', 'https://via.placeholder.com/800x800/10b981/ffffff?text=Popup+Banner+1', 'เปิด']].forEach(r => bs.appendRow(r.concat(['', '', '', '', '', '']))); }
 const cats = ['โมบาย', 'แท็บเล็ต', 'อุปกรณ์เสริม'];
 const colors = ['Black', 'Blue', 'Silver'];
 for (let m = 1; m <= 30; m++) {
@@ -1257,10 +1265,14 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('one channel list: the branch form picks Channel from a list (branch channels + Channels page), promo forms use the same list', async () => {
     await ev("window.location.hash='#branches';true"); await sleep(1400);
     await ev("window.app.grid.handleAddClick();true"); await sleep(600);
-    const r = JSON.parse(await ev(`(()=>{const f=document.getElementById('field_Channel');const g=window.app.globalData;const bak=g.branches;g.branches=bak.concat([{Channel:'retail'},{Channel:'  Pop-Up '}]);const names=window.app.channelNames();g.branches=bak;return JSON.stringify({tag:f?f.tagName:'',opts:f?[...f.options].map(o=>o.value):[],names:names})})()`));
-    eq(r.tag, 'SELECT', 'Channel must be a select'); ok(r.opts[0] === '' && r.opts.includes('Retail') && r.opts.includes('Online'), 'options: ' + r.opts.join('|'));
+    const r = JSON.parse(await ev(`(()=>{const f=document.getElementById('field_Channel');const g=window.app.globalData;const bak=g.branches;g.branches=bak.concat([{Channel:'retail'},{Channel:'  Pop-Up '}]);const names=window.app.channelNames();g.branches=bak;const dl=f&&document.getElementById(f.getAttribute('list'));return JSON.stringify({tag:f?f.tagName:'',opts:dl?[...dl.options].map(o=>o.value):[],names:names})})()`));
+    // ช่องทางพิมพ์ชื่อใหม่ได้ (ไม่ต้องสร้างที่หน้าช่องทางขายก่อน) — รายการแนะนำ = channelNames() (ช่องทางของสาขา + หน้าช่องทางขาย)
+    eq(r.tag, 'INPUT', 'Channel must be a text input with suggestions'); ok(r.opts.includes('Retail') && r.opts.includes('Online') && r.opts.includes('B2B'), 'suggestions: ' + r.opts.join('|'));
     ok(r.names.includes('Pop-Up') && r.names.filter(n => n.toLowerCase() === 'retail').length === 1, 'trimmed + de-duplicated ignoring case: ' + r.names.join('|'));
     // free-text location fields suggest the values already used in the table
+    // ช่องไม่บังคับ (Area/Mall/...) พับไว้จนกดปุ่ม แล้วเห็นครบ
+    const fo = JSON.parse(await ev("(()=>{const w=document.getElementById('field_Area').closest('.fm-field');const before=w.classList.contains('hidden');document.getElementById('gridFoldBtn').click();return JSON.stringify({before:before,after:w.classList.contains('hidden')})})()"));
+    ok(fo.before === true && fo.after === false, 'optional branch fields folded until opened: ' + JSON.stringify(fo));
     const sg = JSON.parse(await ev("(()=>{const i=document.getElementById('field_Area');const dl=i&&document.getElementById(i.getAttribute('list'));return JSON.stringify({list:!!dl,n:dl?dl.options.length:0})})()"));
     ok(sg.list && sg.n > 0, 'Area must suggest existing values: ' + JSON.stringify(sg));
     await ev("document.querySelector('#formModal [aria-label=\"ปิดฟอร์ม\"]').click();true"); await sleep(300);
@@ -1337,17 +1349,17 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.app.systemSettings.showTab('bookingsettings');true"); await sleep(1000);
     eq(await ev("JSON.stringify([!!document.getElementById('reserveStartInput'),!!document.getElementById('webhookUrlInput'),/ล้างแคช/.test(document.getElementById('ssTabContent').textContent)])"), '[true,false,false]');
   });
-  await T('setup guide: eight ordered steps, the first unfinished required step is highlighted, staff count comes from the server, Admin only', async () => {
+  await T('setup guide: seven ordered steps (channels are typed in the branch form, no separate step), the first unfinished required step is highlighted, staff count comes from the server, Admin only', async () => {
     await ev("window.location.hash='#setupguide';true"); await sleep(1600);
     const read = "JSON.stringify([...document.querySelectorAll('.sg-step')].map(e=>e.getAttribute('data-step')+':'+['done','todo','rec','manual'].find(c=>e.classList.contains(c))+(e.classList.contains('cur')?'*':'')))";
     const a = JSON.parse(await ev(read));
-    eq(a.map(x => x.split(':')[0]), ['channels', 'branches', 'members', 'products', 'promos', 'window', 'shop', 'try']);
-    ok(a[0] === 'channels:done' && a[1] === 'branches:done' && a[7] === 'try:manual', 'seeded states: ' + a.join(' '));
-    ok(/^members:(done|rec)$/.test(a[2]), 'members step must be resolved from GET_TABLE: ' + a[2]);
+    eq(a.map(x => x.split(':')[0]), ['branches', 'members', 'products', 'promos', 'window', 'shop', 'try']);
+    ok(a[0] === 'branches:done' && a[6] === 'try:manual', 'seeded states: ' + a.join(' '));
+    ok(/^members:(done|rec)$/.test(a[1]), 'members step must be resolved from GET_TABLE: ' + a[1]);
     await shot('admin-setup-guide');
     // no branches + no booking window -> branches is the current step (first required one), window is required too, summary says not ready
     const b = JSON.parse(await ev("(()=>{const g=window.app.globalData,bk={b:g.branches,s:g.settings};g.branches=[];g.settings=Object.assign({},g.settings,{ReserveStart:'',ReserveEnd:''});window.app.setupGuide.render();const out={steps:JSON.parse(" + read + "),ready:document.getElementById('sgSummary').classList.contains('ready'),btn:document.querySelector('.sg-step.cur .sg-go').className,links:[...document.querySelectorAll('.sg-step[data-step=branches] .sg-miss a')].map(x=>x.getAttribute('href'))};g.branches=bk.b;g.settings=bk.s;window.app.setupGuide.render();return JSON.stringify(out)})()"));
-    ok(b.steps[1] === 'branches:todo*' && b.steps[5] === 'window:todo', 'states without branches/window: ' + b.steps.join(' '));
+    ok(b.steps[0] === 'branches:todo*' && b.steps[4] === 'window:todo', 'states without branches/window: ' + b.steps.join(' '));
     eq(b.steps.filter(x => /\*$/.test(x)).length, 1, 'exactly one current step'); eq(b.ready, false);
     ok(/cms-btn-green/.test(b.btn), 'current step carries the primary button'); ok(b.links.length >= 1 && b.links.every(h => h === '#branches'), 'missing items link to the page: ' + b.links.join('|'));
     // a non-Admin never gets the page, even with the * menu permission

@@ -33,10 +33,9 @@ window.app.setupGuide = {
     const pick = ids => ids.map(id => it[id]).filter(Boolean);
     const ch = window.app.channelNames();
     const defs = [
-      { id: 'channels', title: 'กำหนดช่องทางขาย', why: 'ช่องทางคือกลุ่มของสาขา เช่น หน้าร้าน ออนไลน์ ใช้กำหนดว่าสินค้า ของแถม และโปรโมชั่นใดใช้กับสาขากลุ่มไหน', href: '#channels', btn: 'ช่องทางขาย',
-        checks: [{ id: 'channelList', need: true, ok: ch.length > 0, title: 'เพิ่มช่องทางขาย', detail: 'ยังไม่มีช่องทางขาย เพิ่มอย่างน้อยหนึ่งช่องทางก่อนสร้างสาขา', href: '#channels' }],
-        doneText: ch.length ? 'มี ' + ch.length + ' ช่องทาง: ' + ch.slice(0, 4).join(', ') + (ch.length > 4 ? ' ...' : '') : '' },
-      { id: 'branches', title: 'เพิ่มสาขา', why: 'ลูกค้าและพนักงานเลือกสาขาตอนจอง แต่ละสาขาต้องระบุช่องทางขาย', href: '#branches', btn: 'สาขา', checks: pick(['branches', 'branchChannel']) },
+      // ช่องทางขายไม่ใช่ขั้นแยกแล้ว (2026-12-15) — พิมพ์ชื่อช่องทางในฟอร์มสาขาได้เลย ไม่ต้องสร้างที่หน้าช่องทางขายก่อน
+      { id: 'branches', title: 'เพิ่มสาขาและช่องทางขาย', why: 'ลูกค้าและพนักงานเลือกสาขาตอนจอง แต่ละสาขาต้องมีช่องทางขาย (เช่น หน้าร้าน ออนไลน์) ซึ่งพิมพ์ในฟอร์มสาขาได้เลย ช่องทางใช้กำหนดว่าของแถมและโปรโมชั่นใดใช้กับสาขากลุ่มไหน', href: '#branches', btn: 'สาขา', checks: pick(['branches', 'branchChannel']),
+        doneText: ch.length ? 'ช่องทางขาย: ' + ch.slice(0, 4).join(', ') + (ch.length > 4 ? ' ...' : '') : '' },
       { id: 'members', title: 'เพิ่มผู้ใช้งานของพนักงาน', why: 'พนักงานขายล็อกอินด้วยบัญชีของตัวเองและเห็นเฉพาะสาขาที่กำหนด', href: '#members', btn: 'ผู้ใช้งาน',
         checks: this.staff === null ? [] : [{ id: 'staff', need: false, ok: this.staff > 0, title: 'เพิ่มบัญชีพนักงาน', detail: 'ตอนนี้มีแต่บัญชีผู้ดูแลระบบ', href: '#members' }],
         manual: this.staff === null, doneText: this.staff ? 'มีบัญชีพนักงาน ' + this.staff + ' บัญชี' : '' },

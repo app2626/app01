@@ -44,7 +44,50 @@ function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }
 
-function setupDatabase(userToken) {
+// โครงสร้างชีตทั้งหมดที่ระบบสร้างเองได้ (หัวคอลัมน์แถวแรก) — ensureSheet_ ใช้สร้างชีตที่ยังไม่มี
+// เป็นฟังก์ชัน ไม่ใช่ var: ORDERS_HEADERS_ / INVOICES_HEADERS_ ประกาศไว้ท้ายไฟล์ ถ้าอ่านตอนโหลดไฟล์จะได้ undefined
+function sheetSchemas_() { return {
+  "Products": ["SKU", "Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Price", "Stock", "Unit", "Category", "Status", "Channel", "Original Price"].concat(PRODUCT_SPEC_COLS_).concat([PRODUCT_LAUNCH_COL_]),
+  "Members": ["Username", "Password", "Role", "Name", "Branch Code", "Accessible Menus"],
+  "Branches": ["Channel", "Branch Code", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"],
+  "GiftMappings": ["Mapping ID", "Target Mobile (SKU or Group)", "Channel", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3", "Status"],
+  "Orders": ORDERS_HEADERS_,
+  "InventoryLog": ["Log ID", "Timestamp", "SKU", "Action", "Qty", "Branch Code", "User"],
+  "AuditLog": ["Log ID", "Timestamp", "User", "Action", "Details"],
+  "Settings": ["Key", "Value", "Remark"],
+  // ชีตเสริม — ไม่สร้างตอนติดตั้ง สร้างเมื่อบันทึกรายการแรกของหน้านั้น (saveRecord_ / importRecords_ / แบนเนอร์)
+  "Channels": ["Channel ID", "Channel Name", "Description"],
+  "Promotions": ["Promo ID", "Promo Name", "Discount Type", "Value", "Status"],
+  "Interests": ["Interest Name", "Status"],
+  "OrderStatus": ["Status ID", "Status Name", "Color Code"],
+  "UI_Banners": ["Banner ID", "Type", "URL", "Status", "Target Link", "Details", "Title", "Button Text", "Start Date", "End Date"],
+  "Target": ["Area", "เป้า"],
+  "Invoices": INVOICES_HEADERS_
+}; }
+// ชีตที่ร้านต้องใช้จริง — Auto Setup สร้างเฉพาะชุดนี้
+var SETUP_CORE_SHEETS_ = ["Products", "Members", "Branches", "GiftMappings", "Orders", "InventoryLog", "AuditLog", "Settings"];
+
+// สร้างชีตตามโครงสร้างใน sheetSchemas_() ถ้ายังไม่มี (หัวคอลัมน์ตัวหนา ตรึงแถวแรก คอลัมน์ SKU เป็นข้อความ) — ชื่อที่ไม่รู้จักคืน null
+function ensureSheet_(ss, name) {
+  const existing = ss.getSheetByName(name);
+  if (existing) return existing;
+  const schemas = sheetSchemas_();
+  const headers = Object.prototype.hasOwnProperty.call(schemas, name) ? schemas[name] : null;
+  if (!headers) return null;
+  const sheet = ss.insertSheet(name);
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold").setBackground("#4F46E5").setFontColor("white");
+  sheet.setFrozenRows(1);
+  const skuCol = headers.indexOf('SKU');
+  if (skuCol > -1) sheet.getRange(2, skuCol + 1, Math.max(1, sheet.getMaxRows() - 1), 1).setNumberFormat('@');
+  return sheet;
+}
+// แถวข้อมูลตั้งต้นที่มี SKU: แปลงเป็นข้อความก่อนเขียน (คอลัมน์ถูกตั้งรูปแบบ @ แล้วใน ensureSheet_)
+function skuAsTextRows_(sheet, rows) {
+  const skuCol = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].indexOf('SKU');
+  if (skuCol > -1) rows.forEach(r => { if (r[skuCol] !== undefined) r[skuCol] = String(r[skuCol]); });
+}
+
+function setupDatabase(userToken, opts) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const props = PropertiesService.getScriptProperties();
   const setupCompleted = props.getProperty('MPOS_SETUP_COMPLETED') === 'true';
@@ -62,65 +105,34 @@ function setupDatabase(userToken) {
     if (caller && !tokenMatchesUser_(tokenPayload, caller)) throw new Error("Unauthorized: กรุณาเข้าสู่ระบบใหม่ก่อนใช้งาน Auto Setup");
     if (!caller || caller.Role !== 'Admin') throw new Error("Permission Denied: เฉพาะ Admin เท่านั้น");
   }
-  const tables = {
-    // 6C.1 — Original Price ต่อท้ายเสมอ (display-only: ป้าย "ประหยัด/เดิม" บนการ์ด POS — ราคาคิดเงินจริงคือ Price)
-    // เพิ่มคอลัมน์สเปคสินค้า 9 คอลัมน์ต่อท้ายชีต Products สำหรับตารางเปรียบเทียบสเปคและหน้ารายละเอียดสินค้า
-    "Products": ["SKU", "Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Price", "Stock", "Unit", "Category", "Status", "Channel", "Original Price"].concat(PRODUCT_SPEC_COLS_).concat([PRODUCT_LAUNCH_COL_]),
-    "Members": ["Username", "Password", "Role", "Name", "Branch Code", "Accessible Menus"],
-    "Branches": ["Channel", "Branch Code", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"],
-    "Channels": ["Channel ID", "Channel Name", "Description"],
-    "Promotions": ["Promo ID", "Promo Name", "Discount Type", "Value", "Status"],
-    "Interests": ["Interest Name", "Status"],
-    "GiftMappings": ["Mapping ID", "Target Mobile (SKU or Group)", "Channel", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3", "Status"],
-    // 🌟 จัดเรียงคอลัมน์ Orders ใหม่ตามที่ระบุ
-    "Orders": ORDERS_HEADERS_,
-    "OrderStatus": ["Status ID", "Status Name", "Color Code"],
-    "InventoryLog": ["Log ID", "Timestamp", "SKU", "Action", "Qty", "Branch Code", "User"],
-    "AuditLog": ["Log ID", "Timestamp", "User", "Action", "Details"],
-    "Settings": ["Key", "Value", "Remark"],
-    "UI_Banners": ["Banner ID", "Type", "URL", "Status", "Target Link", "Details", "Title", "Button Text", "Start Date", "End Date"],
-    "Target": ["Area", "เป้า"],
-    "Invoices": INVOICES_HEADERS_
-  };
-
   const initialAdminPassword = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
-  const dummyData = {
+  // ช่วงเปิดจองเริ่มต้น = วันนี้ ถึงอีก 30 วัน (เวลาไทย) — เดิมเป็นวันที่ตายตัวที่ผ่านไปแล้ว ติดตั้งเสร็จหน้าร้านปิดจองทันที
+  const tz = 'Asia/Bangkok', now = new Date();
+  const baseRows = {
     "Settings": [
       ["SystemName", "Mobile Pre Booking System", "ชื่อระบบ"],
       ["Currency", "THB", "สกุลเงิน"],
-      ["ReserveStart", "2026-06-01T00:00:00", "วันเริ่มจองสินค้า"],
-      ["ReserveEnd", "2026-06-30T23:59:59", "วันสิ้นสุดจองสินค้า"]
+      ["ReserveStart", Utilities.formatDate(now, tz, "yyyy-MM-dd") + "T00:00:00", "วันเริ่มจองสินค้า"],
+      ["ReserveEnd", Utilities.formatDate(new Date(now.getTime() + 30 * 86400000), tz, "yyyy-MM-dd") + "T23:59:59", "วันสิ้นสุดจองสินค้า"]
     ],
-    "Target": [
-      ["ALL BRANCHES", 1000]
-    ],
-    "UI_Banners": [
-      ["B-001", "loginbg", "https://images.unsplash.com/photo-1616348436168-de43ad0db179?q=80&w=1000", "เปิด"],
-      ["B-002", "herobanner", "https://via.placeholder.com/1200x400/4f46e5/ffffff?text=Promo+1", "เปิด"],
-      ["B-003", "herobanner", "https://via.placeholder.com/1200x400/10b981/ffffff?text=Promo+2", "เปิด"],
-      ["B-004", "herobanner", "https://via.placeholder.com/1200x400/8b5cf6/ffffff?text=Promo+3", "เปิด"],
-      ["B-005", "promogrid", "https://via.placeholder.com/600x400/f59e0b/ffffff?text=Grid+1+(Featured)", "เปิด"],
-      ["B-006", "promogrid", "https://via.placeholder.com/400x400/ec4899/ffffff?text=Grid+2", "เปิด"],
-      ["B-007", "promogrid", "https://via.placeholder.com/400x400/06b6d4/ffffff?text=Grid+3", "เปิด"],
-      ["B-008", "popupbanner", "https://via.placeholder.com/800x800/10b981/ffffff?text=Popup+Banner+1", "เปิด"]
-    ],
+    "Members": [
+      ["admin", hashPassword_(initialAdminPassword), "Admin", "ผู้ดูแลระบบ", "ALL", "*"]
+    ]
+  };
+  // ข้อมูลตัวอย่าง: ใส่เฉพาะเมื่อขอ (opts.demo) และเฉพาะชีตที่เพิ่งสร้างใหม่ — ค่าเริ่มต้นคือเริ่มจากชีตว่าง ไม่ต้องตามลบของปลอมทีหลัง
+  const demoData = {
     "Products": [
       ["SKU-S24U", "Samsung Galaxy S24 Ultra", "S24 Ultra", "Samsung Galaxy S24 Ultra", "S24-Series", "512GB", "Titanium Black", "https://images.samsung.com/is/image/samsung/p6pim/th/2401/gallery/th-galaxy-s24-s928-sm-s928bzththl-thumb-539325419", 46900, 50, "เครื่อง", "โมบาย", "เปิด", "ALL", "", "6.8\" Dynamic AMOLED 2X 120Hz (QHD+)", "Snapdragon 8 Gen 3 for Galaxy", "12GB LPDDR5X", "200MP + 50MP (5x) + 10MP (3x) + 12MP", "12MP Dual Pixel AF", "5,000 mAh (ชาร์จไว 45W)", "Android 14 (One UI 6.1 + Galaxy AI)", "5G / Wi-Fi 7 / Bluetooth 5.3 / S-Pen", "ศูนย์ไทย 1 ปี"],
       ["SKU-IP15P", "iPhone 15 Pro Max", "15 Pro Max", "iPhone 15 Pro Max", "IP15-Series", "256GB", "Natural", "https://store.storeimages.cdn-apple.com/8756/as-images.apple.com/is/iphone-15-pro-max-natural-titanium-select", 48900, 20, "เครื่อง", "โมบาย", "เปิด", "ALL", "", "6.7\" Super Retina XDR ProMotion 120Hz", "Apple A17 Pro (3nm)", "8GB", "48MP Main + 12MP Ultra Wide + 12MP 5x Telephoto", "12MP TrueDepth Camera", "4,422 mAh (USB-C PD 27W / MagSafe 15W)", "iOS 17", "5G / Wi-Fi 6E / Bluetooth 5.3 / USB-C 3.0", "ศูนย์ไทย 1 ปี (Apple ประเทศไทย)"],
       ["GF-SAM-ADPT", "Samsung Adapter 25W (Black)", "Adapter", "Adapter", "-", "-", "Black", "https://images.samsung.com/is/image/samsung/p6pim/th/ep-ta800nbegww/gallery/th-25w-pd-adapter-ta800-ep-ta800nbegww-thumb-536852431", 490, 100, "ชิ้น", "ของแถมแบรนด์", "เปิด", "ALL", "", "", "", "", "", "", "", "", "", ""],
       ["GF-SAM-CASE", "Samsung Clear Case S24U", "Case", "Case", "-", "-", "Clear", "https://images.samsung.com/is/image/samsung/p6pim/th/ef-qs928ctegww/gallery/th-clear-case-for-galaxy-s24-ultra-ef-qs928-ef-qs928ctegww-thumb-539326442", 590, 100, "ชิ้น", "ของแถมแบรนด์", "เปิด", "ALL", "", "", "", "", "", "", "", "", "", ""],
-      ["GF-TG-PB10K", "TG Powerbank 10000mAh", "PB", "PB", "-", "10000", "White", "https://via.placeholder.com/150/ffffff/000000?text=Powerbank", 990, 200, "ชิ้น", "ของแถมช่องทาง", "เปิด", "ALL", "", "", "", "", "", "", "", "", "", ""],
-      ["GF-TG-BAG", "TG Premium Bag (Canvas)", "Bag", "Bag", "-", "-", "Black", "https://via.placeholder.com/150/000000/ffffff?text=TG+Bag", 390, 200, "ชิ้น", "ของแถมช่องทาง", "เปิด", "ALL", "", "", "", "", "", "", "", "", "", ""]
+      ["GF-TG-PB10K", "TG Powerbank 10000mAh", "PB", "PB", "-", "10000", "White", "", 990, 200, "ชิ้น", "ของแถมช่องทาง", "เปิด", "ALL", "", "", "", "", "", "", "", "", "", ""],
+      ["GF-TG-BAG", "TG Premium Bag (Canvas)", "Bag", "Bag", "-", "-", "Black", "", 390, 200, "ชิ้น", "ของแถมช่องทาง", "เปิด", "ALL", "", "", "", "", "", "", "", "", "", ""]
     ],
     "GiftMappings": [
       ["GM-001", "S24-Series", "Retail", "adapter, case", "bag", "", "", "เปิด"],
       ["GM-002", "S24-Series", "Online", "adapter", "powerbank, bag", "", "", "เปิด"],
       ["GM-003", "IP15-Series", "ALL", "*", "powerbank", "", "", "เปิด"]
-    ],
-    "Channels": [
-      ["CH-01", "Retail", "ช่องทางหน้าร้านปกติ"],
-      ["CH-02", "Online", "ช่องทางออนไลน์ / E-Commerce"],
-      ["CH-03", "B2B", "ช่องทางลูกค้าองค์กร"]
     ],
     "Branches": [
       ["Retail", "B01", "สาขาเซ็นทรัลเวิลด์", "สมชาย ใจดี", "Central World", "BKK", "Bangkok", "Standard"],
@@ -137,30 +149,20 @@ function setupDatabase(userToken) {
       ["เน้นเล่นเกม / ดูหนัง", "เปิด"],
       ["แบตเตอรี่อึดใช้งานทั้งวัน", "เปิด"],
       ["ดีไซน์สวยงาม / น้ำหนักเบา", "เปิด"]
-    ],
-    "Members": [
-      ["admin", hashPassword_(initialAdminPassword), "Admin", "ผู้ดูแลระบบ", "ALL", "*"]
     ]
   };
 
-  for (let sheetName in tables) {
-    let sheet = ss.getSheetByName(sheetName);
-    let isNewSheet = false;
-    if (!sheet) {
-      sheet = ss.insertSheet(sheetName);
-      sheet.appendRow(tables[sheetName]);
-      sheet.getRange(1, 1, 1, tables[sheetName].length).setFontWeight("bold").setBackground("#4F46E5").setFontColor("white");
-      sheet.setFrozenRows(1);
-      const skuCol = tables[sheetName].indexOf('SKU');
-      if (skuCol > -1) sheet.getRange(2, skuCol + 1, Math.max(1, sheet.getMaxRows() - 1), 1).setNumberFormat('@');
-      isNewSheet = true;
+  const wantDemo = !!(opts && opts.demo === true);
+  const names = SETUP_CORE_SHEETS_.concat(wantDemo ? Object.keys(demoData).filter(n => SETUP_CORE_SHEETS_.indexOf(n) === -1) : []);
+  names.forEach(sheetName => {
+    if (ss.getSheetByName(sheetName)) return;
+    const sheet = ensureSheet_(ss, sheetName);
+    const rows = (baseRows[sheetName] || []).concat(wantDemo && demoData[sheetName] ? demoData[sheetName] : []);
+    if (rows.length) {
+      skuAsTextRows_(sheet, rows);
+      sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
     }
-    
-    if (isNewSheet && dummyData[sheetName]) {
-      const dataToInsert = dummyData[sheetName];
-      sheet.getRange(2, 1, dataToInsert.length, dataToInsert[0].length).setValues(dataToInsert);
-    }
-  }
+  });
   props.setProperty('MPOS_SETUP_COMPLETED', 'true');
   return { status: 'success', message: 'Database Ready', initialAdmin: { username: 'admin', password: initialAdminPassword } };
 }
@@ -1463,8 +1465,10 @@ function processCheckout_(payload, secureUser, ss) {
     // branch === 'ALL' ข้ามการเช็คคู่ branch/channel ด้านบนไปเลย — ต้องเช็ค channel แยกว่ามีอยู่จริงในชีต Channels
     // ไม่งั้น payload ที่ครอบ branch:'ALL' ส่ง channel เป็นสตริงอะไรก็ได้ ผ่านเข้าไปปลดล็อกของแถม/ส่วนลดที่ผูก channel นั้นได้
     if (actualBranch === 'ALL' && actualChannel !== 'ALL') {
+      // ช่องทางที่มีจริง = ชื่อในชีต Channels (ถ้ามี) หรือช่องทางที่สาขาใดสาขาหนึ่งใช้อยู่ — ชีต Channels ไม่บังคับแล้ว
+      const wantCh = (actualChannel || '').toString().trim();
       const channels = getTableDataAsJson_(ss.getSheetByName("Channels"));
-      const channelExists = channels.some(c => (c['Channel Name'] || '').toString().trim() === (actualChannel || '').toString().trim());
+      const channelExists = channels.some(c => (c['Channel Name'] || '').toString().trim() === wantCh) || branches.some(b => (b.Channel || '').toString().trim() === wantCh);
       if (!channelExists) throw new Error("Invalid branch or channel.");
     }
 
@@ -2212,7 +2216,6 @@ function importProducts_(payload, secureUser, ss) {
       } else {
         const price = num(get('Price'));
         if (isNaN(price) || price < 0) return fail('ราคาไม่ถูกต้อง (รุ่นใหม่ต้องระบุราคา)');
-        if (!get('Marketing Model')) return fail('รุ่นใหม่ต้องระบุ Marketing Model');
         if (!get('Capacity')) return fail('รุ่นใหม่ต้องระบุความจุ (Capacity)');
         if (!get('Category')) return fail('รุ่นใหม่ต้องระบุหมวด (Category)');
         let origPrice = '';
@@ -2220,6 +2223,7 @@ function importProducts_(payload, secureUser, ss) {
         shared = { 'Model': model, 'Price': price, 'Original Price': origPrice, 'Launch Date': launch };
         PRODUCT_IMPORT_SHARED_FIELDS_.forEach(f => { if (f !== 'Price' && f !== 'Original Price') shared[f] = sanitizeSheetText_(get(f)); });
         if (!shared['Channel']) shared['Channel'] = 'ALL';
+        if (!shared['Marketing Model']) shared['Marketing Model'] = sanitizeSheetText_(model); // ว่าง = ใช้ Model (ไม่บังคับแล้ว 2026-12-15)
         if (!PRODUCT_SPEC_COLS_.some(c => (shared[c] || '').toString().trim() !== '')) {
           const auto = inferDefaultProductSpecs_(shared);
           PRODUCT_SPEC_COLS_.forEach(c => { shared[c] = auto[c] || ''; });
@@ -2287,7 +2291,8 @@ function importRecords_(payload, secureUser, ss) {
     const replace = !!(spec.allowReplace && payload.replace === true);
 
     if (table === 'GiftMappings') ensureGiftSetColumns_(ss);
-    const sheet = ss.getSheetByName(table);
+    // ชีตเสริมที่ยังไม่มี (เช่น Channels) สร้างให้ก่อน — เป็นชีตเปล่ามีแต่หัวคอลัมน์ จึงสร้างได้แม้เป็นรอบ dryRun
+    const sheet = ss.getSheetByName(table) || ensureSheet_(ss, table);
     if (!sheet) throw new Error("ไม่พบชีต " + table + " กรุณากด Auto Setup ก่อน");
     const data = sheet.getDataRange().getDisplayValues();
     const headers = data[0].map(h => h.toString().trim());
@@ -2811,10 +2816,8 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
     if (tableName === 'Products') ensureProductSpecColumns_(ss);
     if (tableName === 'Coupons') ensureCouponsSheet_(ss);
     if (tableName === 'GiftMappings') ensureGiftSetColumns_(ss);
-    if (tableName === 'Target' && !ss.getSheetByName('Target')) {
-      const tSh = ss.insertSheet('Target');
-      tSh.getRange(1, 1, 1, 2).setValues([['Area', 'เป้า']]);
-    }
+    // ชีตเสริม (Channels, Promotions, Interests, OrderStatus, Target, ...) ไม่ถูกสร้างตอนติดตั้งแล้ว — สร้างตอนบันทึกรายการแรก
+    if (!ss.getSheetByName(tableName)) ensureSheet_(ss, tableName);
     const sheet = ss.getSheetByName(tableName); const data = sheet.getDataRange().getDisplayValues(); const headers = data[0].map(h => h.toString().trim()); let idIndex = headers.indexOf(idField); let rowIndex = -1;
     // แก้ไข: ใช้ _rowIndex ที่ client ส่งมา (มาจากแถวจริงที่โหลดไว้ตอนเปิดฟอร์มแก้ไข) เป็นตัวชี้แถวหลัก แม่นยำกว่าไล่เทียบค่า ID เฉยๆ
     // สร้างใหม่ (ไม่มี _rowIndex ส่งมา): ถ้า ID ที่พิมพ์ตรงกับแถวที่มีอยู่แล้ว ต้อง "บล็อก" ไม่ใช่อัปเดตทับเงียบๆ — เดิมมีแค่เช็คฝั่ง client (saveForm, JS.html) ซึ่งข้ามได้ผ่านการยิง API ตรงๆ
@@ -2834,6 +2837,16 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
       const gmVal = k => (dataObj[k] === undefined || dataObj[k] === null ? '' : dataObj[k]).toString().trim();
       if (!gmVal('Target Mobile (SKU or Group)')) throw new Error("กรุณาระบุสินค้าที่จะได้ของแถม (รุ่น / กลุ่มสินค้า / SKU หรือ * = ทุกรุ่น)");
       if (!gmVal('Brand Gifts') && !GIFT_SET_COLS_.some(c => gmVal(c))) throw new Error("กรุณาเลือกของแถมแบรนด์ หรือของแถมช่องทางอย่างน้อยหนึ่งรายการ");
+    }
+    // Branches: ต้องมีช่องทางขาย รหัส และชื่อสาขา — ช่องทางพิมพ์ชื่อใหม่ได้ (ไม่ต้องสร้างในหน้าช่องทางขายก่อน); ค่าเดิมที่ไม่ได้แก้ไม่ตรวจซ้ำ
+    if (tableName === "Branches") {
+      ['Channel', 'Branch Code', 'Branch Name'].forEach(k => {
+        const v = (dataObj[k] === undefined || dataObj[k] === null ? '' : dataObj[k]).toString().trim();
+        const ci = headers.indexOf(k);
+        const prev = (rowIndex > -1 && ci > -1) ? data[rowIndex - 1][ci].toString().trim() : null;
+        if (!v && prev !== '') throw new Error(k === 'Channel' ? "กรุณาระบุช่องทางขายของสาขา" : k === 'Branch Code' ? "กรุณาระบุรหัสสาขา" : "กรุณาระบุชื่อสาขา");
+        dataObj[k] = v;
+      });
     }
     // Members: สาขาต้องมีจริงในชีต Branches (หรือ ALL) และ Manager/Sales ห้ามว่าง — เดิมเป็นช่องพิมพ์อิสระ พิมพ์ผิดแล้วพนักงานล็อกอินได้แต่ไม่เห็นสาขา
     // ค่าที่ไม่ได้เปลี่ยนจากที่เก็บอยู่ไม่ตรวจซ้ำ (แถวเก่าที่รหัสสาขาถูกลบไปแล้วยังแก้ชื่อ/รหัสผ่านได้)
@@ -2996,8 +3009,8 @@ function saveProductGroup_(payload, secureUser, ss) {
     // ความจุเป็นฟิลด์ร่วมของสินค้าเช่นเดียวกับราคา — ทุก SKU ของ Model เดียวกันใช้ความจุเดียวกัน มีแค่สีที่ต่างกันต่อแถว
     const sharedCapacity = (sharedForRows['Capacity'] || '').toString().trim();
     sharedForRows['Capacity'] = sharedCapacity;
-    // Marketing Model และความจุเป็นฟิลด์บังคับเช่นเดียวกับ Model (owner request 2026-09-19)
-    if (!sharedForRows['Marketing Model']) throw new Error("กรุณาระบุ Marketing Model");
+    // ความจุเป็นฟิลด์บังคับ (owner request 2026-09-19); Marketing Model ว่าง = ใช้ Model (ลดช่องที่ต้องกรอก 2026-12-15)
+    if (!(sharedForRows['Marketing Model'] || '').toString().trim()) sharedForRows['Marketing Model'] = sanitizeSheetText_(model);
     if (!sharedCapacity) throw new Error("กรุณาระบุความจุ");
     // สินค้าใหม่ต้องมีหมวดหมู่เสมอ — หมวดว่างทำให้สินค้าหายจากหน้าร้าน/รายงานที่กรองตามหมวด (append ใช้ค่าจากแถวเดิม ไม่บังคับ)
     if (!isAppend && !(sharedForRows['Category'] || '').toString().trim()) throw new Error("กรุณาเลือกหมวดหมู่สินค้า");
@@ -3080,8 +3093,8 @@ function updateProductGroup_(payload, secureUser, ss) {
     // ความจุเป็นฟิลด์ร่วมของสินค้าเช่นเดียวกับราคา — ทุก SKU ของ Model เดียวกันใช้ความจุเดียวกัน มีแค่สีที่ต่างกันต่อแถว
     const sharedCapacity = (shared['Capacity'] || '').toString().trim();
     shared['Capacity'] = sharedCapacity;
-    // Marketing Model และความจุเป็นฟิลด์บังคับเช่นเดียวกับ Model (owner request 2026-09-19)
-    if (!shared['Marketing Model']) throw new Error("กรุณาระบุ Marketing Model");
+    // ความจุเป็นฟิลด์บังคับ (owner request 2026-09-19); Marketing Model ว่าง = ใช้ Model (ลดช่องที่ต้องกรอก 2026-12-15)
+    if (!(shared['Marketing Model'] || '').toString().trim()) shared['Marketing Model'] = sanitizeSheetText_(originalModel);
     if (!sharedCapacity) throw new Error("กรุณาระบุความจุ");
     // ห้ามบันทึกหมวดหมู่ว่างทับของเดิม — เคยเกิดเมื่อฟอร์มไม่มีตัวเลือกของหมวดนั้น (เช่น แท็บเล็ต) แล้ว select ส่งค่าว่างมา
     if (!(shared['Category'] || '').toString().trim()) throw new Error("กรุณาเลือกหมวดหมู่สินค้า");
@@ -3387,7 +3400,7 @@ function deleteRecord_(tableName, idField, idValue, secureUser, ss) {
 }
 
 function getSettingsList_(ss) {
-  const bannersSheet = ss.getSheetByName("UI_Banners");
+  const bannersSheet = ensureSheet_(ss, "UI_Banners"); // ชีตเสริม — สร้างตอน Admin เปิดหน้าแบนเนอร์/ตั้งค่าครั้งแรก
   const settingsSheet = ss.getSheetByName("Settings");
   if (bannersSheet) migrateStatusColumn_(bannersSheet, 'Status'); // ค่าเก่า Active → เปิด (Admin เปิดหน้าแบนเนอร์)
   if (!bannersSheet) return { status: 'error', message: 'UI_Banners sheet not found. Please click Auto Setup to initialize new database structure.' };
@@ -3625,8 +3638,7 @@ function saveSettingsItem_(payload, secureUser, ss) {
     const title = sanitizeSheetText_(rawFields.title);
     const buttonText = sanitizeSheetText_(rawFields.buttonText);
     const rowIndex = payload.rowIndex;
-    const bannersSheet = ss.getSheetByName("UI_Banners");
-    if (!bannersSheet) throw new Error("UI_Banners sheet not found. Please click Auto Setup.");
+    const bannersSheet = ensureSheet_(ss, "UI_Banners");
     ensureBannerColumns_(bannersSheet);
 
     if (type === 'loginbg') {

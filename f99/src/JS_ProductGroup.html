@@ -326,7 +326,7 @@ window.app.productGroup = {
       shared['Channel'] = checkedChannels.length ? checkedChannels.join(',') : 'ALL';
 
       if (!shared['Model']) return Swal.fire('ผิดพลาด', 'กรุณาระบุ Model', 'error');
-      if (!shared['Marketing Model']) return Swal.fire('ผิดพลาด', 'กรุณาระบุ Marketing Model', 'error');
+      if (!shared['Marketing Model']) shared['Marketing Model'] = shared['Model'] || ''; // ว่าง = ใช้ Model (เซิร์ฟเวอร์ทำแบบเดียวกัน)
       if (!shared['Capacity']) return Swal.fire('ผิดพลาด', 'กรุณาระบุความจุ', 'error');
 
       const variants = this.variantRows.map(id => {
@@ -578,7 +578,7 @@ window.app.productGroup = {
           + '<p>ใช้ไฟล์ CSV (UTF-8) ที่มีหัวคอลัมน์ตรงกับปุ่ม <b>Export CSV</b> ของหน้านี้ — ดาวน์โหลดไฟล์ตัวอย่างเพื่อดูรูปแบบ</p>'
           + '<ul class="list-disc pl-5">'
           + '<li>เพิ่มเฉพาะ <b>SKU ใหม่</b> — SKU ที่มีอยู่แล้วจะถูกข้ามและรายงาน ไม่เขียนทับข้อมูลเดิม</li>'
-          + '<li>รุ่นใหม่ต้องมี Model, Marketing Model, ความจุ, ราคา, หมวด (Category) และสต๊อก</li>'
+          + '<li>รุ่นใหม่ต้องมี Model, ความจุ, ราคา, หมวด (Category) และสต๊อก — Marketing Model ว่างได้ (ใช้ Model แทน)</li>'
           + '<li><b>Launch Date</b> (วันเปิดตัว) ไม่บังคับ — รูปแบบ <b>ปี-เดือน-วัน</b> เช่น 2026-11-01 ใช้ติดป้าย NEW 30 วัน เว้นว่าง = ไม่ติดป้าย (ปี พ.ศ. ระบบแปลงให้)</li>'
           + '<li>ไม่ต้องกรอก Product Name — ระบบสร้างจาก Model + Color ให้</li>'
           + '<li>รหัสตัวเลขยาว (SKU/บาร์โค้ด) ต้องตั้งคอลัมน์เป็น <b>ข้อความ (Text)</b> ก่อนวาง ไม่เช่นนั้น Excel จะแปลงเป็น 8.65E+13 และข้อมูลเสียถาวร — Excel: เลือกคอลัมน์ → Ctrl+1 → Text · Google Sheets: Format → Number → Plain text · หรือ <a href="#" class="underline font-bold text-indigo-600" onclick="window.app.productGroup.downloadImportTemplateXls();return false;">ดาวน์โหลดไฟล์ Excel ที่ตั้งเป็นข้อความไว้แล้ว</a></li>'

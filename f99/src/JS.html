@@ -1644,15 +1644,23 @@ window.app = {
   },
 
   initDB: async function() {
+    // ข้อมูลตัวอย่างเป็นตัวเลือก (ค่าเริ่มต้น = ไม่ใส่) และใส่เฉพาะชีตที่ยังไม่มี — ร้านที่มีข้อมูลอยู่แล้วไม่ถูกแตะ
+    const ask = await Swal.fire({
+      title: 'Auto Setup',
+      html: 'สร้างเฉพาะแผ่นงานหลักที่ยังไม่มี (สินค้า สาขา ผู้ใช้ ของแถม ออเดอร์ ตั้งค่า) — ข้อมูลเดิมไม่ถูกลบ<br>แผ่นงานเสริม (ช่องทางขาย ส่วนลด แบนเนอร์ เป้ายอดขาย ฯลฯ) จะถูกสร้างเองเมื่อบันทึกรายการแรกของหน้านั้น',
+      input: 'checkbox', inputValue: 0, inputPlaceholder: 'ใส่ข้อมูลตัวอย่าง (สินค้า สาขา ของแถม) ลงในแผ่นงานที่สร้างใหม่',
+      showCancelButton: true, confirmButtonText: 'เริ่ม', cancelButtonText: 'ยกเลิก'
+    });
+    if (!ask.isConfirmed) return;
     Swal.fire({
        title: 'กำลังตรวจสอบและสร้างฐานข้อมูล...',
-       html: 'กรุณารอสักครู่ ระบบกำลังตั้งค่าแผ่นงานและข้อมูลทดสอบ',
+       html: 'กรุณารอสักครู่ ระบบกำลังสร้างแผ่นงาน',
        allowOutsideClick: false,
        didOpen: () => { Swal.showLoading(); }
     });
     try {
       const res = await new Promise((resolve, reject) => {
-        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).setupDatabase(window.app.user);
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).setupDatabase(window.app.user, { demo: ask.value === 1 });
       });
        const adminText = res && res.initialAdmin
          ? 'บัญชีเริ่มต้น: ' + window.app.esc(res.initialAdmin.username) + ' / ' + window.app.esc(res.initialAdmin.password) + ' — กรุณาเปลี่ยนรหัสผ่านทันที'
@@ -2038,12 +2046,12 @@ window.app = {
             { key: 'Channel', label: 'ช่องทางการขาย', type: 'multi_select_channel' }, 
             { key: 'Brand Gifts', label: 'ของแถมแบรนด์', type: 'multi_select_brand_gifts' }, 
             { key: 'Channel Gifts', label: 'ของแถมช่องทาง ชุดที่ 1', type: 'multi_select_channel_gifts' },
-            { key: 'Channel Gifts 2', label: 'ของแถมช่องทาง ชุดที่ 2 (ลูกค้าเลือกรับได้ชุดเดียว)', type: 'multi_select_channel_gifts' },
-            { key: 'Channel Gifts 3', label: 'ของแถมช่องทาง ชุดที่ 3', type: 'multi_select_channel_gifts' },
+            { key: 'Channel Gifts 2', label: 'ของแถมช่องทาง ชุดที่ 2 (ลูกค้าเลือกรับได้ชุดเดียว)', type: 'multi_select_channel_gifts', fold: true },
+            { key: 'Channel Gifts 3', label: 'ของแถมช่องทาง ชุดที่ 3', type: 'multi_select_channel_gifts', fold: true },
             { key: 'Status', label: 'สถานะการใช้', type: 'select', options: ['เปิด', 'ปิด'] }
         ], window.app.user.Role === 'Manager'); break; // Manager: อ่านได้ แก้ไม่ได้ (backend เป็น Admin-only)
         case 'interests': window.app.grid.init('Interests', 'Interest Name', [{ key: 'Interest Name', label: 'ความสนใจ', type: 'text' }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]); break;
-        case 'branches': window.app.grid.init('Branches', 'Branch Code', [{ key: 'Channel', label: 'ช่องทางขาย (เพิ่มช่องทางใหม่ได้ที่เมนู ช่องทางขาย)', type: 'select', options: [''].concat(window.app.channelNames()) }, { key: 'Branch Code', label: 'รหัสสาขา', type: 'text' }, { key: 'Branch Name', label: 'ชื่อสาขา', type: 'text' }, { key: 'Area', label: 'แอเรีย (Area)', type: 'suggest' }, { key: 'Mall', label: 'ห้าง (Mall)', type: 'suggest' }, { key: 'Region', label: 'ภาค (Region)', type: 'suggest' }, { key: 'Province', label: 'จังหวัด', type: 'suggest' }, { key: 'Type Name', label: 'ประเภทสาขา', type: 'suggest' }]); break;
+        case 'branches': window.app.grid.init('Branches', 'Branch Code', [{ key: 'Channel', label: 'ช่องทางขาย (เลือกจากรายการ หรือพิมพ์ชื่อช่องทางใหม่ได้เลย)', type: 'suggest', options: window.app.channelNames() }, { key: 'Branch Code', label: 'รหัสสาขา', type: 'text' }, { key: 'Branch Name', label: 'ชื่อสาขา', type: 'text' }, { key: 'Area', label: 'แอเรีย (Area)', type: 'suggest', fold: true }, { key: 'Mall', label: 'ห้าง (Mall)', type: 'suggest', fold: true }, { key: 'Region', label: 'ภาค (Region)', type: 'suggest', fold: true }, { key: 'Province', label: 'จังหวัด', type: 'suggest', fold: true }, { key: 'Type Name', label: 'ประเภทสาขา', type: 'suggest', fold: true }]); break;
         case 'channels': window.app.grid.init('Channels', 'Channel ID', [{ key: 'Channel ID', label: 'รหัสช่องทาง (สร้างอัตโนมัติ เช่น CH-01)', type: 'text' }, { key: 'Channel Name', label: 'ชื่อช่องทาง', type: 'text' }, { key: 'Description', label: 'คำอธิบาย', type: 'text' }]); break;
         case 'members': window.app.grid.init('Members', 'Username', [
             { key: 'Username', label: 'ชื่อผู้ใช้ (Username)', type: 'text' }, 
