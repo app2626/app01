@@ -76,7 +76,13 @@
         .item-row:not(:first-child) .btn-remove-row { display: block; }
 
         th { white-space: nowrap; background-color: #F3F6F9 !important; color: #495057 !important; font-weight: 600; border-bottom: 1px solid var(--border-gray) !important; text-transform: uppercase; letter-spacing: 0.3px; }
-        table.dataTable.dtr-inline.collapsed>tbody>tr>td.dtr-control:before, table.dataTable.dtr-inline.collapsed>tbody>tr>th.dtr-control:before { background-color: var(--gold); }
+        table.dataTable.dtr-inline.collapsed>tbody>tr>td.dtr-control:before, table.dataTable.dtr-inline.collapsed>tbody>tr>th.dtr-control:before { box-sizing: border-box; width: 20px; height: 20px; margin-top: -10px; line-height: 18px; border: 1px solid var(--gold); border-radius: var(--organic-radius-sm); background-color: #fff; color: var(--gold); box-shadow: none; font-family: inherit; font-weight: 600; }
+        table.dataTable.dtr-inline.collapsed>tbody>tr.parent>td.dtr-control:before, table.dataTable.dtr-inline.collapsed>tbody>tr.parent>th.dtr-control:before { background-color: var(--gold); border-color: var(--gold); color: #fff; }
+        /* ปุ่ม + : เพิ่มรายการ / กางแถว ใช้แบบเดียวกันทุกหน้า */
+        .btn-add { font-weight: 500; }
+        .btn-add i { margin-right: 2px; }
+        .btn-expand { width: 20px; height: 20px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--gold); border-radius: var(--organic-radius-sm); background: #fff; color: var(--gold); font-size: 10px; line-height: 1; cursor: pointer; vertical-align: middle; }
+        .btn-expand:hover, .btn-expand.is-open { background: var(--gold); border-color: var(--gold); color: #fff; }
 
         .kpi-container { background: #fff; border: 1px solid var(--border-gray); border-left: 3px solid var(--gold); border-radius: var(--organic-radius); color: var(--navy); padding: 16px 20px; text-align: left; box-shadow: var(--leaf-shadow); transition: box-shadow 0.2s; }
         .kpi-container:hover { box-shadow: var(--leaf-shadow-lg); }
@@ -484,7 +490,7 @@
 
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <h5 class="text-dark fw-bold m-0"><i class="fas fa-shopping-cart text-primary"></i> รายการสินค้าในบิล</h5>
-                    <button type="button" class="btn btn-primary fw-bold" id="btnAddRow"><i class="fas fa-plus-circle"></i> กดเพิ่มรายการสินค้า</button>
+                    <button type="button" class="btn btn-primary btn-sm btn-add" id="btnAddRow"><i class="fas fa-plus"></i> เพิ่มรายการสินค้า</button>
                 </div>
                 
                 <div id="itemsContainer">
@@ -850,7 +856,7 @@
 
                 <div class="d-flex justify-content-between align-items-center mb-2 mt-2">
                     <h6 class="text-dark fw-bold m-0"><i class="fas fa-boxes-stacked text-primary"></i> รายการสินค้าที่จะโอนย้าย</h6>
-                    <button type="button" class="btn btn-primary btn-sm fw-bold" id="btnAddTransferRow"><i class="fas fa-plus-circle"></i> เพิ่มรายการ</button>
+                    <button type="button" class="btn btn-primary btn-sm btn-add" id="btnAddTransferRow"><i class="fas fa-plus"></i> เพิ่มรายการ</button>
                 </div>
                 <div id="transferItemsContainer">
                     <div class="item-row row shadow-sm align-items-center">
@@ -933,7 +939,7 @@
 
                 <div class="d-flex justify-content-between align-items-center mb-2 mt-2">
                     <h6 class="text-dark fw-bold m-0"><i class="fas fa-boxes-stacked text-primary"></i> รายการ ACT ที่จะโอนย้าย</h6>
-                    <button type="button" class="btn btn-primary btn-sm fw-bold" id="btnAddActTransferRow"><i class="fas fa-plus-circle"></i> เพิ่มรายการ</button>
+                    <button type="button" class="btn btn-primary btn-sm btn-add" id="btnAddActTransferRow"><i class="fas fa-plus"></i> เพิ่มรายการ</button>
                 </div>
                 <div id="actTransferItemsContainer">
                     <div class="item-row row shadow-sm align-items-center">
@@ -1003,7 +1009,7 @@
                 <div class="card p-3 mb-4 shadow-sm border">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h6 class="fw-bold text-primary m-0"><i class="fas fa-users-gear"></i> จัดการบัญชีผู้ใช้ (สาขา)</h6>
-                        <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="addNewUser()"><i class="fas fa-user-plus"></i> เพิ่มบัญชีใหม่</button>
+                        <button type="button" class="btn btn-primary btn-sm btn-add" onclick="addNewUser()"><i class="fas fa-plus"></i> เพิ่มบัญชีใหม่</button>
                     </div>
                     <div class="table-responsive">
                         <table id="settingsUsersTable" class="table table-hover table-bordered w-100">
@@ -1031,7 +1037,7 @@
                 <div class="card p-3 mb-4 shadow-sm border">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h6 class="fw-bold text-primary m-0"><i class="fas fa-tags"></i> จัดการข่าวสารโปรโมชั่น (แถบวิ่งด้านบน)</h6>
-                        <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="addPromotionRow()"><i class="fas fa-plus"></i> เพิ่มแถว</button>
+                        <button type="button" class="btn btn-primary btn-sm btn-add" onclick="addPromotionRow()"><i class="fas fa-plus"></i> เพิ่มโปรโมชั่น</button>
                     </div>
                     <div id="settingsPromoList"></div>
                     <div class="text-end mt-2">
@@ -2474,7 +2480,8 @@
                         '<button type="button" class="btn btn-sm btn-outline-warning fw-bold btn-edit-act" data-rowid="' + r.rowId + '" title="แก้ไขรายการ"><i class="fas fa-edit"></i></button>' +
                         '<button type="button" class="btn btn-sm btn-outline-danger fw-bold btn-delete-act" data-rowid="' + r.rowId + '" title="ลบรายการ"><i class="fas fa-trash"></i></button>' +
                     '</div>';
-                } else if (currentRole === ROLE_VIEWER) {
+                } else if (currentRole === ROLE_VIEWER || String(r.locCode || '').trim() !== currentLocCode) {
+                    // รายการของสาขาอื่น ดูได้อย่างเดียว (server ก็ตรวจซ้ำใน updateStatus)
                     btnManage = '<span class="text-muted small"><i class="fas fa-eye"></i> ดูอย่างเดียว</span>';
                 } else {
                     btnManage = '<button type="button" class="btn btn-sm btn-primary fw-bold btn-change-status" data-rowid="' + r.rowId + '" data-status="' + escapeHtml(r.status) + '"><i class="fas fa-edit"></i> เปลี่ยนสถานะ</button>';
@@ -2800,7 +2807,7 @@
         var tbodyModel = '';
         Object.values(dailyModelMap).sort((a,b) => b.sortKey.localeCompare(a.sortKey) || a.model.localeCompare(b.model)).forEach(function(obj) {
             var areaJson = JSON.stringify(obj.areaDetails).replace(/'/g, "&#39;");
-            tbodyModel += '<tr><td class="details-control text-center" style="cursor:pointer;" data-details=\'' + areaJson + '\'><i class="fas fa-plus-circle text-primary"></i></td>' +
+            tbodyModel += '<tr><td class="details-control text-center" style="cursor:pointer;" data-details=\'' + areaJson + '\'><button type="button" class="btn-expand" aria-label="ดูรายละเอียด"><i class="fas fa-plus"></i></button></td>' +
                           '<td>' + escapeHtml(obj.date) + '</td><td>' + escapeHtml(obj.model) + '</td><td class="text-center">' + obj.total + '</td><td class="text-center text-success fw-bold">' + obj.sold + '</td></tr>';
         });
         $('#dailyModelTable tbody').html(tbodyModel);
@@ -2817,7 +2824,7 @@
             if (row.child.isShown()) {
                 row.child.hide();
                 tr.removeClass('shown');
-                icon.removeClass('fa-minus-circle text-danger').addClass('fa-plus-circle text-primary');
+                icon.removeClass('fa-minus').addClass('fa-plus'); icon.parent().removeClass('is-open');
             } else {
                 var areaDetails = $(this).data('details');
                 var childHtml = '<div class="p-3 bg-light border rounded m-2"><h6 class="fw-bold text-secondary"><i class="fas fa-map-marker-alt text-danger"></i> สรุปรายแอเรีย (Area)</h6><table class="table table-sm table-bordered bg-white w-auto mt-2"><thead><tr class="table-secondary"><th>แอเรีย</th><th class="text-center">ทำรายการทั้งหมด</th><th class="text-center">ขายแล้ว</th></tr></thead><tbody>';
@@ -2829,7 +2836,7 @@
                 
                 row.child(childHtml).show();
                 tr.addClass('shown');
-                icon.removeClass('fa-plus-circle text-primary').addClass('fa-minus-circle text-danger');
+                icon.removeClass('fa-plus').addClass('fa-minus'); icon.parent().addClass('is-open');
             }
         });
 
@@ -2890,7 +2897,7 @@
         modelDetailTableInstance = $('#modelDetailTable').DataTable({
             data: deepDiveData,
             columns: [
-                { className: 'model-details-control text-center align-middle', orderable: false, data: null, defaultContent: '<button class="btn btn-sm btn-primary rounded-circle shadow-sm" style="width:24px; height:24px; padding:0;"><i class="fas fa-plus" style="font-size:10px;"></i></button>' },
+                { className: 'model-details-control text-center align-middle', orderable: false, data: null, defaultContent: '<button type="button" class="btn-expand" aria-label="ดูรายละเอียด"><i class="fas fa-plus"></i></button>' },
                 { data: 'model', className: 'align-middle fw-bold text-dark', render: function(data) { return escapeHtml(data); } },
                 { data: 'count', className: 'text-center align-middle fw-bold text-primary fs-6' }
             ],
@@ -2908,12 +2915,12 @@
                 row.child.hide();
                 tr.removeClass('shown');
                 btn.removeClass('fa-minus').addClass('fa-plus');
-                btnShell.removeClass('btn-danger').addClass('btn-primary');
+                btnShell.removeClass('is-open');
             } else {
                 row.child(formatModelDetails(row.data())).show();
                 tr.addClass('shown');
                 btn.removeClass('fa-plus').addClass('fa-minus');
-                btnShell.removeClass('btn-primary').addClass('btn-danger');
+                btnShell.addClass('is-open');
             }
         });
 
@@ -2925,11 +2932,11 @@
 
             if ($targetRow.hasClass('d-none')) {
                 $targetRow.removeClass('d-none');
-                $(this).removeClass('btn-info').addClass('btn-danger');
+                $(this).addClass('is-open');
                 $icon.removeClass('fa-plus').addClass('fa-minus');
             } else {
                 $targetRow.addClass('d-none');
-                $(this).removeClass('btn-danger').addClass('btn-info');
+                $(this).removeClass('is-open');
                 $icon.removeClass('fa-minus').addClass('fa-plus');
             }
         });
@@ -2946,7 +2953,7 @@
         d.skus.forEach(function(skuObj, idx) {
             var uniqueId = 'lvl3-' + Math.random().toString(36).substr(2, 9);
             html += '<tr>';
-            html += '<td class="text-center align-middle"><button class="btn btn-sm btn-info text-white rounded-circle shadow-sm btn-toggle-lvl3" data-target="' + uniqueId + '" style="width:24px; height:24px; padding:0;"><i class="fas fa-plus" style="font-size:10px;"></i></button></td>';
+            html += '<td class="text-center align-middle"><button type="button" class="btn-expand btn-toggle-lvl3" aria-label="ดูรายละเอียด" data-target="' + uniqueId + '"><i class="fas fa-plus"></i></button></td>';
             html += '<td class="fw-bold text-dark align-middle">[' + escapeHtml(skuObj.sku) + '] ' + escapeHtml(skuObj.desc) + '</td>';
             html += '<td class="text-center fw-bold text-primary align-middle fs-6">' + skuObj.count + '</td>';
             html += '</tr>';
