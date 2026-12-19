@@ -626,8 +626,8 @@ window.app = {
      
      // แยก style/เนื้อหาใบจองออกจาก wrapper เอกสารเต็ม — ใช้ร่วมกันทั้ง 2 เส้นทางด้านล่าง (popup+print บนจอใหญ่, สร้างไฟล์ PDF บนมือถือ/แท็บเลต)
      const styleBlock = `
-         @import url('https:\/\/fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap');
-         body { font-family: Roboto, 'Helvetica Neue', Helvetica, Tahoma, Arial, sans-serif; margin: 0; padding: 20px; color: #1e293b; background: #fff; }
+         @import url('https:\/\/fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Roboto:wght@400;500;700;900&display=swap');
+         body { font-family: 'IBM Plex Sans Thai', Roboto, 'Helvetica Neue', Helvetica, Tahoma, Arial, sans-serif; margin: 0; padding: 20px; color: #1e293b; background: #fff; }
          .receipt-container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
          .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #1e293b; padding-bottom: 15px; }
          .header h1 { margin: 0; font-size: 22px; text-transform: uppercase; letter-spacing: 1px; color: #0f172a; }
@@ -1207,7 +1207,7 @@ window.app = {
     if (!card) return;
     const win = window.open('', '_blank', 'width=800,height=750');
     if (!win) return Swal.fire('แจ้งเตือน', 'กรุณาอนุญาต Pop-up เพื่อพิมพ์บัตรรับเครื่อง', 'info');
-    const html = '<html><head><title>บัตรรับเครื่องดิจิทัล (Digital Booking Pass)</title><link href=\"https:\/\/fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap\" rel=\"stylesheet\"><script src=\"https:\/\/cdn.tailwindcss.com\"><\/script><style>body{font-family:Roboto,Helvetica Neue,Helvetica,Tahoma,Arial,sans-serif;padding:24px;background:#f8fafc;}</style></head><body>' + card.outerHTML + '<script>setTimeout(function(){window.print();},600);<\/script></body></html>';
+    const html = '<html><head><title>บัตรรับเครื่องดิจิทัล (Digital Booking Pass)</title><link href=\"https:\/\/fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Roboto:wght@400;500;700;900&display=swap\" rel=\"stylesheet\"><script src=\"https:\/\/cdn.tailwindcss.com\"><\/script><style>body{font-family:IBM Plex Sans Thai,Roboto,Helvetica Neue,Helvetica,Tahoma,Arial,sans-serif;padding:24px;background:#f8fafc;}</style></head><body>' + card.outerHTML + '<script>setTimeout(function(){window.print();},600);<\/script></body></html>';
     win.document.write(html);
     win.document.close();
   },
