@@ -1,8 +1,4 @@
-/**
- * ACT SAMSUNG Management System V6.8 (Strict Model Mapping)
- * Architecture: Google Apps Script Web App (MVC Model + BI Analytics)
- * Author: Enterprise AI Business Commander
- */
+// ACT OPPO: ฝั่ง server (Apps Script)
 
 const ADMIN_PIN = "9999";
 const PASSWORD_EXPIRY_DAYS = 40;
@@ -24,7 +20,7 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-// ================= SMART SHEET DISCOVERY =================
+// SMART SHEET DISCOVERY
 function findSheet(ss, keyword) {
   const sheets = ss.getSheets();
   const lowerKeyword = keyword.toLowerCase();
@@ -36,7 +32,7 @@ function findSheet(ss, keyword) {
   return null;
 }
 
-// ================= AUTH / SESSION LAYER =================
+// AUTH / SESSION LAYER
 function getUsersSheet_(ss) {
   return findSheet(ss, "users");
 }
@@ -197,7 +193,7 @@ function requireSession_(token) {
   return session;
 }
 
-// ================= ADMIN AUTH (แยกต่างหากจากระบบ login สาขา ใช้เฉพาะ "ตั้งค่าระบบ") =================
+// ADMIN AUTH (แยกต่างหากจากระบบ login สาขา ใช้เฉพาะ "ตั้งค่าระบบ")
 function getAdminsSheet_(ss) {
   return findSheet(ss, "admins");
 }
@@ -396,7 +392,7 @@ function logout(token) {
   return { success: true };
 }
 
-// ================= FORGOT PASSWORD (OTP ทางอีเมล) =================
+// FORGOT PASSWORD (OTP ทางอีเมล)
 const OTP_EXPIRY_MINUTES = 10;
 
 function maskEmail_(email) {
@@ -796,7 +792,7 @@ function adminSetupUsers() {
   });
 }
 
-// ================= MODEL / DATA ACCESS LAYER =================
+// MODEL / DATA ACCESS LAYER
 function getAppData(token) {
   requireSession_(token);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -827,7 +823,7 @@ function getAppData(token) {
     })).filter(r => r.code !== "");
   }
 
-  // 💡 อัปเดต: ระบบดึง Master Data จากชีต Product จับคู่หัวตาราง SKU และ Model แบบแม่นยำ 100%
+  // แผนที่ SKU -> Model จากชีต Product (หาคอลัมน์จากชื่อหัวตาราง)
   const productSheet = findSheet(ss, "product");
   let productMap = {};
   if (productSheet && productSheet.getLastRow() > 1) {
@@ -975,7 +971,7 @@ function checkIsTimeValid(startStr, endStr) {
   }
 }
 
-// ================= CONTROLLER / BUSINESS LOGIC =================
+// CONTROLLER / BUSINESS LOGIC
 
 function getRecords(token) {
   requireSession_(token);
@@ -1182,7 +1178,7 @@ function updateStatus(token, rowId, newStatus) {
   }
 }
 
-// ================= STOCK TRANSFER (โอนย้ายสต๊อกข้ามสาขา) =================
+// STOCK TRANSFER (โอนย้ายสต๊อกข้ามสาขา)
 // ค้นหาแถวสินค้าใน "Stock all system" ด้วยคู่ SKU+IMEI (คอลัมน์ A=LocCode, C=SKU, D=Desc, E=IMEI ตามโครงสร้างเดิมของระบบ)
 function findStockRow_(stockSheet, sku, imei) {
   const data = stockSheet.getDataRange().getDisplayValues();
@@ -1196,7 +1192,7 @@ function findStockRow_(stockSheet, sku, imei) {
   return null;
 }
 
-// สแกนชีต Stock ทั้งชีตครั้งเดียวแล้วสร้าง index (key: "sku|imei") ใช้แทนการเรียก findStockRow_ ซ้ำในลูปโอนย้ายแบบหลายรายการ (createTransferRequest/receiveTransferBatch)
+// index ของชีต Stock (key "sku|imei") สแกนครั้งเดียว ใช้แทน findStockRow_ ในลูปโอนหลายรายการ
 // เพื่อไม่ให้สแกนทั้งชีตซ้ำต่อ 1 รายการ (O(n*m) -> O(n+m)) ขณะที่ยังถือ script lock ซึ่งบล็อกผู้ใช้อื่นทั้งระบบอยู่
 function buildStockIndex_(stockSheet) {
   const data = stockSheet.getDataRange().getDisplayValues();
@@ -1288,7 +1284,7 @@ function createTransferRequest(token, items, toLocCode) {
 
       const stockRow = stockIndex.get(`${sku}|${imei}`);
       if (!stockRow) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): ไม่พบสินค้า SKU/IMEI นี้ในระบบ Stock all system`); return; }
-      // บังคับต้นทางต้องเป็นสาขาของผู้ขอเองเท่านั้น (ฝั่ง client ล็อก dropdown ไว้แล้ว แต่ server ต้องเช็กซ้ำ กัน google.script.run ถูกเรียกตรงข้ามคำสั่งฝั่งเว็บ)
+      // ต้นทางต้องเป็นสาขาของผู้ขอ เช็กซ้ำที่ server เผื่อมีคนเรียก google.script.run ตรง
       if (stockRow.locCode !== session.locCode) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): สินค้านี้ไม่ได้อยู่ที่สาขาของคุณ`); return; }
       if (stockRow.locCode === toLocCode) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): สินค้าอยู่ที่ Location ปลายทางนี้อยู่แล้ว`); return; }
       // กันโอนย้ายสินค้าที่ถูกทำรายการ ACT (ขาย/บันทึกสถานะ) ไปแล้ว ไม่ให้ถูกจับจองซ้ำ
@@ -1408,7 +1404,7 @@ function receiveTransfer(token, rowId) {
 }
 
 // เหมือน receiveTransfer แต่รับเข้าได้ครั้งละหลาย rowId พร้อมกัน (ติ๊กเลือกจากตาราง) ภายใต้ lock เดียว
-// แต่ละแถวตรวจสอบและเขียนแยกเป็นอิสระจากกัน — แถวไหนไม่ผ่านเงื่อนไข (สถานะเปลี่ยนไปแล้ว/ข้อมูลไม่ตรง ฯลฯ) จะถูกข้ามและรายงานเป็น error โดยไม่กระทบแถวอื่นที่ผ่าน
+// ทำทีละแถวแยกกัน แถวที่ไม่ผ่านจะข้ามและรายงาน error แถวอื่นยังทำต่อ
 function receiveTransferBatch(token, rowIds) {
   const session = requireSession_(token);
   if (session.role === ROLE_VIEWER) {
@@ -1434,7 +1430,7 @@ function receiveTransferBatch(token, rowIds) {
 
     const isAdmin = session.locCode === ADMIN_SESSION_LOCCODE;
     const usedImeis = getUsedImeis_(ss);
-    // สแกนชีต Stock ครั้งเดียวสร้าง index แทนการ findStockRow_ ต่อรายการ (กันสแกนทั้งชีตซ้ำ n รอบขณะถือ lock) — แต่ละแถวคำขออ้าง sku|imei ไม่ซ้ำกันในชุดเดียวกันอยู่แล้วจึงไม่กระทบผลลัพธ์
+    // สแกน Stock ครั้งเดียว ไม่สแกนซ้ำทุกรายการขณะถือ lock
     const stockIndex = buildStockIndex_(stockSheet);
     const now = "'" + Utilities.formatDate(new Date(), "Asia/Bangkok", "dd/MM/yyyy HH:mm:ss");
     const uniqueRowIds = Array.from(new Set(rowIds.map(Number)));
@@ -1605,7 +1601,7 @@ function cancelTransferBatch(token, rowIds) {
   }
 }
 
-// ================= ACT RECORD TRANSFER (โอนย้ายรายการ ACT ข้ามสาขา) =================
+// ACT RECORD TRANSFER (โอนย้ายรายการ ACT ข้ามสาขา)
 // แยกระบบจากโอนย้ายสต๊อกด้านบนเพราะทำงานคนละหน้า/คนละข้อมูลต้นทาง: อันนี้แก้ไข LocCode/LocName
 // ของ "แถวรายการ ACT" ที่คีย์ไปแล้วในชีต "อยู่ระหว่างดำเนินการ" (ไม่ใช่สต๊อกที่ยังไม่ได้ ACT ในชีต Stock all system)
 // ใช้หลักการเดียวกันทุกประการ: สร้างคำขอ -> ปลายทางกด "รับเข้า" หรือฝ่ายใดฝ่ายหนึ่งกด "ยกเลิก" — ไม่มีขั้นตอนอนุมัติเช่นเดียวกับด้านบน
@@ -1628,7 +1624,7 @@ function findActRecordRow_(actSheet, imei) {
   return null;
 }
 
-// สแกนชีต "อยู่ระหว่างดำเนินการ" ทั้งชีตครั้งเดียวแล้วสร้าง index (key: imei) ใช้แทนการเรียก findActRecordRow_ ซ้ำในลูปโอนย้ายแบบหลายรายการ (createActTransferRequest/receiveActTransferBatch)
+// index ของชีต "อยู่ระหว่างดำเนินการ" (key imei) สแกนครั้งเดียว ใช้แทน findActRecordRow_ ในลูป
 // เหตุผลเดียวกับ buildStockIndex_ — กันสแกนทั้งชีตซ้ำต่อ 1 รายการขณะถือ script lock อยู่
 function buildActRecordIndex_(actSheet) {
   const data = actSheet.getDataRange().getDisplayValues();
@@ -1669,7 +1665,7 @@ function getActRecordsByBranch(token, locCode) {
 
 // สร้างคำขอโอนย้ายรายการ ACT ได้ครั้งละหลายรายการ (items = [{imei}, ...] ปลายทางเดียวกันทั้งชุด):
 // ตรวจว่า IMEI มีอยู่จริงในชีต "อยู่ระหว่างดำเนินการ" ที่สาขาของผู้ขอ, ปลายทางมีอยู่จริง,
-// และไม่ซ้ำกับคำขอที่ยังไม่เสร็จสิ้นของรายการเดียวกัน — ตรวจสอบทุกรายการก่อน ถ้ามีรายการใดผิดพลาดจะไม่สร้างคำขอเลยแม้แต่รายการเดียว — ไม่มีขั้นตอนอนุมัติ รอแค่ปลายทางกด "รับเข้า"
+// และไม่ซ้ำกับคำขอที่ค้างอยู่ ตรวจทุกรายการก่อน ผิดรายการเดียวจะไม่สร้างเลย ไม่มีขั้นอนุมัติ
 function createActTransferRequest(token, items, toLocCode) {
   const session = requireSession_(token);
   if (session.locCode === ADMIN_SESSION_LOCCODE) {
@@ -1733,7 +1729,7 @@ function createActTransferRequest(token, items, toLocCode) {
 
       const actRow = actIndex.get(imei);
       if (!actRow) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): ไม่พบรายการ ACT นี้ในระบบ`); return; }
-      // บังคับต้นทางต้องเป็นสาขาของผู้ขอเองเท่านั้น (ฝั่ง client ล็อก dropdown ไว้แล้ว แต่ server ต้องเช็กซ้ำ กัน google.script.run ถูกเรียกตรงข้ามคำสั่งฝั่งเว็บ)
+      // ต้นทางต้องเป็นสาขาของผู้ขอ เช็กซ้ำที่ server เผื่อมีคนเรียก google.script.run ตรง
       if (actRow.locCode !== session.locCode) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): รายการนี้ไม่ได้อยู่ที่สาขาของคุณ`); return; }
       if (actRow.locCode === toLocCode) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): รายการนี้อยู่ที่ปลายทางนี้อยู่แล้ว`); return; }
       if (existingPendingImeis.has(imei)) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): มีคำขอโอนย้ายที่ยังไม่เสร็จสิ้นค้างอยู่แล้ว`); return; }
@@ -2040,7 +2036,7 @@ function cancelActTransferBatch(token, rowIds) {
   }
 }
 
-// ================= ADMIN: แก้ไข/ลบข้อมูล ACT (หน้า "ข้อมูลACTทั้งหมด") =================
+// ADMIN: แก้ไข/ลบข้อมูล ACT (หน้า "ข้อมูลACTทั้งหมด")
 function adminUpdateActRecord(adminToken, rowId, fields) {
   requireAdminSession_(adminToken);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -2098,7 +2094,7 @@ function adminDeleteActRecord(adminToken, rowId) {
   return { success: true, message: "ลบรายการสำเร็จ" };
 }
 
-// ================= ADMIN SETTINGS (gate ด้วยระบบ login Admin แยกต่างหาก) =================
+// ADMIN SETTINGS (gate ด้วยระบบ login Admin แยกต่างหาก)
 function adminGetSettings(adminToken) {
   requireAdminSession_(adminToken);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
