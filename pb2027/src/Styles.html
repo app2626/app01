@@ -333,6 +333,18 @@ table.t .thumb img, table.t .thumb svg { width: 100%; height: 100%; object-fit: 
 .toggle span::before { content: ''; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .15s; }
 .toggle input:checked + span { background: var(--ok); }
 .toggle input:checked + span::before { transform: translateX(18px); }
+.set-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0; }
+.set-tabs a { padding: 6px 12px; border-radius: 999px; background: #fff; box-shadow: var(--shadow); font-size: 13.5px; }
+.set-tabs a:hover { color: var(--accent); }
+.set-group { margin-bottom: 14px; scroll-margin-top: 56px; }
+.set-group h3 { font-size: 16px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.set-grid .check { align-items: flex-start; margin-bottom: 8px; }
+.set-grid .check input { margin-top: 3px; }
+.set-save { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 12px 0; background: var(--bg); }
+.logo img.logo-img { width: 34px; height: 34px; object-fit: contain; border-radius: 8px; }
+.closed-bar { background: var(--bad); color: #fff; text-align: center; padding: 8px 16px; font-size: 14px; }
+.pay-qr { width: 200px; max-width: 100%; margin: 10px auto 4px; border-radius: 8px; border: 1px solid var(--line); background: #fff; padding: 6px; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1024px) {
@@ -373,7 +385,7 @@ table.t .thumb img, table.t .thumb svg { width: 100%; height: 100%; object-fit: 
   .services { grid-template-columns: repeat(3, 1fr); }
   .brand-row { grid-template-columns: repeat(3, 1fr); }
   .footer .cols { grid-template-columns: 1fr; }
-  .row2 { grid-template-columns: 1fr; }
+  .row2, .set-grid { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: 1fr 1fr; }
   .cart-item { grid-template-columns: 64px 1fr; }
   .cart-item .pic { width: 64px; height: 64px; }

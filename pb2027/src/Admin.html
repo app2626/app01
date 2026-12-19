@@ -159,8 +159,13 @@ var Admin = (function () {
     }
   };
 
-  var MENU = [['dashboard', 'ภาพรวม'], ['orders', 'คำสั่งซื้อ'], ['products', 'สินค้า'], ['productinfo', 'รายละเอียดรุ่น'], ['banners', 'แบนเนอร์'], ['coupons', 'คูปอง'],
-    ['categories', 'หมวดหมู่'], ['brands', 'แบรนด์'], ['members', 'ลูกค้า'], ['settings', 'ตั้งค่าร้าน']];
+  function isAdmin() { return !!(S.me && S.me.role === 'admin'); }
+  function menu() {
+    return [['dashboard', 'ภาพรวม'], ['orders', 'คำสั่งซื้อ'], ['products', 'สินค้า'], ['productinfo', 'รายละเอียดรุ่น'], ['banners', 'แบนเนอร์'], ['coupons', 'คูปอง'],
+      ['categories', 'หมวดหมู่'], ['brands', 'แบรนด์'], ['members', 'ลูกค้า'], ['settings', 'ตั้งค่าร้าน']]
+      .concat(isAdmin() ? [['staff', 'ผู้ดูแลและพนักงาน']] : [])
+      .concat([['account', 'บัญชีของฉัน']]);
+  }
 
   function num(v) { var n = Number(String(v == null ? '' : v).replace(/[,\s]/g, '')); return isFinite(n) ? n : 0; }
   // the column a list's on/off switch writes, and its on/off values
@@ -174,7 +179,7 @@ var Admin = (function () {
   function shell(inner) {
     var name = setting('storeName');
     $('#app').innerHTML = '<div class="admin"><aside><a class="logo" href="#/"><span class="mark">' + esc(name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'PB') + '</span>หลังร้าน</a>' +
-      MENU.map(function (m) { return '<a class="' + (A.tab === m[0] ? 'on' : '') + '" href="#/admin/' + m[0] + '">' + m[1] + '</a>'; }).join('') +
+      menu().map(function (m) { return '<a class="' + (A.tab === m[0] ? 'on' : '') + '" href="#/admin/' + m[0] + '">' + m[1] + '</a>'; }).join('') +
       '<a href="#/">กลับหน้าร้าน</a><a href="javascript:void 0" data-act="logout">ออกจากระบบ (' + esc(S.me ? S.me.username : '') + ')</a></aside><div class="content" id="admContent">' + inner + '</div></div>';
   }
   function loading() { return '<div class="boot" style="min-height:300px"><div class="spinner"></div></div>'; }
@@ -197,7 +202,12 @@ var Admin = (function () {
     if (tab === 'dashboard') return dashboard();
     if (tab === 'orders') return load(['Orders']).then(ordersView).catch(fail);
     if (tab === 'members') return load(['Customers']).then(membersView).catch(fail);
-    if (tab === 'settings') return settingsView();
+    if (tab === 'settings') return call('getSettings').then(function (s) { A.settings = s; settingsView(); }).catch(fail);
+    if (tab === 'staff') {
+      if (!isAdmin()) return content('<div class="panel">เฉพาะผู้ใช้ Role Admin เท่านั้น</div>');
+      return call('staffList').then(function (d) { A.staff = d; staffView(); }).catch(fail);
+    }
+    if (tab === 'account') return accountView();
     if (ENT[tab]) {
       var sheets = ['Products', 'Categories'];
       if (sheets.indexOf(ENT[tab].sheet) < 0) sheets.push(ENT[tab].sheet);
@@ -461,19 +471,266 @@ var Admin = (function () {
   }
 
   // ----- settings -----
-  var SETTING_FIELDS = [
-    ['storeName', 'ชื่อร้าน'], ['tagline', 'คำโปรยร้าน'], ['announcement', 'ข้อความแถบบนสุด'], ['phone', 'เบอร์โทร'], ['email', 'อีเมลร้าน'],
-    ['lineId', 'LINE ID (เช่น @pbmobile)'], ['facebook', 'ลิงก์ Facebook'], ['instagram', 'ลิงก์ Instagram'], ['address', 'ที่อยู่ร้าน'],
-    ['shippingFee', 'ค่าจัดส่ง (0 = ส่งฟรี)'], ['freeShippingMin', 'ส่งฟรีเมื่อซื้อครบ (0 = ไม่ใช้)'], ['pointsPerBaht', 'ทุกกี่บาทได้ 1 คะแนน'],
-    ['pointValue', '1 คะแนน มีค่ากี่บาท'], ['maxInstallmentMonths', 'ผ่อนสูงสุดกี่เดือน'], ['bankInfo', 'บัญชีสำหรับโอนเงิน']
+  // [key, label, type, hint]; types: text, textarea, number, email, url, color, bool, image
+  var SETTING_GROUPS = [
+    { id: 'store', title: 'ข้อมูลร้าน', fields: [
+      ['storeName', 'ชื่อร้าน *', 'text'], ['tagline', 'คำโปรยร้าน', 'text'],
+      ['phone', 'เบอร์โทร', 'text'], ['email', 'อีเมลร้าน', 'email'],
+      ['lineId', 'LINE ID', 'text', 'เช่น @pbmobile'], ['address', 'ที่อยู่ร้าน', 'textarea'],
+      ['facebook', 'ลิงก์ Facebook', 'url', 'https://...'], ['instagram', 'ลิงก์ Instagram', 'url', 'https://...']
+    ] },
+    { id: 'look', title: 'หน้าร้าน', fields: [
+      ['storeOpen', 'เปิดรับคำสั่งซื้อ', 'bool', 'ปิดไว้ ลูกค้ายังดูสินค้าได้ แต่สั่งซื้อไม่ได้'],
+      ['closedMessage', 'ข้อความเมื่อปิดรับคำสั่งซื้อ', 'text'],
+      ['announcement', 'ข้อความแถบบนสุด', 'text'],
+      ['themeColor', 'สีหลักของร้าน', 'color', 'ใช้กับปุ่ม ลิงก์ และป้ายราคา'],
+      ['logo', 'โลโก้ร้าน', 'image', 'ว่าง = ใช้ตัวอักษรย่อชื่อร้าน · แนะนำรูปสี่เหลี่ยมจัตุรัส']
+    ] },
+    { id: 'ship', title: 'การจัดส่ง', fields: [
+      ['shippingFee', 'ค่าจัดส่ง (บาท)', 'number', '0 = ส่งฟรีทุกออเดอร์'],
+      ['freeShippingMin', 'ส่งฟรีเมื่อซื้อครบ (บาท)', 'number', '0 = ไม่ใช้']
+    ] },
+    { id: 'pay', title: 'การชำระเงิน', fields: [
+      ['payTransfer', 'โอนเงินผ่านธนาคาร', 'bool'], ['payCod', 'เก็บเงินปลายทาง', 'bool'], ['payCard', 'บัตรเครดิต / ผ่อนชำระ', 'bool'],
+      ['bankInfo', 'บัญชีสำหรับโอนเงิน', 'textarea', 'แสดงหลังลูกค้าสั่งซื้อแบบโอนเงิน'],
+      ['paymentQr', 'รูป QR ชำระเงิน (พร้อมเพย์)', 'image', 'แสดงหลังสั่งซื้อแบบโอนเงิน'],
+      ['maxInstallmentMonths', 'ผ่อนสูงสุดกี่เดือน', 'number']
+    ] },
+    { id: 'points', title: 'คะแนนสะสม', fields: [
+      ['pointsPerBaht', 'ทุกกี่บาทได้ 1 คะแนน', 'number'], ['pointValue', '1 คะแนน มีค่ากี่บาท', 'number']
+    ] },
+    { id: 'notify', title: 'การแจ้งเตือน', fields: [
+      ['notifyEmail', 'อีเมลรับแจ้งคำสั่งซื้อใหม่', 'text', 'คั่นหลายอีเมลด้วยจุลภาค · ว่าง = ส่งถึงเจ้าของสคริปต์'],
+      ['lowStockThreshold', 'แจ้งสต็อกใกล้หมดเมื่อเหลือไม่เกิน (ชิ้น)', 'number', 'แสดงในหน้าภาพรวม']
+    ] }
   ];
+  function settingFieldHTML(f, s) {
+    var k = f[0], label = f[1], type = f[2], hint = f[3] ? '<small class="muted" style="display:block;margin-top:4px">' + esc(f[3]) + '</small>' : '';
+    var v = s[k] == null ? '' : String(s[k]);
+    if (type === 'bool') {
+      return '<label class="check" style="grid-column:1 / -1"><input type="checkbox" name="' + k + '"' + (truthy(v) ? ' checked' : '') + '><span><b style="font-weight:500">' + label + '</b>' + hint + '</span></label>';
+    }
+    var full = ['textarea', 'image'].indexOf(type) >= 0 || ['tagline', 'closedMessage', 'announcement', 'notifyEmail'].indexOf(k) >= 0;
+    var input;
+    if (type === 'textarea') input = '<textarea name="' + k + '" style="min-height:64px">' + esc(v) + '</textarea>';
+    else if (type === 'color') {
+      input = '<div style="display:flex;gap:8px"><input type="color" data-pair="' + k + '" value="' + esc(/^#[0-9a-f]{6}$/i.test(v) ? v : '#e8590c') + '" style="width:52px;height:42px;padding:3px;flex:none">' +
+        '<input name="' + k + '" value="' + esc(v) + '" placeholder="#e8590c" maxlength="7"></div>';
+    } else if (type === 'image') {
+      input = '<div style="display:flex;gap:10px;align-items:center"><div data-set-preview="' + k + '" style="width:56px;height:56px;flex:none;border:1px solid var(--line);border-radius:8px;padding:3px;background:#fafafa">' + (v ? '<img src="' + esc(v) + '" alt="" style="width:100%;height:100%;object-fit:contain">' : '') + '</div>' +
+        '<input name="' + k + '" value="' + esc(v) + '" placeholder="https://..." style="flex:1;min-width:0">' +
+        '<label class="btn light sm" style="flex:none">อัปโหลด<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-set-upload="' + k + '"></label></div>';
+    } else {
+      var attr = type === 'number' ? ' type="number" step="any" min="0"' : type === 'email' ? ' type="email"' : type === 'url' ? ' type="url" placeholder="https://..."' : '';
+      input = '<input name="' + k + '" value="' + esc(v) + '"' + attr + '>';
+    }
+    return '<label class="f"' + (full ? ' style="grid-column:1 / -1"' : '') + '><span>' + label + '</span>' + input + (type === 'url' ? '' : hint) + '</label>';
+  }
   function settingsView() {
-    var s = S.catalog.settings;
-    content('<div class="a-head"><h1>ตั้งค่าร้าน</h1></div><form class="panel" id="settingsForm" style="max-width:760px;display:grid;grid-template-columns:1fr 1fr;gap:0 14px">' +
-      SETTING_FIELDS.map(function (f) {
-        var full = ['tagline', 'announcement', 'address', 'bankInfo'].indexOf(f[0]) >= 0;
-        return '<label class="f"' + (full ? ' style="grid-column:1 / -1"' : '') + '><span>' + f[1] + '</span><input name="' + f[0] + '" value="' + esc(s[f[0]]) + '"></label>';
-      }).join('') + '<div style="grid-column:1 / -1"><button class="btn">บันทึกการตั้งค่า</button></div></form>');
+    var s = A.settings || {};
+    var open = truthy(s.storeOpen);
+    content('<div class="a-head"><h1>ตั้งค่าร้าน</h1>' +
+      '<span class="status ' + (open ? 'st-paid' : 'st-cancelled') + '">' + (open ? 'เปิดรับคำสั่งซื้ออยู่' : 'ปิดรับคำสั่งซื้ออยู่') + '</span></div>' +
+      '<div class="set-tabs">' + SETTING_GROUPS.map(function (g) { return '<a href="javascript:void 0" data-set-jump="' + g.id + '">' + g.title + '</a>'; }).join('') + '</div>' +
+      '<form id="settingsForm" novalidate style="max-width:820px">' +
+      SETTING_GROUPS.map(function (g) {
+        return '<section class="panel set-group" id="set-' + g.id + '"><h3>' + g.title + '</h3><div class="set-grid">' +
+          g.fields.map(function (f) { return settingFieldHTML(f, s); }).join('') + '</div></section>';
+      }).join('') +
+      '<div class="set-save"><span class="err" id="setErr"></span><button class="btn">บันทึกการตั้งค่า</button></div></form>');
+  }
+  function labelOf(k) {
+    for (var i = 0; i < SETTING_GROUPS.length; i++) {
+      var f = SETTING_GROUPS[i].fields.find(function (x) { return x[0] === k; });
+      if (f) return f[1].replace(/\s*\*$/, '');
+    }
+    return k;
+  }
+  // the same checks the server makes, so mistakes show before saving
+  function checkSettings(d) {
+    var nums = { shippingFee: 0, freeShippingMin: 0, pointsPerBaht: 1, pointValue: 0.01, maxInstallmentMonths: 1, lowStockThreshold: 0 };
+    if (!d.storeName) return ['storeName', 'กรุณากรอกชื่อร้าน'];
+    for (var k in nums) {
+      if (d[k] === '' && nums[k] === 0) continue;
+      var n = Number(String(d[k]).replace(/,/g, ''));
+      if (d[k] === '' || !isFinite(n) || n < nums[k]) return [k, '"' + labelOf(k) + '" ต้องเป็นตัวเลขตั้งแต่ ' + nums[k] + ' ขึ้นไป'];
+      if ((k === 'maxInstallmentMonths' || k === 'lowStockThreshold') && Math.floor(n) !== n) return [k, '"' + labelOf(k) + '" ต้องเป็นจำนวนเต็ม'];
+    }
+    if (Number(d.maxInstallmentMonths) > 48) return ['maxInstallmentMonths', 'ผ่อนได้สูงสุด 48 เดือน'];
+    var em = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (d.email && !em.test(d.email)) return ['email', 'อีเมลร้านไม่ถูกต้อง'];
+    var bad = d.notifyEmail.split(/[,;\s]+/).filter(Boolean).filter(function (e) { return !em.test(e); });
+    if (bad.length) return ['notifyEmail', 'อีเมลรับแจ้งเตือนไม่ถูกต้อง: ' + bad[0]];
+    var urls = ['facebook', 'instagram', 'logo', 'paymentQr'];
+    for (var i = 0; i < urls.length; i++) {
+      if (d[urls[i]] && !/^https:\/\/[^\s"'<>]+$/i.test(d[urls[i]])) return [urls[i], '"' + labelOf(urls[i]) + '" ต้องเป็นลิงก์ที่ขึ้นต้นด้วย https://'];
+    }
+    if (d.themeColor && !/^#[0-9a-f]{6}$/i.test(d.themeColor)) return ['themeColor', 'สีหลักต้องเป็นรหัสสี เช่น #e8590c'];
+    if (d.payTransfer === 'false' && d.payCod === 'false' && d.payCard === 'false') return ['payTransfer', 'ต้องเปิดวิธีชำระเงินอย่างน้อย 1 วิธี'];
+    return null;
+  }
+  function submitSettings(f) {
+    var data = {};
+    SETTING_GROUPS.forEach(function (g) {
+      g.fields.forEach(function (x) {
+        var el = f.elements[x[0]];
+        data[x[0]] = x[2] === 'bool' ? (el.checked ? 'true' : 'false') : el.value.trim();
+      });
+    });
+    var err = $('#setErr');
+    var bad = checkSettings(data);
+    if (bad) {
+      err.textContent = bad[1];
+      var el = f.elements[bad[0]];
+      if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); }
+      return;
+    }
+    err.textContent = '';
+    var btn = f.querySelector('.set-save button');
+    btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+    call('saveSettings', { settings: data }).then(function (saved) {
+      A.settings = saved;
+      return refreshCatalog();
+    }).then(function () { toast('บันทึกการตั้งค่าแล้ว'); settingsView(); })
+      .catch(function (e) { btn.disabled = false; btn.textContent = 'บันทึกการตั้งค่า'; err.textContent = e.message; toast(e.message, true); });
+  }
+  function uploadSettingImage(input) {
+    var k = input.getAttribute('data-set-upload');
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var label = input.parentNode;
+    if (file.size > 4 * 1024 * 1024) { toast('ไฟล์ใหญ่เกิน 4MB', true); input.value = ''; return; }
+    label.firstChild.textContent = 'กำลังอัปโหลด...';
+    new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(String(fr.result).split(',')[1]); };
+      fr.onerror = function () { rej(new Error('อ่านไฟล์ไม่ได้')); };
+      fr.readAsDataURL(file);
+    }).then(function (b64) { return call('uploadImage', { data: b64, name: file.name, mimeType: file.type }); })
+      .then(function (url) { $('#settingsForm').elements[k].value = url; setPreview(k, url); toast('อัปโหลดรูปแล้ว กดบันทึกการตั้งค่าเพื่อใช้งาน'); })
+      .catch(function (e) { toast(e.message, true); })
+      .then(function () { label.firstChild.textContent = 'อัปโหลด'; input.value = ''; });
+  }
+  function setPreview(k, url) {
+    var box = $('[data-set-preview="' + k + '"]');
+    if (box) box.innerHTML = /^https:\/\//i.test(url) ? '<img src="' + esc(imgUrl(url)) + '" alt="" style="width:100%;height:100%;object-fit:contain">' : '';
+  }
+
+  // ----- staff accounts (Members sheet), Admin only -----
+  function staffStatus(m) {
+    if (m.backOffice) return '<span class="status st-paid">เข้าหลังร้านได้</span>';
+    var r = String(m.role).toLowerCase();
+    if ((r === 'admin' || r === 'manager') && m.shortPassword) return '<span class="status st-pending">รหัสสั้นเกิน เข้าไม่ได้</span>';
+    return '<span class="small muted">ไม่มีสิทธิ์หลังร้าน</span>';
+  }
+  function isStaffRole(m) { var r = String(m.role).toLowerCase(); return r === 'admin' || r === 'manager'; }
+  function staffView() {
+    var d = A.staff || { staff: [], minPassword: 8 };
+    var all = d.staff;
+    var showAll = A.status === 'all';
+    var rows = all.filter(function (m) {
+      if (!showAll && !A.q && !isStaffRole(m)) return false;
+      return !A.q || (m.username + ' ' + m.name + ' ' + m.role + ' ' + m.branch).toLowerCase().indexOf(A.q.toLowerCase()) >= 0;
+    });
+    var cap = 200;
+    content('<div class="a-head"><h1>ผู้ดูแลและพนักงาน <span class="muted" style="font-size:15px;font-weight:400">(' + all.length + ' บัญชี)</span></h1><button class="btn" data-adm="staffNew">+ เพิ่มบัญชี</button></div>' +
+      '<p class="small muted" style="margin:-6px 0 12px">บัญชีในชีต Members (ใช้ร่วมกับระบบจองของสาขา) · เข้าหลังร้านได้เฉพาะ Role Admin/Manager ที่รหัสผ่านยาว ' + d.minPassword + ' ตัวขึ้นไป · จัดการบัญชีได้เฉพาะ Admin</p>' +
+      '<div class="a-filters"><input class="input" placeholder="ค้นหา Username ชื่อ สาขา" data-adm-q value="' + esc(A.q) + '">' +
+      '<select class="input" data-adm-staff><option value="">Admin / Manager (' + all.filter(isStaffRole).length + ')</option><option value="all"' + (showAll ? ' selected' : '') + '>ทุกบัญชี (' + all.length + ')</option></select></div>' +
+      '<div class="table-wrap"><table class="t"><thead><tr><th>Username</th><th>ชื่อ</th><th>Role</th><th>สาขา</th><th>หลังร้าน</th><th></th></tr></thead><tbody>' +
+      (rows.length ? rows.slice(0, cap).map(function (m) {
+        var self = S.me && m.username.toLowerCase() === S.me.username.toLowerCase();
+        return '<tr class="click" data-adm="staffEdit" data-id="' + esc(m.username) + '"><td><b>' + esc(m.username) + '</b>' + (self ? ' <span class="small muted">(คุณ)</span>' : '') + '</td><td>' + esc(m.name) + '</td><td>' + esc(m.role) + '</td><td class="small">' + esc(m.branch) + '</td>' +
+          '<td>' + staffStatus(m) + '</td><td style="text-align:right"><button class="btn light sm" data-adm="staffEdit" data-id="' + esc(m.username) + '">แก้ไข</button></td></tr>';
+      }).join('') : '<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">ไม่พบบัญชี</td></tr>') + '</tbody></table></div>' +
+      (rows.length > cap ? '<p class="small muted">แสดง ' + cap + ' จาก ' + rows.length + ' บัญชี พิมพ์ค้นหาเพื่อดูบัญชีอื่น</p>' : ''));
+  }
+  function randomPassword() {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    var a = new Uint32Array(12);
+    window.crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (n) { return chars[n % chars.length]; }).join('');
+  }
+  function openStaff(username) {
+    var d = A.staff;
+    var m = username ? d.staff.find(function (x) { return x.username === username; }) : null;
+    var isNew = !m;
+    var self = !!(m && S.me && m.username.toLowerCase() === S.me.username.toLowerCase());
+    m = m || { username: '', name: '', role: 'Manager', branch: 'ALL' };
+    A.staffEdit = { isNew: isNew, username: m.username };
+    var roles = d.roles.slice();
+    if (m.role && roles.indexOf(m.role) < 0) roles.unshift(m.role);
+    var body = '<form id="staffForm" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px" autocomplete="off">' +
+      '<label class="f"><span>Username *</span><input name="username" value="' + esc(m.username) + '"' + (isNew ? ' maxlength="60"' : ' disabled') + ' autocomplete="off"></label>' +
+      '<label class="f"><span>ชื่อที่แสดง</span><input name="name" value="' + esc(m.name) + '" maxlength="100"></label>' +
+      '<label class="f"><span>Role *</span><select name="role"' + (self ? ' disabled' : '') + '>' + roles.map(function (r) {
+        return '<option value="' + esc(r) + '"' + (r === m.role ? ' selected' : '') + '>' + esc(r) + '</option>';
+      }).join('') + '</select>' + (self ? '<small class="muted">เปลี่ยน Role ของตัวเองไม่ได้</small>' : '') + '</label>' +
+      '<label class="f"><span>Branch Code</span><input name="branch" value="' + esc(m.branch) + '" maxlength="40"></label>' +
+      '<label class="f" style="grid-column:1 / -1"><span>' + (isNew ? 'รหัสผ่าน *' : 'ตั้งรหัสผ่านใหม่ (ว่างไว้ = ไม่เปลี่ยน)') + '</span>' +
+        '<div style="display:flex;gap:8px"><input name="password" type="text" autocomplete="new-password" maxlength="100" placeholder="อย่างน้อย ' + d.minPassword + ' ตัวอักษร" style="flex:1;min-width:0">' +
+        '<button type="button" class="btn light sm" data-adm="staffGen">สุ่มรหัส</button></div>' +
+        '<small class="muted">' + (isNew ? '' : 'ตั้งรหัสใหม่แล้ว บัญชีนี้จะถูกออกจากหลังร้านทุกเครื่อง · ') + 'รหัสเก็บในชีต Members ตามรูปแบบเดิมของชีต แจ้งรหัสให้เจ้าของบัญชีทางช่องทางที่ปลอดภัย</small></label>' +
+      '<div class="err" id="staffErr" style="grid-column:1 / -1"></div></form>';
+    openModal(isNew ? 'เพิ่มบัญชีผู้ดูแล/พนักงาน' : 'แก้ไขบัญชี ' + m.username, body,
+      (!isNew && !self ? '<button class="btn light" style="margin-right:auto;color:var(--bad)" data-adm="staffDel">ลบบัญชี</button>' : '') +
+      '<button class="btn light" data-act="closeModal">ยกเลิก</button><button class="btn" data-adm="staffSave">บันทึก</button>', true);
+  }
+  function saveStaff(el) {
+    var f = $('#staffForm');
+    var e = A.staffEdit;
+    var rec = { isNew: e.isNew, username: e.isNew ? f.username.value.trim() : e.username, name: f.name.value.trim(), role: f.role.value, branch: f.branch.value.trim(), password: f.password.value };
+    var err = $('#staffErr');
+    var min = A.staff.minPassword;
+    if (!rec.username) { err.textContent = 'กรุณากรอก Username'; return; }
+    if (e.isNew && !/^[\w.\-]{2,60}$/.test(rec.username)) { err.textContent = 'Username ใช้ได้เฉพาะ a-z A-Z 0-9 . _ - ยาว 2-60 ตัว (ห้ามมี @ หรือช่องว่าง)'; return; }
+    if (e.isNew && !rec.password) { err.textContent = 'กรุณาตั้งรหัสผ่าน'; return; }
+    if (rec.password && rec.password.length < min) { err.textContent = 'รหัสผ่านต้องมีอย่างน้อย ' + min + ' ตัวอักษร'; return; }
+    if (rec.password && /^\s|\s$/.test(rec.password)) { err.textContent = 'รหัสผ่านขึ้นต้นหรือลงท้ายด้วยช่องว่างไม่ได้'; return; }
+    if (!rec.password) delete rec.password;
+    err.textContent = '';
+    el.disabled = true;
+    call('staffSave', rec).then(function () { return call('staffList'); }).then(function (d) {
+      A.staff = d; closeModal(); toast(e.isNew ? 'เพิ่มบัญชีแล้ว' : 'บันทึกแล้ว'); staffView();
+    }).catch(function (x) { el.disabled = false; err.textContent = x.message; });
+  }
+  function delStaff(el) {
+    var u = A.staffEdit.username;
+    if (!el.dataset.confirm) { el.dataset.confirm = '1'; el.textContent = 'กดอีกครั้งเพื่อลบ (ระบบจองสาขาจะใช้บัญชีนี้ไม่ได้ด้วย)'; return; }
+    el.disabled = true;
+    call('staffRemove', { username: u }).then(function () { return call('staffList'); }).then(function (d) {
+      A.staff = d; closeModal(); toast('ลบบัญชี ' + u + ' แล้ว'); staffView();
+    }).catch(function (x) { el.disabled = false; $('#staffErr').textContent = x.message; });
+  }
+
+  // ----- my account (any staff) -----
+  function accountView() {
+    var me = S.me || {};
+    content('<div class="a-head"><h1>บัญชีของฉัน</h1></div>' +
+      '<div class="panel" style="max-width:520px;margin-bottom:16px"><div class="order-line"><span class="muted">Username</span><b>' + esc(me.username) + '</b></div>' +
+        '<div class="order-line"><span class="muted">ชื่อ</span><span>' + esc(me.name) + '</span></div>' +
+        '<div class="order-line"><span class="muted">Role</span><span style="text-transform:capitalize">' + esc(me.role) + '</span></div></div>' +
+      '<form class="panel" id="myPwForm" style="max-width:520px" autocomplete="off" novalidate><h3 style="margin-bottom:12px">เปลี่ยนรหัสผ่าน</h3>' +
+        '<label class="f"><span>รหัสผ่านปัจจุบัน</span><input name="current" type="password" autocomplete="current-password"></label>' +
+        '<label class="f"><span>รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</span><input name="next" type="password" autocomplete="new-password" maxlength="100"></label>' +
+        '<label class="f"><span>ยืนยันรหัสผ่านใหม่</span><input name="again" type="password" autocomplete="new-password" maxlength="100"></label>' +
+        '<p class="small muted" style="margin-top:0">เปลี่ยนแล้ว เครื่องอื่นที่เข้าบัญชีนี้ไว้จะถูกออกจากระบบ เครื่องนี้ใช้งานต่อได้ · รหัสผ่านนี้ใช้กับระบบจองของสาขาด้วย</p>' +
+        '<div class="err" id="pwErr"></div><button class="btn">เปลี่ยนรหัสผ่าน</button></form>');
+  }
+  function submitMyPassword(f) {
+    var err = $('#pwErr');
+    var cur = f.current.value, next = f.next.value;
+    if (!cur) { err.textContent = 'กรุณากรอกรหัสผ่านปัจจุบัน'; return; }
+    if (next.length < 8) { err.textContent = 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร'; return; }
+    if (/^\s|\s$/.test(next)) { err.textContent = 'รหัสผ่านขึ้นต้นหรือลงท้ายด้วยช่องว่างไม่ได้'; return; }
+    if (next !== f.again.value) { err.textContent = 'ยืนยันรหัสผ่านใหม่ไม่ตรงกัน'; return; }
+    if (next === cur) { err.textContent = 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสเดิม'; return; }
+    err.textContent = '';
+    var btn = f.querySelector('button');
+    btn.disabled = true;
+    call('changeMyPassword', { current: cur, next: next }).then(function () {
+      f.reset(); btn.disabled = false; toast('เปลี่ยนรหัสผ่านแล้ว');
+    }).catch(function (e) { btn.disabled = false; err.textContent = e.message; });
   }
 
   // ----- events -----
@@ -492,6 +749,11 @@ var Admin = (function () {
     else if (act === 'edit') openForm(A.tab, id);
     else if (act === 'save') saveForm(el);
     else if (act === 'del') delForm(el);
+    else if (act === 'staffNew') openStaff(null);
+    else if (act === 'staffEdit') openStaff(id);
+    else if (act === 'staffSave') saveStaff(el);
+    else if (act === 'staffDel') delStaff(el);
+    else if (act === 'staffGen') { var pw = $('#staffForm').password; pw.value = randomPassword(); pw.select(); }
     else if (act === 'rmImg') {
       var k = el.getAttribute('data-k');
       var ta = $('#admForm').elements[k];
@@ -517,6 +779,8 @@ var Admin = (function () {
   }, true);
 
   document.addEventListener('click', function (e) {
+    var j = e.target.closest('[data-set-jump]');
+    if (j) { e.preventDefault(); var sec = $('#set-' + j.getAttribute('data-set-jump')); if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     var k = e.target.closest('a.kpi[data-status]');
     if (k) A.nextStatus = k.getAttribute('data-status');
   }, true);
@@ -526,32 +790,32 @@ var Admin = (function () {
     if (t.getAttribute('data-adm') === 'toggleActive') return toggleActive(t);
     if (t.hasAttribute('data-upload')) return uploadFiles(t);
     if (t.hasAttribute('data-adm-status')) { A.status = t.value; ordersView(); }
+    if (t.hasAttribute('data-adm-staff')) { A.status = t.value; staffView(); }
+    if (t.hasAttribute('data-set-upload')) return uploadSettingImage(t);
+    if (t.form && t.form.id === 'settingsForm' && /^(logo|paymentQr)$/.test(t.name)) setPreview(t.name, t.value.trim());
     if (t.form && t.form.id === 'admForm' && t.tagName === 'TEXTAREA' && $('[data-preview="' + t.name + '"]')) refreshPreview(t.name);
   });
   document.addEventListener('input', function (e) {
     var t = e.target;
+    if (t.hasAttribute('data-pair')) { $('#settingsForm').elements[t.getAttribute('data-pair')].value = t.value; return; }
+    if (t.form && t.form.id === 'settingsForm' && t.name === 'themeColor' && /^#[0-9a-f]{6}$/i.test(t.value)) {
+      var sw = $('[data-pair="themeColor"]'); if (sw) sw.value = t.value;
+    }
     if (!t.hasAttribute('data-adm-q')) return;
     A.q = t.value;
     clearTimeout(A.qt);
     A.qt = setTimeout(function () {
       var pos = t.selectionStart;
-      if (A.tab === 'orders') ordersView(); else if (A.tab === 'members') membersView(); else listView(A.tab);
+      if (A.tab === 'orders') ordersView(); else if (A.tab === 'members') membersView(); else if (A.tab === 'staff') staffView(); else listView(A.tab);
       var again = $('[data-adm-q]');
       if (again) { again.focus(); again.setSelectionRange(pos, pos); }
     }, 200);
   });
   document.addEventListener('submit', function (e) {
     var f = e.target;
-    if (f.id === 'settingsForm') {
-      e.preventDefault();
-      var data = {};
-      SETTING_FIELDS.forEach(function (x) { data[x[0]] = f.elements[x[0]].value.trim(); });
-      var btn = f.querySelector('button');
-      btn.disabled = true;
-      call('saveSettings', { settings: data }).then(function () { return refreshCatalog(); })
-        .then(function () { btn.disabled = false; toast('บันทึกการตั้งค่าแล้ว'); })
-        .catch(function (err) { btn.disabled = false; toast(err.message, true); });
-    } else if (f.id === 'admForm' || f.id === 'ptsForm') {
+    if (f.id === 'settingsForm') { e.preventDefault(); submitSettings(f); }
+    else if (f.id === 'myPwForm') { e.preventDefault(); submitMyPassword(f); }
+    else if (f.id === 'admForm' || f.id === 'ptsForm' || f.id === 'staffForm') {
       e.preventDefault();
     }
   });

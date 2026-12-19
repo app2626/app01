@@ -67,8 +67,46 @@ const DEFAULT_SETTINGS = {
   pointValue: '1',
   maxInstallmentMonths: '10',
   bankInfo: 'ธนาคารตัวอย่าง เลขที่ 000-0-00000-0 ชื่อบัญชี PB Mobile',
-  announcement: 'ส่งฟรีทุกออเดอร์ ไม่มีขั้นต่ำ'
+  announcement: 'ส่งฟรีทุกออเดอร์ ไม่มีขั้นต่ำ',
+  storeOpen: 'true',
+  closedMessage: 'ร้านปิดรับคำสั่งซื้อชั่วคราว ขออภัยในความไม่สะดวก',
+  logo: '',
+  themeColor: '#e8590c',
+  payTransfer: 'true',
+  payCod: 'true',
+  payCard: 'true',
+  paymentQr: '',
+  notifyEmail: '',
+  lowStockThreshold: '3'
 };
+
+// How each setting is checked before it is saved.
+const SETTING_RULES = {
+  storeName: { type: 'text', required: true, max: 80 },
+  shippingFee: { type: 'number', min: 0 },
+  freeShippingMin: { type: 'number', min: 0 },
+  pointsPerBaht: { type: 'number', min: 1 },
+  pointValue: { type: 'number', min: 0.01 },
+  maxInstallmentMonths: { type: 'number', min: 1, max: 48, int: true },
+  lowStockThreshold: { type: 'number', min: 0, max: 1000, int: true },
+  email: { type: 'email' },
+  notifyEmail: { type: 'emails' },
+  facebook: { type: 'url' },
+  instagram: { type: 'url' },
+  logo: { type: 'image' },
+  paymentQr: { type: 'image' },
+  themeColor: { type: 'color' },
+  storeOpen: { type: 'bool' },
+  payTransfer: { type: 'bool' },
+  payCod: { type: 'bool' },
+  payCard: { type: 'bool' }
+};
+const SETTING_LABELS = { storeName: 'ชื่อร้าน', shippingFee: 'ค่าจัดส่ง', freeShippingMin: 'ยอดส่งฟรี',
+  pointsPerBaht: 'ทุกกี่บาทได้ 1 คะแนน', pointValue: 'มูลค่าคะแนน', maxInstallmentMonths: 'จำนวนเดือนผ่อน',
+  lowStockThreshold: 'เกณฑ์สต็อกใกล้หมด', email: 'อีเมลร้าน', notifyEmail: 'อีเมลรับแจ้งคำสั่งซื้อ',
+  facebook: 'ลิงก์ Facebook', instagram: 'ลิงก์ Instagram', logo: 'โลโก้', paymentQr: 'รูป QR ชำระเงิน',
+  themeColor: 'สีหลักของร้าน' };
+const PAY_KEYS = { transfer: 'payTransfer', cod: 'payCod', card: 'payCard' };
 
 // ---------- web app entry ----------
 
@@ -93,7 +131,7 @@ function api(action, payload, token) {
     if (adminFn) {
       const me = requireMember_(token);
       if (!me.staff) throw new Error('ไม่มีสิทธิ์เข้าถึง');
-      return { ok: true, data: adminFn(payload || {}, me) };
+      return { ok: true, data: adminFn(payload || {}, me, token) };
     }
     throw new Error('Unknown action');
   } catch (e) {
@@ -125,7 +163,12 @@ const ADMIN_ACTIONS = {
   setOrderStatus: (p, me) => setOrderStatus_(p.orderId, p.status, p.trackingNo, me),
   adjustPoints: (p, me) => adjustPoints_(p.memberId, Number(p.change), p.reason || 'ปรับโดยแอดมิน', me),
   uploadImage: p => uploadImage_(p.data, p.name, p.mimeType),
-  saveSettings: p => saveSettings_(p.settings)
+  getSettings: () => getSettings_(),
+  saveSettings: p => saveSettings_(p.settings),
+  changeMyPassword: (p, me, token) => changeStaffPassword_(me, p, token),
+  staffList: (p, me) => staffList_(requireAdmin_(me)),
+  staffSave: (p, me, token) => staffSave_(requireAdmin_(me), p, token),
+  staffRemove: (p, me) => staffRemove_(requireAdmin_(me), p.username)
 };
 
 // ---------- spreadsheet helpers ----------
@@ -200,7 +243,8 @@ function readAll_(name) {
 // Columns that must stay text even when they look like numbers
 // (Sheets would turn "0812345678" into 812345678 and "12/256" into a date).
 const TEXT_KEYS = ['id', 'code', 'phone', 'salt', 'passHash', 'token', 'memberId', 'orderId', 'value',
-  'SKU', 'OrderID', 'Contact Number', 'Customer ID', 'Tracking No', 'Model', 'Memory', 'model'];
+  'SKU', 'OrderID', 'Contact Number', 'Customer ID', 'Tracking No', 'Model', 'Memory', 'model',
+  'Username', 'Password', 'Branch Code'];
 
 function safeCell_(v, key) {
   if (v === null || v === undefined) return '';
@@ -298,16 +342,70 @@ function getSetting_(key) {
   try { return getSettings_()[key]; } catch (e) { return DEFAULT_SETTINGS[key]; }
 }
 
+// Checks and normalises one setting; throws a message naming the field when it is wrong.
+function cleanSetting_(key, value) {
+  const rule = SETTING_RULES[key] || { type: 'text' };
+  const label = SETTING_LABELS[key] || key;
+  let v = str_(value);
+  if (rule.type === 'bool') return bool_(v) ? 'true' : 'false';
+  if (v.length > 1000) throw new Error(label + ' ยาวเกินไป');
+  if (!v) {
+    if (rule.required) throw new Error('กรุณากรอก' + label);
+    if (rule.type === 'number') {
+      if (rule.min > 0) throw new Error('กรุณากรอก' + label);
+      return '0';
+    }
+    if (rule.type === 'color') return DEFAULT_SETTINGS[key];
+    return '';
+  }
+  if (rule.type === 'number') {
+    const n = Number(v.replace(/[,\s]/g, ''));
+    if (!isFinite(n)) throw new Error(label + ' ต้องเป็นตัวเลข');
+    if (rule.int && Math.floor(n) !== n) throw new Error(label + ' ต้องเป็นจำนวนเต็ม');
+    if (rule.min !== undefined && n < rule.min) throw new Error(label + ' ต้องไม่น้อยกว่า ' + rule.min);
+    if (rule.max !== undefined && n > rule.max) throw new Error(label + ' ต้องไม่เกิน ' + rule.max);
+    return String(n);
+  }
+  if (rule.type === 'email' && !validEmail_(v)) throw new Error(label + ' ไม่ถูกต้อง');
+  if (rule.type === 'emails') {
+    const list = v.split(/[,;\s]+/).map(normEmail_).filter(Boolean);
+    list.forEach(e => { if (!validEmail_(e)) throw new Error(label + ' ไม่ถูกต้อง: ' + e); });
+    return list.join(', ');
+  }
+  if ((rule.type === 'url' || rule.type === 'image') && !/^https:\/\/[^\s"'<>]+$/i.test(v)) {
+    throw new Error(label + ' ต้องเป็นลิงก์ที่ขึ้นต้นด้วย https://');
+  }
+  if (rule.type === 'image') return imageUrl_(v);
+  if (rule.type === 'color') {
+    if (!/^#[0-9a-f]{6}$/i.test(v)) throw new Error(label + ' ต้องเป็นรหัสสี เช่น #e8590c');
+    return v.toLowerCase();
+  }
+  if (rule.max && v.length > rule.max) throw new Error(label + ' ยาวได้ไม่เกิน ' + rule.max + ' ตัวอักษร');
+  return v;
+}
+
 function saveSettings_(settings) {
-  const rows = readAll_('Settings');
-  Object.keys(settings || {}).forEach(k => {
-    if (!(k in DEFAULT_SETTINGS)) return;
-    const r = rows.find(x => x.key === k);
-    if (r) updateRow_('Settings', r._row, { value: settings[k] });
-    else appendRow_('Settings', { key: k, value: settings[k] });
+  const input = settings || {};
+  const clean = {};
+  Object.keys(input).forEach(k => { if (k in DEFAULT_SETTINGS) clean[k] = cleanSetting_(k, input[k]); });
+  const merged = Object.assign(getSettings_(), clean);
+  if (!Object.keys(PAY_KEYS).some(m => bool_(merged[PAY_KEYS[m]]))) {
+    throw new Error('ต้องเปิดวิธีชำระเงินอย่างน้อย 1 วิธี');
+  }
+  return withLock_(() => {
+    const rows = readAll_('Settings');
+    Object.keys(clean).forEach(k => {
+      const r = rows.find(x => x.key === k);
+      if (r) { if (str_(r.value) !== clean[k]) updateRow_('Settings', r._row, { value: clean[k] }); }
+      else appendRow_('Settings', { key: k, value: clean[k] });
+    });
+    clearCatalogCache_();
+    return getSettings_();
   });
-  clearCatalogCache_();
-  return getSettings_();
+}
+
+function enabledPayments_(settings) {
+  return Object.keys(PAY_KEYS).filter(m => bool_(settings[PAY_KEYS[m]]));
 }
 
 // ---------- catalog ----------
@@ -409,8 +507,13 @@ function buildCatalog_() {
   const settings = getSettings_();
   const pub = {};
   ['storeName', 'tagline', 'phone', 'email', 'lineId', 'facebook', 'instagram', 'address', 'shippingFee',
-    'freeShippingMin', 'pointsPerBaht', 'pointValue', 'maxInstallmentMonths', 'bankInfo', 'announcement']
+    'freeShippingMin', 'pointsPerBaht', 'pointValue', 'maxInstallmentMonths', 'bankInfo', 'announcement',
+    'closedMessage', 'themeColor']
     .forEach(k => { pub[k] = settings[k]; });
+  pub.storeOpen = bool_(settings.storeOpen);
+  pub.logo = imageUrl_(settings.logo);
+  pub.paymentQr = imageUrl_(settings.paymentQr);
+  pub.payments = enabledPayments_(settings);
   const now = new Date();
   syncCatalogSheets_();
   const categories = readAll_('Categories');
@@ -807,10 +910,12 @@ function placeOrder_(p, token) {
   const requestId = str_(p.requestId).slice(0, 64);
   if (!name || phone.length < 9 || !address) throw new Error('กรุณากรอกชื่อ เบอร์โทร และที่อยู่จัดส่งให้ครบ');
   if (email && !validEmail_(email)) throw new Error('อีเมลไม่ถูกต้อง');
-  const payment = PAYMENT_LABELS[p.payment] ? p.payment : 'transfer';
+  const payment = str_(p.payment);
 
   return withLock_(() => {
     const settings = getSettings_();
+    if (!bool_(settings.storeOpen)) throw new Error(settings.closedMessage || 'ร้านปิดรับคำสั่งซื้อชั่วคราว');
+    if (enabledPayments_(settings).indexOf(payment) < 0) throw new Error('วิธีชำระเงินนี้ปิดใช้งานอยู่ กรุณาเลือกวิธีอื่น');
     const existing = webOrders_();
     // the same checkout sent twice (double click, retry) returns the first order
     if (requestId) {
@@ -882,7 +987,7 @@ function placeOrder_(p, token) {
 
 function notifyOrder_(orderId, name, total, settings) {
   try {
-    const to = Session.getEffectiveUser().getEmail();
+    const to = str_(settings.notifyEmail) || Session.getEffectiveUser().getEmail();
     if (to) {
       MailApp.sendEmail(to, '[' + settings.storeName + '] คำสั่งซื้อใหม่ ' + orderId,
         'ลูกค้า: ' + name + '\nยอดรวม: ' + total.toLocaleString() + ' บาท');
@@ -1052,9 +1157,10 @@ function adminDashboard_() {
   orders.forEach(o => { statusCount[o.status] = (statusCount[o.status] || 0) + 1; });
   const revenue = valid.reduce((s, o) => s + o.total, 0);
   const shown = getCatalog_().products;
+  const lowAt = num_(getSettings_().lowStockThreshold);
   const lowStock = [];
   shown.forEach(p => p.variants.forEach(v => {
-    if (v.stock <= 3) lowStock.push({ id: v.sku, name: v.name, stock: v.stock });
+    if (v.stock <= lowAt) lowStock.push({ id: v.sku, name: v.name, stock: v.stock });
   }));
   return {
     revenue: revenue, orders: valid.length, avg: valid.length ? revenue / valid.length : 0,
@@ -1063,6 +1169,136 @@ function adminDashboard_() {
     lowStock: lowStock.slice(0, 10),
     recent: orders.slice(-8).reverse().map(orderOut_)
   };
+}
+
+// ---------- staff accounts (existing Members sheet) ----------
+// Members keeps its own format: plaintext Password, as the branch pre-booking system reads it.
+// Only Admin may manage accounts; anyone with back office access may change their own password.
+
+function requireAdmin_(me) {
+  if (!me || me.role !== 'admin') throw new Error('เฉพาะผู้ใช้ Role Admin เท่านั้น');
+  return me;
+}
+
+function canOpenBackOffice_(role, password) {
+  return STAFF_ROLES.indexOf(str_(role).toLowerCase()) >= 0 && str_(password).length >= MIN_STAFF_PASSWORD;
+}
+
+function staffOut_(r) {
+  return { username: str_(r[M.user]), name: str_(r[M.name]), role: str_(r[M.role]), branch: str_(r[M.branch]),
+    backOffice: canOpenBackOffice_(r[M.role], r[M.password]),
+    shortPassword: str_(r[M.password]).length < MIN_STAFF_PASSWORD };
+}
+
+function staffList_() {
+  const rows = staffRows_();
+  const roles = [];
+  rows.forEach(r => { const x = str_(r[M.role]); if (x && roles.indexOf(x) < 0) roles.push(x); });
+  ['Admin', 'Manager'].forEach(x => { if (!roles.some(y => y.toLowerCase() === x.toLowerCase())) roles.unshift(x); });
+  return { staff: rows.map(staffOut_), roles: roles, minPassword: MIN_STAFF_PASSWORD };
+}
+
+// Admins that could still open the back office if `username` were changed by `next`.
+function workingAdmins_(rows, username, next) {
+  const u = str_(username).toLowerCase();
+  return rows.filter(r => {
+    const self = str_(r[M.user]).toLowerCase() === u;
+    if (self && !next) return false;
+    const role = self ? next.role : r[M.role];
+    const pw = self ? next.password : r[M.password];
+    return str_(role).toLowerCase() === 'admin' && canOpenBackOffice_(role, pw);
+  }).length;
+}
+
+function checkStaffPassword_(pw) {
+  const s = String(pw || '');
+  if (s.length < MIN_STAFF_PASSWORD) throw new Error('รหัสผ่านต้องมีอย่างน้อย ' + MIN_STAFF_PASSWORD + ' ตัวอักษร');
+  if (s.length > 100) throw new Error('รหัสผ่านยาวเกินไป');
+  if (/^\s|\s$/.test(s)) throw new Error('รหัสผ่านขึ้นต้นหรือลงท้ายด้วยช่องว่างไม่ได้');
+}
+
+// Ends every back office session of a staff account, except `keepToken`.
+function endStaffSessions_(username, keepToken) {
+  const id = 'staff:' + str_(username).toLowerCase();
+  const cache = CacheService.getScriptCache();
+  readAll_('Sessions')
+    .filter(s => str_(s.memberId).toLowerCase() === id && s.token !== keepToken)
+    .sort((a, b) => b._row - a._row)
+    .forEach(s => { cache.remove('s_' + s.token); deleteRow_('Sessions', s._row); });
+}
+
+function staffSave_(me, p, token) {
+  const username = str_(p.username);
+  const name = str_(p.name).slice(0, 100);
+  const role = str_(p.role).slice(0, 40);
+  const branch = str_(p.branch).slice(0, 40);
+  const password = p.password === undefined || p.password === null ? '' : String(p.password);
+  if (!username) throw new Error('กรุณากรอก Username');
+  // new accounts only: existing Members rows keep whatever usernames they already have
+  if (p.isNew && !/^[\w.\-]{2,60}$/.test(username)) {
+    throw new Error('Username ใช้ได้เฉพาะ a-z A-Z 0-9 . _ - ยาว 2-60 ตัว (ห้ามมี @ หรือช่องว่าง)');
+  }
+  if (!role) throw new Error('กรุณาเลือก Role');
+  if (password) checkStaffPassword_(password);
+
+  return withLock_(() => {
+    const rows = staffRows_();
+    const existing = rows.find(r => str_(r[M.user]).toLowerCase() === username.toLowerCase());
+    const isSelf = username.toLowerCase() === me.username.toLowerCase();
+    if (p.isNew) {
+      if (existing) throw new Error('มี Username "' + username + '" อยู่แล้ว');
+      if (!password) throw new Error('กรุณาตั้งรหัสผ่าน');
+      const rec = {};
+      rec[M.user] = username; rec[M.password] = password; rec[M.role] = role; rec[M.name] = name || username;
+      rec[M.branch] = branch;
+      appendRow_('Members', rec);
+      return staffOut_(rec);
+    }
+    if (!existing) throw new Error('ไม่พบบัญชี ' + username);
+    if (isSelf && role.toLowerCase() !== str_(existing[M.role]).toLowerCase()) {
+      throw new Error('เปลี่ยน Role ของตัวเองไม่ได้ ให้ Admin คนอื่นเปลี่ยนให้');
+    }
+    const nextPw = password || str_(existing[M.password]);
+    if (str_(existing[M.role]).toLowerCase() === 'admin' && !workingAdmins_(rows, username, { role: role, password: nextPw })) {
+      throw new Error('ต้องมี Admin ที่เข้าหลังร้านได้อย่างน้อย 1 คน');
+    }
+    const patch = {};
+    patch[M.name] = name || username; patch[M.role] = role; patch[M.branch] = branch;
+    if (password) patch[M.password] = password;
+    updateRow_('Members', existing._row, patch);
+    if (password) endStaffSessions_(username, isSelf ? token : null);
+    return staffOut_(Object.assign({}, existing, patch));
+  });
+}
+
+function staffRemove_(me, username) {
+  const u = str_(username);
+  if (u.toLowerCase() === me.username.toLowerCase()) throw new Error('ลบบัญชีของตัวเองไม่ได้');
+  return withLock_(() => {
+    const rows = staffRows_();
+    const r = rows.find(x => str_(x[M.user]).toLowerCase() === u.toLowerCase());
+    if (!r) throw new Error('ไม่พบบัญชี ' + u);
+    if (str_(r[M.role]).toLowerCase() === 'admin' && !workingAdmins_(rows, u, null)) {
+      throw new Error('ต้องมี Admin ที่เข้าหลังร้านได้อย่างน้อย 1 คน');
+    }
+    endStaffSessions_(u, null);
+    deleteRow_('Members', r._row);
+    return true;
+  });
+}
+
+function changeStaffPassword_(me, p, token) {
+  const current = String(p.current || '');
+  const next = String(p.next || '');
+  checkStaffPassword_(next);
+  if (next === current) throw new Error('รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสเดิม');
+  return withLock_(() => {
+    const r = staffRows_().find(x => str_(x[M.user]).toLowerCase() === me.username.toLowerCase());
+    if (!r || str_(r[M.password]) !== current) throw new Error('รหัสผ่านเดิมไม่ถูกต้อง');
+    updateRow_('Members', r._row, { [M.password]: next });
+    endStaffSessions_(me.username, token);
+    return true;
+  });
 }
 
 function uploadImage_(base64, name, mimeType) {
