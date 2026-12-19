@@ -1032,9 +1032,6 @@
   .pf-logo { width: 32px; height: 32px; border-radius: 10px; background: #8a6428; display: flex; align-items: center; justify-content: center; overflow: hidden; color: #fff; font-size: 13px; }
   .pf-name { font-size: 15px; font-weight: 900; color: #141416; }
   .pf-tagline { margin-top: 10px; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); max-width: 360px; }
-  .pf-trust { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding: 0; list-style: none; }
-  .pf-trust li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 11px; font-weight: 700; color: var(--ink-2); }
-  .pf-trust i { color: #FF6B00; font-size: 11px; }
   .pf-h { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: #141416; margin-bottom: 12px; }
   .pf-links { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
   .pf-links button { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--ink-2); transition: color .15s; text-align: left; }
@@ -1052,7 +1049,6 @@
   html.dark .pos-footer { background: #1e293b; border-top-color: #334155; }
   html.dark .pf-name, html.dark .pf-h { color: #f1f5f9; }
   html.dark .pf-tagline, html.dark .pf-links button, html.dark .pf-contact { color: #94a3b8; }
-  html.dark .pf-trust li { background: #0f172a; border-color: #334155; color: #cbd5e1; }
   html.dark .pf-bottom { border-top-color: #334155; }
   .pos-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .pos-store-header { margin-bottom: 12px; }
@@ -1469,7 +1465,6 @@
   html.sf-site .pf-tagline, html.sf-site .pf-links button, html.sf-site .pf-contact { color: #cbd5e1; }
   html.sf-site .pf-links button:hover, html.sf-site .pf-contact a:hover { color: #FF8A3D; }
   html.sf-site .pf-links button i { color: #64748b; }
-  html.sf-site .pf-trust li { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); color: #e2e8f0; }
   html.sf-site .pf-bottom { border-top-color: rgba(255,255,255,.1); color: #94a3b8; }
 
   /* ===== เว็บไซต์มาตรฐาน รอบ 3: หัวหน้าต่าง (dialog) แบบร้านค้า — พื้นขาว ชื่อสีเข้ม ปุ่มปิดเทา; ปุ่มรอง .sf-btn-2 แบบเส้นขอบ =====
@@ -1822,7 +1817,6 @@
   html.sf-site .pf-h { font-weight: 600; letter-spacing: .1em; font-size: 11px; color: #94a3b8; }
   html.sf-site .pf-links button, html.sf-site .pf-contact { font-weight: 400; }
   html.sf-site .pf-links button:hover, html.sf-site .pf-contact a:hover { color: #fff; }
-  html.sf-site .pf-trust li { font-weight: 500; }
 
   /* แถบลอย (เทียบสเปค / ตะกร้ามือถือ) */
   html.sf-site #posCompareBar { border-color: var(--pm-line); border-radius: 20px; }
@@ -1975,7 +1969,6 @@
   html.sf-site .pos-footer { background: #0c1626; border-top: 1px solid rgba(255, 255, 255, .08); }
   html.sf-site .pf-links button:hover { transform: translateX(4px); }
   html.sf-site .pf-links button { transition: color .15s, transform .2s var(--ease-out); }
-  html.sf-site .pf-trust i { color: #FF9A3D; }
 
   /* โหมดมืด: แท่น/ป้าย/การ์ดสีอ่อนเปลี่ยนเป็นโทนเข้ม */
   html.sf-site.dark .pos-storefront .pm-media, html.sf-site.dark .pos-storefront .pm-card:hover .pm-media { background: #1e293b; }

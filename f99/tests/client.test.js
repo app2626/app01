@@ -1158,7 +1158,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   });
   await T('footer (store style): brand + service links + contact column, year/copyright, contact column hides with no settings', async () => {
     const r = JSON.parse(await ev("JSON.stringify({cols:document.querySelectorAll('footer .pf-grid > section').length,year:document.getElementById('footerYear').textContent,links:document.querySelectorAll('#footerQuickLinks button').length,trust:document.querySelectorAll('footer .pf-trust li').length})"));
-    eq(r.cols, 5); eq(r.year, String(new Date().getFullYear())); ok(r.links >= 2 && r.trust >= 3, JSON.stringify(r));
+    eq(r.cols, 5); eq(r.year, String(new Date().getFullYear())); ok(r.links >= 2, JSON.stringify(r)); eq(r.trust, 0, 'small trust pills removed from the footer (owner 2026-12-20: the claims already show under the hero and above the footer)');
     await ev("(()=>{const g=window.app.globalData;g.__bakS0=g.settings;g.settings=Object.assign({},g.settings,{ContactPhone:'02-123-4567',ContactLine:'@teststore',ContactHours:'10:00-20:00'});window.app.renderFooterContact();document.querySelector('footer').scrollIntoView({block:'end',behavior:'instant'});return true})()"); await sleep(300); await shot('footer-desktop');
     await ev("(()=>{const g=window.app.globalData;g.settings=g.__bakS0;window.app.renderFooterContact();return true})()");
     await ev("(()=>{const g=window.app.globalData;g.__bakS=g.settings;g.settings=Object.assign({},g.settings,{ContactPhone:'02-123-4567',ContactLine:'',ContactHours:''});window.app.renderFooterContact();return true})()");
