@@ -252,6 +252,25 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await P("window.app.globalData.settings=Object.assign({},window.app.globalData.settings,{ContactPhone:'',ContactLine:'',ContactHours:''});window.app.renderFooterContact();true");
     ok(await P("document.getElementById('footerContact').classList.contains('hidden')"));
   });
+  await T('footer company: name/address/tax ID/email from Settings, escaped; owner in the copyright line; hidden without a company name; only in website mode', async () => {
+    const r = JSON.parse(await P(`(()=>{ const a=window.app,s0=a.globalData.settings,out={};
+      a.globalData.settings=Object.assign({},s0,{InvoiceCompanyName:"'บริษัท <b>ทดสอบ</b> จำกัด",InvoiceCompanyAddress:'1/2 ถนนทดสอบ กรุงเทพฯ 10500',InvoiceCompanyTaxId:'0-1055-00000-12-3',InvoiceCompanyEmail:'info@example.com'});
+      a.renderFooterCompany(); const box=document.getElementById('footerCompany');
+      out.html=box.innerHTML; out.hidden=box.classList.contains('hidden'); out.owner=document.getElementById('footerOwner').textContent;
+      out.siteShown=getComputedStyle(box).display; document.documentElement.classList.remove('sf-site'); out.adminShown=getComputedStyle(box).display; document.documentElement.classList.add('sf-site');
+      a.globalData.settings=Object.assign({},s0,{InvoiceCompanyName:'บริษัท ก จำกัด',InvoiceCompanyTaxId:'123',InvoiceCompanyEmail:'javascript:alert(1)'}); a.renderFooterCompany(); out.bad=box.innerHTML;
+      a.globalData.settings=Object.assign({},s0,{InvoiceCompanyName:''}); a.renderFooterCompany(); out.noneHidden=box.classList.contains('hidden'); out.ownerBack=document.getElementById('footerOwner').textContent;
+      a.globalData.settings=s0; a.renderFooterCompany(); return JSON.stringify(out); })()`));
+    ok(!r.hidden && /บริษัท &lt;b&gt;ทดสอบ&lt;\/b&gt; จำกัด/.test(r.html) && !/<b>/.test(r.html), r.html);
+    ok(r.html.includes('เลขประจำตัวผู้เสียภาษี 0105500000123') && r.html.includes('href="mailto:info@example.com"') && r.html.includes('ถนนทดสอบ'), r.html);
+    eq(r.owner, 'บริษัท <b>ทดสอบ</b> จำกัด', 'owner text (textContent, apostrophe guard stripped)');
+    ok(r.siteShown === 'block' && r.adminShown === 'none', JSON.stringify(r));
+    ok(!/ผู้เสียภาษี/.test(r.bad) && !/href="(mailto:)?javascript/i.test(r.bad), r.bad);
+    ok(r.noneHidden && r.ownerBack && r.ownerBack !== '', JSON.stringify(r));
+    await P("(()=>{const a=window.app;window.__s0=a.globalData.settings;a.globalData.settings=Object.assign({},a.globalData.settings,{InvoiceCompanyName:'บริษัท ตัวอย่าง จำกัด',InvoiceCompanyAddress:'141/35 อาคารตัวอย่าง ชั้น 17 ถนนสุรวงศ์ แขวงสุริยวงศ์ เขตบางรัก กรุงเทพฯ 10500',InvoiceCompanyTaxId:'0105500000123',InvoiceCompanyEmail:'info@example.com'});a.renderFooterCompany();document.querySelector('footer').scrollIntoView({block:'end',behavior:'instant'});window.__fx=[...document.querySelectorAll('body *')].filter(e=>getComputedStyle(e).position==='fixed').map(e=>{const v=e.style.opacity;e.style.opacity='0';return [e,v]});return true})()"); await sleep(900);
+    await shot('footer-company-desktop');
+    await P("(()=>{(window.__fx||[]).forEach(([e,v])=>{e.style.opacity=v});window.app.globalData.settings=window.__s0;window.app.renderFooterCompany();return true})()");
+  });
   await T('cms banners: edit save sends bannerId+rowIndex+dates; reversed date range blocked; old banner tabs gone', async () => {
     const r = JSON.parse(await ev(`(async()=>{ const a=window.app, c=a.cms; const o={api:a.api,rg:a.refreshGlobalData};
       const cfg=c.cfg('banners'); const row={type:'herobanner',rowIndex:7,id:'BAN-XYZ',url:'https://example.com/x.png'};

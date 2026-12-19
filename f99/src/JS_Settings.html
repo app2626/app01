@@ -321,6 +321,10 @@ window.app.settingsManager = {
                 <label class="block text-xs font-bold text-slate-700">อีเมลติดต่อ</label>
                 <input type="text" id="invCompanyEmailInput" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.InvoiceCompanyEmail) || '')}" placeholder="เช่น info@company.com">
               </div>
+              <div class="space-y-2">
+                <label class="block text-xs font-bold text-slate-700">เลขประจำตัวผู้เสียภาษี (13 หลัก — แสดงท้ายหน้าเว็บ เว้นว่างได้)</label>
+                <input type="text" id="invCompanyTaxIdInput" inputmode="numeric" maxlength="20" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.InvoiceCompanyTaxId) || '')}" placeholder="เช่น 0105500000000">
+              </div>
               <div class="space-y-2 pt-2 border-t border-slate-100">
                 <label class="block text-xs font-bold text-slate-700">ชื่อผู้อนุมัติ (ประทับในเอกสารเมื่อกดอนุมัติ)</label>
                 <input type="text" id="approverNameInput" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.ApproverName) || '')}" placeholder="เช่น นายสมชาย ใจดี (ผู้จัดการฝ่ายขาย)">
@@ -699,6 +703,7 @@ window.app.settingsManager = {
         if (res && res.status === 'success') {
           await window.app.refreshGlobalData();
           window.app.renderFooterContact();
+          window.app.renderFooterCompany();
           await this.init(this.currentType);
           Swal.fire({ icon: 'success', title: 'บันทึกข้อมูลติดต่อแล้ว', timer: 1500, showConfirmButton: false });
         } else {
@@ -790,6 +795,8 @@ window.app.settingsManager = {
       const name = document.getElementById('invCompanyNameInput').value.trim();
       const address = document.getElementById('invCompanyAddressInput').value.trim();
       const email = document.getElementById('invCompanyEmailInput').value.trim();
+      const taxEl = document.getElementById('invCompanyTaxIdInput');
+      const taxId = taxEl ? taxEl.value.trim() : '';
       const approverNameEl = document.getElementById('approverNameInput');
       const approverName = approverNameEl ? approverNameEl.value.trim() : '';
       let logoUrl = (this.data.keyValueSettings && this.data.keyValueSettings.InvoiceLogoUrl) || '';
@@ -804,7 +811,7 @@ window.app.settingsManager = {
         if (hasPendingSign) signUrl = await window.app.flushImageUpload('approverSign');
         const res = await window.app.api('SAVE_SETTINGS_ITEM', {
           type: 'bookingsettings',
-          settings: { InvoiceCompanyName: name, InvoiceCompanyAddress: address, InvoiceCompanyEmail: email, InvoiceLogoUrl: logoUrl, ApproverSignatureUrl: signUrl, ApproverName: approverName }
+          settings: { InvoiceCompanyName: name, InvoiceCompanyAddress: address, InvoiceCompanyEmail: email, InvoiceCompanyTaxId: taxId, InvoiceLogoUrl: logoUrl, ApproverSignatureUrl: signUrl, ApproverName: approverName }
         });
         if(res && res.status==='success') {
           await window.app.refreshGlobalData();

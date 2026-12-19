@@ -311,6 +311,15 @@ const ksv = () => ctx.getKeyValueSettings_(ctx.SpreadsheetApp.getActiveSpreadshe
 const saveSet = (settings, u) => api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings }, u || admin);
 const origWindow = { ReserveStart: ksv().ReserveStart, ReserveEnd: ksv().ReserveEnd };
 t('SAVE_SETTINGS_ITEM bookingsettings valid', () => { const r = saveSet({ SystemName: 'ทดสอบระบบ' }); eq(r.status, 'success', JSON.stringify(r)); eq(ksv().SystemName, 'ทดสอบระบบ'); });
+t('company tax ID: 13 digits (spaces/dashes dropped, leading 0 kept as a text cell), anything else rejected, blank allowed', () => {
+  let r = saveSet({ InvoiceCompanyTaxId: '0-1055-00000-12-3' }); eq(r.status, 'success', JSON.stringify(r)); eq(ksv().InvoiceCompanyTaxId, '0105500000123');
+  const st = sheets.Settings; let row = 0; for (let i = 2; i <= st.getLastRow(); i++) if (st._get(i, 1) === 'InvoiceCompanyTaxId') row = i;
+  ok(row > 0 && String(st._get(row, 2)) === '0105500000123', 'stored as text with the leading 0: ' + st._get(row, 2));
+  ['12345', '01055000001234', '010550000012x'].forEach(v => { const x = saveSet({ InvoiceCompanyTaxId: v }); eq(x.status, 'error', v + ' ' + JSON.stringify(x)); ok(/13 หลัก/.test(x.message), x.message); });
+  eq(ksv().InvoiceCompanyTaxId, '0105500000123', 'a rejected save changes nothing');
+  eq(saveSet({ InvoiceCompanyTaxId: '' }).status, 'success'); eq(ksv().InvoiceCompanyTaxId, '');
+  const d = unwrap(api('GET_ALL_DATA', {}, sales)); ok('InvoiceCompanyTaxId' in d.settings, 'tax ID reaches the page (it is public company info)');
+});
 t('Sales cannot SAVE/DELETE settings', () => { eq(saveSet({ SystemName: 'x' }, sales).status, 'error'); eq(api('DELETE_SETTINGS_ITEM', { type: 'herobanner', rowIndex: 2 }, sales).status, 'error'); });
 t('A: save Webhook URL as Admin', () => { const r = saveSet({ WebhookUrl: 'https://discord.com/api/webhooks/123/SECRETTOKEN' }); eq(r.status, 'success', JSON.stringify(r)); });
 t('A: GET_ALL_DATA hides WebhookUrl/DriveFolderId from Sales AND Admin payloads', () => {

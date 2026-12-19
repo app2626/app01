@@ -327,8 +327,10 @@
                 <div id="footerContact" class="hidden pf-contact" aria-label="ข้อมูลติดต่อร้าน"></div>
               </section>
            </div>
+           <!-- ข้อมูลบริษัทผู้ให้บริการ (window.app.renderFooterCompany ← Settings InvoiceCompanyName/Address/TaxId/Email) — ไม่มีชื่อบริษัท = ซ่อนทั้งแถบ; แสดงเฉพาะโหมดเว็บไซต์ -->
+           <div id="footerCompany" class="pf-company hidden" aria-label="ข้อมูลบริษัท"></div>
            <div class="pf-bottom">
-              <p>&copy; <span id="footerYear">2026</span> <?= appName ?>. สงวนลิขสิทธิ์</p>
+              <p>&copy; <span id="footerYear">2026</span> <span id="footerOwner"><?= appName ?></span>. สงวนลิขสิทธิ์</p>
               <p class="pf-secure"><i class="fas fa-lock"></i> ข้อมูลเข้ารหัสและปลอดภัย <span class="pf-dot"></span> Online</p>
            </div>
         </footer>

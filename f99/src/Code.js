@@ -3492,6 +3492,8 @@ var SETTING_RULES_ = {
   InvoiceCompanyName:    { label: 'ชื่อบริษัท', max: 120 },
   InvoiceCompanyAddress: { label: 'ที่อยู่บริษัท', max: 400 },
   InvoiceCompanyEmail:   { label: 'อีเมลบริษัท', type: 'email', max: 120 },
+  // เลขประจำตัวผู้เสียภาษี 13 หลัก (owner 2026-12-20: แสดงท้ายหน้าเว็บ) — เก็บเป็นตัวเลขล้วน เว้นว่างได้
+  InvoiceCompanyTaxId:   { label: 'เลขประจำตัวผู้เสียภาษี', type: 'taxid', max: 30 },
   ApproverName:          { label: 'ชื่อผู้อนุมัติ', max: 120 },
   ContactPhone:          { label: 'เบอร์โทร', type: 'phone' },
   ContactLine:           { label: 'LINE', type: 'line', max: 120 },
@@ -3533,6 +3535,10 @@ function validateSettingValue_(key, raw, current) {
       break;
     case 'phone':
       if (!/^[0-9+\-\s().#,]{5,40}$/.test(v)) throw new Error(label + ' ใช้ได้เฉพาะตัวเลข เว้นวรรค และเครื่องหมาย + - ( ) . # ,');
+      break;
+    case 'taxid':
+      v = v.replace(/[\s-]/g, '');
+      if (!/^\d{13}$/.test(v)) throw new Error(label + ' ต้องเป็นตัวเลข 13 หลัก');
       break;
     case 'line':
       if (!(/^https:\/\/[^\s<>"']+$/i.test(v) || /^@?[A-Za-z0-9._-]{2,60}$/.test(v))) throw new Error(label + ' ใส่ LINE ID หรือลิงก์ https:// เท่านั้น');

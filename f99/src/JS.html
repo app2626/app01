@@ -957,6 +957,25 @@ window.app = {
     pos.storePage = 1;
     window.location.hash = '#pos';
   },
+  // แถบข้อมูลบริษัทท้ายเว็บ (#footerCompany) + ชื่อเจ้าของในบรรทัดลิขสิทธิ์ (#footerOwner) — ค่ามาจากตั้งค่าใบกำกับภาษี; ทุกค่าผ่าน esc()
+  renderFooterCompany: function() {
+    const box = document.getElementById('footerCompany'); if (!box) return;
+    const st = (window.app.globalData && window.app.globalData.settings) || {};
+    const clean = (v) => String(v == null ? '' : v).replace(/^'+/, '').trim();
+    const esc = window.app.esc;
+    const name = clean(st.InvoiceCompanyName), addr = clean(st.InvoiceCompanyAddress), email = clean(st.InvoiceCompanyEmail);
+    const tax = clean(st.InvoiceCompanyTaxId).replace(/[\s-]/g, '');
+    const owner = document.getElementById('footerOwner');
+    if (owner) { if (!owner.dataset.app) owner.dataset.app = owner.textContent; owner.textContent = name || owner.dataset.app; }
+    if (!name) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    const meta = [];
+    if (addr) meta.push('<span><i class="fas fa-location-dot" aria-hidden="true"></i>' + esc(addr) + '</span>');
+    if (/^\d{13}$/.test(tax)) meta.push('<span><i class="fas fa-file-invoice" aria-hidden="true"></i>เลขประจำตัวผู้เสียภาษี ' + esc(tax) + '</span>');
+    if (/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) meta.push('<a href="mailto:' + esc(email) + '"><i class="fas fa-envelope" aria-hidden="true"></i>' + esc(email) + '</a>');
+    box.innerHTML = '<div class="pf-co-in"><p class="pf-co-by">ให้บริการโดย</p><p class="pf-co-name">' + esc(name) + '</p>'
+      + (meta.length ? '<p class="pf-co-meta">' + meta.join('') + '</p>' : '') + '</div>';
+    box.classList.remove('hidden');
+  },
   renderFooterContact: function() {
     const box = document.getElementById('footerContact'); if (!box) return;
     const st = (window.app.globalData && window.app.globalData.settings) || {};
@@ -1705,6 +1724,7 @@ window.app = {
 
     window.app.applyAppLogos();
     window.app.renderFooterContact();
+    window.app.renderFooterCompany();
     window.app.applySidebarPref();
     // footer ปีปัจจุบัน + ปุ่มกลับขึ้นบน (อยู่ใน <template> จึงใส่สคริปต์ inline ไม่ได้ — ต้องผูกที่นี่หลัง clone)
     try { const fy = document.getElementById('footerYear'); if (fy) fy.textContent = new Date().getFullYear(); } catch (e) {}
