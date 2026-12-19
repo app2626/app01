@@ -1765,8 +1765,8 @@ function processCheckout_(payload, secureUser, ss) {
     try {
     if (orderRows.length > 0) {
       const orderStartRow = orderSheet.getLastRow() + 1;
-      // PII เป็น plain text แล้ว — บังคับ format '@' กัน Sheets ตีความเบอร์/เลขบัตรเป็นตัวเลข (เลข 0 นำหน้าหาย)
-      ["Contact Number", "ID Card_Passport"].forEach(col => {
+      // บังคับ format '@' ที่ ORDER_TEXT_COLS_ กัน Sheets ตีความเบอร์/เลขบัตรเป็นตัวเลข (เลข 0 นำหน้าหาย)
+      ORDER_TEXT_COLS_.forEach(col => {
         const ci = orderHeaders.indexOf(col);
         if (ci > -1) orderSheet.getRange(orderStartRow, ci + 1, orderRows.length, 1).setNumberFormat('@');
       });
@@ -2783,8 +2783,8 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
     if (invRows.length > 0) {
       { const invStart = invSheet.getLastRow() + 1; skuAsText_(invSheet, invRows, invStart, 2); invSheet.getRange(invStart, 1, invRows.length, invRows[0].length).setValues(invRows); }
     }
-    // (7.1) PII เป็น plain text — บังคับ format '@' ที่ 2 คอลัมน์นี้ก่อนเขียน กันเลข 0 นำหน้าเบอร์/เลขบัตรหาย
-    const piiColIdx = ["Contact Number", "ID Card_Passport"].map(h => oHeaders.indexOf(h)).filter(i => i > -1);
+    // (7.1) บังคับ format '@' ที่ ORDER_TEXT_COLS_ ก่อนเขียน กันเลข 0 นำหน้าเบอร์/เลขบัตรหาย
+    const piiColIdx = ORDER_TEXT_COLS_.map(h => oHeaders.indexOf(h)).filter(i => i > -1);
     orderUpdates.forEach(update => {
       piiColIdx.forEach(ci => orderSheet.getRange(update.row, ci + 1).setNumberFormat('@'));
       skuAsText_(orderSheet, [update.data], update.row, oHeaders.indexOf('SKU'));
@@ -3826,6 +3826,10 @@ var ORDERS_HEADERS_ = [
   "SKU", "Product Name", "Qty", "Unit Price", "Promo", "Reservation Status", "Staff", "Booking Phone",
   "Customer Interests", "Remark", "Row Total", "Order Status", "Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign"
 ];
+
+// คอลัมน์ Orders ที่ต้องเป็น text cell ('@') ก่อนเขียน — ไม่งั้น Sheets แปลงเบอร์/เลขบัตรเป็นตัวเลขและเลข 0 นำหน้าหาย
+// (Booking Phone เพิ่ม 2026-12-19: พบ 79 ใบจองบนชีตจริงที่เบอร์พนักงานหาย 0) — ใช้ทั้งตอน checkout และ updateFullOrder_
+var ORDER_TEXT_COLS_ = ["Contact Number", "ID Card_Passport", "Booking Phone"];
 
 var INVOICES_HEADERS_ = [
   "Invoice ID", "Invoice No", "Type", "Invoice Date",
