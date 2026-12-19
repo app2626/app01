@@ -168,10 +168,6 @@ function getUserStatus_(ss, locCode) {
   return { active: false, role: ROLE_NORMAL, passwordExpired: false };
 }
 
-function getUserRole_(ss, locCode) {
-  return getUserStatus_(ss, locCode).role;
-}
-
 function resolveSession_(token) {
   if (!token) return null;
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -848,19 +844,6 @@ function setupActTransferSheet() {
     ]]);
     sheet.setFrozenRows(1);
   }
-}
-
-// รันครั้งเดียวจาก editor: ลบคอลัมน์ ApprovedAt/ApprovedBy ที่ไม่ใช้แล้วออกจาก TransferRequests
-function migrateTransferSheetRemoveApprovalColumns() {
-  assertOwnerRun_();
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = getTransferSheet_(ss);
-  if (!sheet) throw new Error("ไม่พบชีต TransferRequests");
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
-  const approvedAtIdx = headers.indexOf("ApprovedAt"); // 0-indexed
-  if (approvedAtIdx === -1) return "ไม่พบคอลัมน์ ApprovedAt — อาจถูกลบไปแล้ว ข้ามการทำงาน";
-  sheet.deleteColumns(approvedAtIdx + 1, 2);
-  return "ลบคอลัมน์ ApprovedAt/ApprovedBy ออกจากชีต TransferRequests สำเร็จ";
 }
 
 // รันเองจาก Apps Script editor เท่านั้น (ไม่ผูกปุ่มใดๆ บนเว็บ) — ใช้สร้าง/รีเซ็ตรหัสผ่านบัญชีสาขา

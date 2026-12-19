@@ -22,7 +22,6 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/1.13.4/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/responsive/2.4.1/css/responsive.bootstrap5.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.3/dist/sweetalert2.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -114,19 +113,8 @@
             font-variant-numeric: tabular-nums;
             transition: background-color 0.25s ease, color 0.25s ease;
         }
-        body::after {
-            display: none;
-            content: "";
-            position: fixed;
-            top: 0; left: 0; right: 0;
-            height: 2px;
-            z-index: 3;
-            pointer-events: none;
-            background: var(--trust);
-        }
 
-        .card { background-color: var(--surface-1); border-radius: var(--radius-md); margin-bottom: 20px; border: 1px solid var(--border); color: var(--text-primary); box-shadow: var(--shadow-card); transition: border-color 0.2s ease; }
-        .card:hover { border-color: var(--trust-strong); }
+        .card { background-color: var(--surface-1); color: var(--text-primary); transition: border-color 0.2s ease; }
         .marquee-container { display: flex; align-items: center; gap: 12px; background-color: var(--trust-soft); border: 1px solid var(--trust-strong); border-left: 4px solid var(--trust); padding: 8px 14px; border-radius: var(--radius-sm); color: var(--text-primary); font-weight: 500; overflow: hidden; }
         .ticker-label { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; background: var(--trust); color: #fff; font-weight: 600; font-size: 12px; padding: 3px 10px; border-radius: var(--radius-sm); white-space: nowrap; }
         .ticker-viewport { flex: 1 1 auto; overflow: hidden; white-space: nowrap; min-width: 0; }
@@ -140,14 +128,14 @@
         .btn-remove-row { position: absolute; top: -10px; right: -10px; border-radius: 50%; width: 26px; height: 26px; padding: 0; line-height: 1; z-index: 10; display: none; box-shadow: 0 3px 8px rgba(220,38,38,0.4); }
         .item-row:not(:first-child) .btn-remove-row { display: block; }
 
-        th { white-space: nowrap; background-color: var(--surface-2) !important; color: var(--text-primary) !important; font-weight: 700; letter-spacing: .01em; border-bottom: 2px solid var(--trust) !important; }
+        th { white-space: nowrap; background-color: var(--surface-2) !important; font-weight: 700; letter-spacing: .01em; }
         table.dataTable, table.dataTable td { color: var(--text-primary); background-color: var(--surface-1); }
         /* ลูกเล่นสีตัวเลขราคา: ป้าย=จาง+ขีดฆ่า, ส่วนลด=ป้ายแดง, โปร=น้ำเงินเด่น */
-        .price-rrp { color: var(--text-muted); text-decoration: line-through; font-variant-numeric: tabular-nums; }
+        .price-rrp { color: var(--text-muted); text-decoration: line-through; }
         .price-discount { display: inline-block; color: var(--danger); font-weight: 700; background: rgba(220,38,38,0.14); border-radius: 999px; padding: 2px 9px; font-variant-numeric: tabular-nums; }
-        .price-promo { color: var(--trust); font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
-        table.dataTable.table-striped > tbody > tr:nth-of-type(odd) > * { background-color: var(--surface-2); box-shadow: none; }
-        .table-hover > tbody > tr:hover > * { background-color: var(--surface-hover); color: var(--text-primary); }
+        .price-promo { color: var(--trust); font-weight: 800; font-size: 13px; }
+        table.dataTable.table-striped > tbody > tr:nth-of-type(odd) > * { box-shadow: none; }
+        .table-hover > tbody > tr:hover > * { color: var(--text-primary); }
         .table-bordered, .table-bordered td, .table-bordered th { border-color: var(--border); }
         table.dataTable.dtr-inline.collapsed>tbody>tr>td.dtr-control:before, table.dataTable.dtr-inline.collapsed>tbody>tr>th.dtr-control:before { box-sizing: border-box; width: 20px; height: 20px; margin-top: -10px; line-height: 18px; border: 1px solid var(--trust-strong); border-radius: var(--radius-sm); background-color: var(--surface-1); color: var(--trust); box-shadow: none; font-family: inherit; font-weight: 600; }
         table.dataTable.dtr-inline.collapsed>tbody>tr.parent>td.dtr-control:before, table.dataTable.dtr-inline.collapsed>tbody>tr.parent>th.dtr-control:before { background-color: var(--trust); border-color: var(--trust); color: #fff; }
@@ -169,7 +157,7 @@
         .dataTables_wrapper .dataTables_paginate .paginate_button.disabled { color: var(--text-muted) !important; opacity: .5; }
 
         /* การ์ดตัวเลขสรุป */
-        .kpi-container { background-color: var(--surface-1); border: 1px solid var(--border); border-left: 3px solid var(--trust); border-radius: var(--radius-md); color: var(--text-primary); padding: 18px 22px; text-align: left; transition: background-color 0.15s ease; position: relative; box-shadow: var(--shadow-card); }
+        .kpi-container { background-color: var(--surface-1); border: 1px solid var(--border); border-left: 3px solid var(--trust); color: var(--text-primary); padding: 18px 22px; text-align: left; transition: background-color 0.15s ease; position: relative; box-shadow: var(--shadow-card); }
         .kpi-container:hover { background-color: var(--surface-hover); }
         .kpi-container h6 { color: var(--text-secondary) !important; opacity: 1 !important; letter-spacing: .02em; }
         .kpi-container h1 { color: var(--trust) !important; font-weight: 600 !important; }
@@ -261,9 +249,7 @@
         #overlay .text-secondary { color: var(--text-secondary) !important; }
         .hud-loader { position: relative; width: 64px; height: 64px; margin: 0 auto; }
         .hud-ring { position: absolute; width: 100%; height: 100%; border-radius: 50%; border: 3px solid var(--trust-soft); border-top-color: var(--trust); animation: spin 1s linear infinite; }
-        .hud-core { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        .tracking-wider { letter-spacing: 0.5px; }
 
         .swal2-popup.custom-detail-popup { padding: 0 !important; overflow: hidden; border-radius: var(--radius-md) !important; }
         .swal2-html-container { margin: 0 !important; padding: 0 !important; }
@@ -271,13 +257,12 @@
         .swal2-container { z-index: 10001 !important; background: color-mix(in srgb, var(--navy-dark) 55%, transparent) !important; }
 
         /* แถบบน */
-        .app-header-bar { background-color: var(--surface-2) !important; border-bottom: 2px solid var(--trust); border-radius: var(--radius-md) !important; box-shadow: var(--shadow-card); }
+        .app-header-bar { border-bottom: 2px solid var(--trust); }
         .app-header-badge { background-color: var(--surface-1) !important; color: var(--text-primary) !important; border: 1px solid var(--border); border-radius: 999px !important; }
 
         .app-header-bar .brand-sub { display: block; font-size: 12px; color: var(--text-secondary); font-weight: 400; margin-top: 2px; letter-spacing: .02em; }
         .app-header-bar h3 { line-height: 1.25; }
-        .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--success); margin-right: 6px; box-shadow: 0 0 0 3px rgba(16,185,129,.18); }
-        .app-footer { margin: 8px 0 24px; padding: 14px 8px; text-align: center; color: var(--text-muted); border-top: 1px solid var(--border); font-size: 12px; line-height: 1.7; }
+        .app-footer { text-align: center; font-size: 12px; line-height: 1.7; }
         .app-footer i { color: var(--success); margin-right: 4px; }
         .login-trust { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); text-align: center; color: var(--text-muted); font-size: 12px; line-height: 1.7; }
         .login-trust i { color: var(--success); margin-right: 4px; }
@@ -304,7 +289,6 @@
         .tab-form.active, .tab-data.active, .tab-dash.active, .tab-deep.active, .tab-daily.active, .tab-track.active, .tab-transfer.active, .tab-act-transfer.active, .tab-settings.active { background: var(--surface-hover) !important; color: var(--trust) !important; border-bottom: 3px solid var(--trust) !important; }
 
         /* กรอบบนของเนื้อหา (Pane) โทนเดียวกันทั้งระบบ */
-        #form-pane, #data-pane, #dash-pane, #deep-pane, #daily-dash-pane, #track-pane, #transfer-pane, #act-transfer-pane, #settings-pane { border-top: 3px solid var(--trust) !important; }
 
         /* รีโทนสี Bootstrap utility: น้ำเงิน (trust) เป็นสีปฏิสัมพันธ์หลัก + ทองเป็นตราสัญลักษณ์รับรอง */
         .bg-primary { background-color: var(--trust) !important; }
@@ -317,7 +301,6 @@
         .btn-info { background-color: var(--trust) !important; border-color: var(--trust) !important; color: #fff !important; }
         .btn-outline-secondary { color: var(--text-secondary) !important; border-color: var(--border-strong) !important; }
         .btn-outline-secondary:hover { background-color: var(--surface-hover) !important; color: var(--text-primary) !important; }
-        .badge.bg-warning { color: #1f2937 !important; }
         .swal2-confirm { background-color: var(--trust) !important; }
         .swal2-confirm:focus { box-shadow: var(--shadow-trust-ring) !important; }
         .bg-white { background-color: var(--surface-1) !important; }
@@ -333,12 +316,12 @@
         /* Flat design: ปิดเงา Bootstrap utility เริ่มต้นทั้งหมด ยึดขอบ (border) + เงายกระดับของ --shadow-card แทน */
         .shadow-sm, .shadow, .shadow-lg { box-shadow: var(--shadow-card) !important; }
 
-        .btn { border-radius: var(--radius-sm) !important; font-weight: 600; transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
+        .btn { border-radius: var(--radius-sm) !important; transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
         .btn:active { transform: scale(0.98); }
         .btn:focus-visible { box-shadow: var(--shadow-trust-ring) !important; outline: none; }
-        .btn-primary { background-color: var(--trust) !important; border-color: var(--trust) !important; color: #fff !important; }
+        .btn-primary { background-color: var(--trust) !important; border-color: var(--trust) !important; }
         .btn-primary:hover, .btn-primary:focus { background-color: var(--trust-dark) !important; border-color: var(--trust-dark) !important; color: #fff !important; }
-        .btn-success { background-color: var(--success) !important; border-color: var(--success) !important; color: #fff !important; }
+        .btn-success { background-color: var(--success) !important; border-color: var(--success) !important; }
         .btn-success:hover, .btn-success:focus { background-color: #3bb875 !important; border-color: #3bb875 !important; color: #fff !important; }
         .btn-danger { background-color: var(--danger) !important; border-color: var(--danger) !important; }
         .btn-outline-danger { color: var(--danger) !important; border-color: var(--danger) !important; }
@@ -349,7 +332,7 @@
         .btn-outline-success:hover { background-color: var(--success) !important; color: #fff !important; }
 
         /* ฟอร์มอินพุต: ขอบมนขึ้น + โฟกัสเรืองแสงน้ำเงิน */
-        .form-control, .form-select { background-color: var(--surface-1); border-radius: var(--radius-sm) !important; border-color: var(--border-strong); color: var(--text-primary); transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease; }
+        .form-control, .form-select { background-color: var(--surface-1); border-radius: var(--radius-sm) !important; color: var(--text-primary); transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease; }
         .form-control::placeholder { color: var(--text-muted); }
         .form-control:focus, .form-select:focus { background-color: var(--surface-1); color: var(--text-primary); border-color: var(--trust); box-shadow: var(--shadow-trust-ring); }
         .input-group-text { background-color: var(--surface-2); border-color: var(--border-strong); color: var(--text-primary); }
@@ -377,10 +360,8 @@
         .sidebar-brand { display: none; }
         .sidebar-section { display: none; }
         .btn-primary, .btn-success { box-shadow: rgba(56,65,74,0.1) 0 3px 3px 0; }
-                .card { box-shadow: var(--shadow-card); }
         .kpi-container { border-radius: var(--radius-md); }
         th { text-transform: none; font-size: 12px !important; color: var(--text-secondary) !important; border-bottom: 1px solid var(--border-strong) !important; }
-        .tab-content > .tab-pane { border-radius: var(--radius-md) !important; box-shadow: var(--shadow-card) !important; }
         @media (min-width: 992px) {
             :root { --sidebar-w: 256px; }
             #myTab { position: fixed; top: 0; left: 0; bottom: 0; width: var(--sidebar-w); z-index: 30; flex-direction: column !important; flex-wrap: nowrap !important; overflow-x: hidden; overflow-y: auto; margin: 0 !important; padding: 0 12px 16px !important; gap: 1px; border: 0 !important; border-right: 1px solid var(--sb-border) !important; border-radius: 0 !important; background: var(--sb-bg) !important; box-shadow: none !important; }
@@ -388,7 +369,7 @@
             #myTab .sidebar-brand .brand-mark { padding: 4px 7px; border-radius: var(--radius-sm); background: var(--trust); color: #fff; font-size: 12px; letter-spacing: .05em; }
             #myTab .sidebar-brand small { display: block; font-weight: 400; font-size: 11px; color: var(--sb-label); }
             #myTab .sidebar-section { display: block; padding: 16px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--sb-label); list-style: none; }
-            #myTab .nav-item, #myTab .nav-item.ms-2 { width: 100%; }
+            #myTab .nav-item { width: 100%; }
             #myTab .nav-link { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; padding: 9px 12px !important; border-radius: var(--radius-sm) !important; border: 0 !important; border-left: 3px solid transparent !important; color: var(--sb-text) !important; font-weight: 500; background: transparent !important; box-shadow: none !important; }
             #myTab .nav-link i { width: 18px; text-align: center; opacity: .85; }
             #myTab .nav-link:hover { background: var(--sb-hover-bg) !important; color: var(--sb-text-hover) !important; }
@@ -403,24 +384,24 @@
         .app-header-bar h3, .app-header-bar h3 .brand-sub { color: #fff !important; }
         .app-header-bar h3 { font-size: 16px !important; }
         .app-header-bar h3 .brand-sub { color: rgba(255,255,255,0.6) !important; }
-        .app-header-bar .app-header-badge { background-color: rgba(255,255,255,0.1) !important; color: #E4E6F5 !important; border: 0 !important; }
+        .app-header-bar .app-header-badge { color: #E4E6F5 !important; border: 0 !important; }
         .app-header-bar .theme-toggle-btn { background-color: rgba(255,255,255,0.08); border-color: transparent; color: #E4E6F5; }
         .app-header-bar .theme-toggle-btn:hover { background-color: rgba(255,255,255,0.18); color: #fff; }
         .page-item.active .page-link { background-color: var(--trust) !important; border-color: var(--trust) !important; color: #fff !important; }
         .page-link { color: var(--text-secondary); background-color: var(--surface-1); border-color: var(--border); }
         .page-item.disabled .page-link { background-color: var(--surface-2); color: var(--text-muted); border-color: var(--border); }
-        .page-title-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; background: var(--surface-1); border-bottom: 1px solid var(--border); padding: 14px 24px; margin-bottom: 20px; }
-        .page-title-bar h4 { margin: 0; font-size: 15px !important; font-weight: 600; color: var(--text-primary); }
+        .page-title-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+        .page-title-bar h4 { margin: 0; }
         .page-crumb { font-size: 12px; color: var(--text-muted); }
-        .page-crumb b { color: var(--text-secondary); font-weight: 500; }
+        .page-crumb b { font-weight: 500; }
         @media (max-width: 991.98px) { .app-header-bar { padding: 8px 12px !important; } .page-title-bar { padding: 10px 12px; margin-bottom: 12px; } .app-main { padding: 0 10px; } }
 
         /* ตาราง / ฟอร์ม */
         .table-bordered > :not(caption) > * > * { border-width: 0 0 1px 0; }
-        table.dataTable > tbody > tr > td, table.dataTable > thead > tr > th { padding: 12px 10px; vertical-align: middle; }
+        table.dataTable > tbody > tr > td, table.dataTable > thead > tr > th { vertical-align: middle; }
         table.dataTable { border-collapse: collapse !important; }
         table.dataTable thead th { border-bottom: 1px solid var(--border-strong) !important; font-weight: 600; }
-        .card.bg-light { background-color: var(--surface-1) !important; border: 1px solid var(--border) !important; }
+        .card.bg-light { background-color: var(--surface-1) !important; }
         .form-label, .fw-bold.text-secondary { font-weight: 500; }
         .form-control, .form-select { min-height: 34px; }
         .page-link { border-radius: var(--radius-sm); font-size: 12px; padding: 4px 10px; }
@@ -429,7 +410,7 @@
         .sidebar-toggle:hover { background: rgba(255,255,255,0.12); color: #fff; }
         .back-to-top { position: fixed; right: 24px; bottom: 24px; width: 38px; height: 38px; border-radius: var(--radius-sm); border: 0; background: var(--trust); color: #fff; box-shadow: rgba(56,65,74,0.25) 0 3px 8px; display: none; align-items: center; justify-content: center; z-index: 40; }
         .back-to-top.show { display: inline-flex; }
-        .app-header-bar #currentUserDisplay { background-color: rgba(255,255,255,0.1) !important; border-radius: var(--radius-sm) !important; padding: 8px 14px !important; }
+        .app-header-bar #currentUserDisplay { padding: 8px 14px !important; }
         @media (min-width: 992px) {
             .sidebar-toggle { display: inline-flex; }
             body.sb-collapsed #myTab { transform: translateX(-100%); }
@@ -450,8 +431,6 @@
         /* skeleton / empty state / toast */
         .app-spinner { width: 3rem; height: 3rem; }
         /* เมนูข้าง: น้ำหนักตัวอักษรเดียวกัน เฉพาะรายการ active หนาขึ้น */
-        #myTab .nav-link { font-weight: 500; }
-        #myTab .nav-link.active { font-weight: 600; }
         /* Skeleton loader */
         @keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
         .skeleton, .skeleton-cell > span { display: inline-block; min-width: 40px; height: 1em; border-radius: var(--radius-sm); color: transparent !important; background: linear-gradient(90deg, var(--surface-3) 25%, var(--surface-hover) 50%, var(--surface-3) 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s linear infinite; user-select: none; }
@@ -474,7 +453,7 @@
         .swal2-popup.swal2-toast .swal2-timer-progress-bar { background: var(--success); }
 
         /* badge สถานะ */
-        .badge { font-weight: 600; letter-spacing: .01em; padding: .4em .75em; }
+        .badge { letter-spacing: .01em; padding: .4em .75em; }
         .badge.bg-success, .badge.bg-danger, .badge.bg-warning, .badge.bg-info, .badge.bg-primary, .badge.bg-secondary { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; }
         .badge.bg-success::before, .badge.bg-danger::before, .badge.bg-warning::before, .badge.bg-primary::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
         .badge.bg-success { background: rgba(16,185,129,.14) !important; color: color-mix(in srgb, var(--success) 72%, var(--text-primary)) !important; border-color: rgba(16,185,129,.3); }
