@@ -328,7 +328,13 @@
         .btn-success { background-color: #45CB85 !important; border-color: #45CB85 !important; }
         .btn-success:hover, .btn-success:focus { background-color: #3AB574 !important; border-color: #3AB574 !important; }
         @media (min-width: 992px) {
-            body { padding-left: var(--sidebar-w); }
+            body { padding-left: var(--sidebar-w); transition: padding-left .2s ease; }
+            /* ปุ่ม ☰ บน PC: ยุบเมนูซ้ายให้เนื้อหาเต็มจอ กดอีกครั้งเมนูเลื่อนกลับมา */
+            body.sb-collapsed { padding-left: 0; }
+            body.sb-collapsed #myTab { transform: translateX(-100%); box-shadow: none; }
+        }
+        @media (max-width: 991.98px) {
+            .sidebar-toggle-btn { display: none !important; }
         }
         /* มือถือ/แท็บเล็ต: เมนูเป็นแถบด้านล่าง ไอคอนอยู่บนชื่อ เลื่อนซ้ายขวาได้ */
         @media (max-width: 991.98px) {
@@ -391,6 +397,7 @@
     <div class="row mb-2">
         <div class="col-12 d-flex justify-content-between align-items-center app-header-bar p-2 rounded shadow-sm">
             <div class="d-flex align-items-center gap-2">
+                <button type="button" class="theme-toggle-btn sidebar-toggle-btn" id="sidebarToggleBtn" title="ยุบ/ขยายเมนู" aria-label="ยุบ/ขยายเมนู"><i class="fas fa-bars"></i></button>
                 <h3 class="text-primary m-0 fw-bold">ACT OPPO</h3>
             </div>
             <div class="d-flex align-items-center gap-2">
@@ -1746,6 +1753,13 @@
         $('#track-tab').on('shown.bs.tab', function() { generateTrackByAreaTable(); });
         $('#transfer-tab').on('shown.bs.tab', function() { loadMyTransfers(); });
         $('#act-transfer-tab').on('shown.bs.tab', function() { loadMyActTransfers(); });
+        // ปุ่ม ☰ (PC): ยุบ/ขยายเมนูซ้าย จำค่าไว้ใช้ครั้งต่อไป
+        try { if (localStorage.getItem('actopSidebar') === 'collapsed') $('body').addClass('sb-collapsed'); } catch (e) {}
+        $('#sidebarToggleBtn').on('click', function() {
+            var collapsed = $('body').toggleClass('sb-collapsed').hasClass('sb-collapsed');
+            try { localStorage.setItem('actopSidebar', collapsed ? 'collapsed' : 'open'); } catch (e) {}
+        });
+
         // แถบเมนูล่าง (มือถือ): เลื่อนให้แท็บที่เลือกอยู่ในจอเสมอ
         $('#myTab .nav-link').on('shown.bs.tab', function() {
             if (window.matchMedia('(max-width: 991.98px)').matches) this.scrollIntoView({ block: 'nearest', inline: 'center' });
