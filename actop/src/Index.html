@@ -327,17 +327,27 @@
         #myTabContent { padding: 14px 24px 24px; }
         .btn-success { background-color: #45CB85 !important; border-color: #45CB85 !important; }
         .btn-success:hover, .btn-success:focus { background-color: #3AB574 !important; border-color: #3AB574 !important; }
-        .sidebar-toggle-btn { display: none; }
-        .sidebar-backdrop { display: none; }
         @media (min-width: 992px) {
             body { padding-left: var(--sidebar-w); }
         }
+        /* มือถือ/แท็บเล็ต: เมนูเป็นแถบด้านล่าง ไอคอนอยู่บนชื่อ เลื่อนซ้ายขวาได้ */
         @media (max-width: 991.98px) {
-            #myTab { transform: translateX(-100%); }
-            body.sidebar-open #myTab { transform: translateX(0); box-shadow: 0 0 30px rgba(0,0,0,0.3); }
-            body.sidebar-open .sidebar-backdrop { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1035; }
-            .sidebar-toggle-btn { display: inline-flex; }
+            body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+            #myTab { top: auto; right: 0; width: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 2px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)) !important; border-right: 0 !important; border-top: 1px solid var(--border-gray) !important; box-shadow: 0 -2px 8px rgba(56,65,74,.08); scrollbar-width: none; }
+            #myTab::-webkit-scrollbar { display: none; }
+            #myTab .nav-item { width: auto; flex: 0 0 auto; }
+            #myTab .sidebar-brand, #myTab .sidebar-caption { display: none !important; }
+            #myTab .nav-link { position: relative; flex-direction: column; justify-content: center; gap: 2px; width: 74px; min-height: 52px; padding: 6px 4px !important; font-size: 10px !important; line-height: 1.15; text-align: center; border-radius: var(--organic-radius-sm) !important; }
+            #myTab .nav-link i { font-size: 16px; flex: 0 0 auto; }
+            #myTab .nav-link.active { background: var(--gold-light) !important; }
+            #myTab .tab-count { position: absolute; top: 2px; right: 10px; margin: 0; min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; font-size: 10px; }
+            [data-theme="dark"] #myTab { border-top-color: #2E343A !important; }
+            [data-theme="dark"] #myTab .nav-link.active { background: rgba(75,56,179,0.3) !important; }
             .app-header-bar h3 { font-size: 15px !important; }
+        }
+        /* จอโทรศัพท์: ซ่อนวันที่บนแถบหัว ไม่งั้นแถบหัวล้นจอจนหน้าเลื่อนซ้ายขวาได้ */
+        @media (max-width: 575.98px) {
+            #currentDateDisplay { display: none !important; }
         }
     </style>
 </head>
@@ -381,7 +391,6 @@
     <div class="row mb-2">
         <div class="col-12 d-flex justify-content-between align-items-center app-header-bar p-2 rounded shadow-sm">
             <div class="d-flex align-items-center gap-2">
-                <button type="button" class="theme-toggle-btn sidebar-toggle-btn" id="sidebarToggleBtn" title="เมนู"><i class="fas fa-bars"></i></button>
                 <h3 class="text-primary m-0 fw-bold">ACT OPPO</h3>
             </div>
             <div class="d-flex align-items-center gap-2">
@@ -407,7 +416,6 @@
         </div>
     </div>
 
-    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
     <ul class="nav nav-pills mb-3 p-2 rounded shadow-sm" id="myTab" role="tablist">
         <li class="nav-item sidebar-brand" role="presentation">
             <span class="brand-mark">ACT</span>
@@ -1738,10 +1746,10 @@
         $('#track-tab').on('shown.bs.tab', function() { generateTrackByAreaTable(); });
         $('#transfer-tab').on('shown.bs.tab', function() { loadMyTransfers(); });
         $('#act-transfer-tab').on('shown.bs.tab', function() { loadMyActTransfers(); });
-        // Sidebar มือถือ: เปิด/ปิดเมนู และปิดเองเมื่อเลือกแท็บ
-        $('#sidebarToggleBtn').on('click', function() { $('body').toggleClass('sidebar-open'); });
-        $('#sidebarBackdrop').on('click', function() { $('body').removeClass('sidebar-open'); });
-        $('#myTab .nav-link').on('click', function() { $('body').removeClass('sidebar-open'); });
+        // แถบเมนูล่าง (มือถือ): เลื่อนให้แท็บที่เลือกอยู่ในจอเสมอ
+        $('#myTab .nav-link').on('shown.bs.tab', function() {
+            if (window.matchMedia('(max-width: 991.98px)').matches) this.scrollIntoView({ block: 'nearest', inline: 'center' });
+        });
 
         $('#btnAddTransferRow').click(function() {
             $('.transfer-select-sku, .transfer-select-imei').select2('destroy');
