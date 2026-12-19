@@ -1,0 +1,865 @@
+<script>
+// ---------- state ----------
+var S = {
+  catalog: null,
+  me: null,
+  token: localStorage.getItem('pb_token') || '',
+  cart: readJSON('pb_cart', []),
+  collected: readJSON('pb_coupons', []),
+  checkout: { coupon: null, points: 0, payment: 'transfer' },
+  heroTimer: null
+};
+
+var STATUS = {
+  pending: 'รอชำระเงิน/ยืนยัน', paid: 'ชำระเงินแล้ว', packing: 'กำลังเตรียมสินค้า',
+  shipped: 'จัดส่งแล้ว', completed: 'สำเร็จ', cancelled: 'ยกเลิก'
+};
+var PAYMENTS = {
+  transfer: ['โอนเงินผ่านธนาคาร', 'โอนแล้วแจ้งชำระผ่าน LINE หรือโทรหาร้าน'],
+  cod: ['เก็บเงินปลายทาง', 'ชำระเงินสดเมื่อได้รับสินค้า'],
+  card: ['บัตรเครดิต / ผ่อนชำระ', 'ร้านจะส่งลิงก์ชำระเงินให้ทาง SMS หรืออีเมล']
+};
+
+function readJSON(key, fallback) {
+  try { var v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; }
+}
+function saveCart() { localStorage.setItem('pb_cart', JSON.stringify(S.cart)); updateCartCount(); }
+
+// ---------- server ----------
+function call(action, payload) {
+  return new Promise(function (resolve, reject) {
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (res && res.ok) resolve(res.data);
+        else {
+          var msg = (res && res.error) || 'เกิดข้อผิดพลาด';
+          if (msg.indexOf('เข้าสู่ระบบใหม่') >= 0 && S.token) { setSession('', null); }
+          reject(new Error(msg));
+        }
+      })
+      .withFailureHandler(function (err) { reject(new Error(err && err.message || 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้')); })
+      .api(action, payload || {}, S.token);
+  });
+}
+function setSession(token, me) {
+  S.token = token || '';
+  S.me = me || null;
+  if (S.token) localStorage.setItem('pb_token', S.token); else localStorage.removeItem('pb_token');
+  renderChrome();
+}
+function refreshCatalog() {
+  return call('bootstrap').then(function (d) { S.catalog = d.catalog; });
+}
+
+// ---------- helpers ----------
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function baht(n) { return '฿' + Math.round(Number(n) || 0).toLocaleString('th-TH'); }
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function toast(msg, bad) {
+  var t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast on' + (bad ? ' bad' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function () { t.className = 'toast'; }, 2600);
+}
+function fmtDate(iso, withTime) {
+  if (!iso) return '-';
+  var d = new Date(iso);
+  var o = { day: 'numeric', month: 'short', year: 'numeric' };
+  if (withTime) { o.hour = '2-digit'; o.minute = '2-digit'; }
+  return d.toLocaleDateString('th-TH', o);
+}
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+function product(id) { return S.catalog.products.find(function (p) { return p.id === id; }); }
+function catName(id) { var c = S.catalog.categories.find(function (x) { return x.id === id; }); return c ? c.name : id; }
+function brandName(id) { var b = S.catalog.brands.find(function (x) { return x.id === id; }); return b ? b.name : id; }
+function setting(k) { return (S.catalog && S.catalog.settings[k]) || ''; }
+function discountPct(p) { return p.compareAt > p.price ? Math.round((1 - p.price / p.compareAt) * 100) : 0; }
+function installment(p) {
+  var m = Number(setting('maxInstallmentMonths')) || 10;
+  return p.price >= 3000 ? { months: m, per: Math.ceil(p.price / m) } : null;
+}
+
+// ---------- icons ----------
+var ICONS = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.7a1.5 1.5 0 0 0 1.4-1.1L21 8H6"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  left: '<path d="m15 6-6 6 6 6"/>', right: '<path d="m9 6 6 6-6 6"/>',
+  truck: '<path d="M1 6h13v10H1zM14 10h4l3 3v3h-7z"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+  tag: '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  ticket: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
+  tablet: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M11 17.5h2"/>',
+  watch: '<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6V2h6v4M9 18v4h6v-4"/>',
+  audio: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',
+  accessory: '<path d="M7 2v6M17 2v6M5 8h14v4a7 7 0 0 1-14 0zM12 19v3"/>',
+  gadget: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  pin: '<path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
+  mail: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/>'
+};
+function icon(name, size) {
+  var s = size || 20;
+  return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+}
+
+// Drawn stand-in when a product has no photo yet
+var TINTS = { 'ดำ': '#2b2f36', 'ขาว': '#e9ecef', 'เงิน': '#ced4da', 'เทา': '#868e96', 'น้ำเงิน': '#1c3d6e', 'ฟ้า': '#74c0fc', 'ม่วง': '#9775fa', 'ชมพู': '#f783ac', 'ทอง': '#e0b75a', 'เขียว': '#69db7c', 'น้ำตาล': '#8d6e63', 'ใส': '#dee2e6' };
+function tintFor(color) {
+  var c = String(color || '');
+  for (var k in TINTS) if (c.indexOf(k) >= 0) return TINTS[k];
+  return '#495057';
+}
+function placeholder(p, color) {
+  var t = tintFor(color || (p.colors && p.colors[0]));
+  var cat = p.category;
+  var shape;
+  if (cat === 'tablet') shape = '<rect x="38" y="30" width="124" height="140" rx="12" fill="' + t + '"/><rect x="46" y="38" width="108" height="124" rx="6" fill="#111" opacity=".85"/>';
+  else if (cat === 'watch') shape = '<rect x="78" y="22" width="44" height="34" rx="6" fill="#adb5bd"/><rect x="78" y="144" width="44" height="34" rx="6" fill="#adb5bd"/><rect x="64" y="52" width="72" height="96" rx="20" fill="' + t + '"/><rect x="72" y="60" width="56" height="80" rx="14" fill="#111"/>';
+  else if (cat === 'audio') shape = '<rect x="60" y="88" width="80" height="66" rx="22" fill="' + t + '"/><rect x="64" y="40" width="24" height="56" rx="12" fill="' + t + '" opacity=".9"/><rect x="112" y="40" width="24" height="56" rx="12" fill="' + t + '" opacity=".9"/>';
+  else if (cat === 'accessory') shape = '<rect x="70" y="40" width="60" height="72" rx="12" fill="' + t + '"/><rect x="92" y="112" width="16" height="48" rx="4" fill="' + t + '" opacity=".8"/><rect x="82" y="22" width="8" height="20" rx="2" fill="#868e96"/><rect x="110" y="22" width="8" height="20" rx="2" fill="#868e96"/>';
+  else if (cat === 'gadget') shape = '<rect x="40" y="60" width="120" height="90" rx="18" fill="' + t + '"/><circle cx="100" cy="105" r="26" fill="#111" opacity=".85"/><circle cx="100" cy="105" r="10" fill="#495057"/>';
+  else shape = '<rect x="62" y="18" width="76" height="164" rx="16" fill="' + t + '"/><rect x="68" y="24" width="64" height="152" rx="11" fill="#111" opacity=".88"/><rect x="90" y="30" width="20" height="5" rx="2.5" fill="#333"/>';
+  return '<svg viewBox="0 0 200 200" role="img" aria-label="' + esc(p.name) + '"><rect width="200" height="200" fill="#f8f9fa"/>' + shape + '</svg>';
+}
+function productPic(p, idx, color) {
+  var src = p.images && p.images[idx || 0];
+  return src ? '<img src="' + esc(src) + '" alt="' + esc(p.name) + '" loading="lazy">' : placeholder(p, color);
+}
+
+// ---------- chrome (header, footer) ----------
+function cartCount() { return S.cart.reduce(function (s, i) { return s + i.qty; }, 0); }
+function updateCartCount() { $all('.cart-count').forEach(function (el) { var n = cartCount(); el.textContent = n; el.hidden = !n; }); }
+
+function headerHTML() {
+  var cats = S.catalog.categories;
+  var name = setting('storeName') || 'PB Mobile';
+  var initials = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'PB';
+  var acct = S.me
+    ? '<a class="icon-btn" href="#/account">' + icon('user') + '<span class="lbl">' + esc(S.me.name.split(' ')[0]) + '</span></a>'
+    : '<a class="icon-btn" href="#/login">' + icon('user') + '<span class="lbl">เข้าสู่ระบบ</span></a>';
+  return '' +
+    '<div class="topbar"><div class="wrap"><span class="msg">' + esc(setting('announcement')) + '</span><span class="links">' +
+      '<a class="hide-m" href="#/track">ติดตามคำสั่งซื้อ</a>' +
+      (S.me && S.me.role === 'admin' ? '<a href="#/admin">หลังร้าน</a>' : '') +
+      (S.me ? '<a class="hide-m" href="#/account">' + esc(S.me.email) + '</a>' : '<a href="#/login">เข้าสู่ระบบ</a><span>/</span><a href="#/register">ลงทะเบียน</a>') +
+    '</span></div></div>' +
+    '<header class="header"><div class="wrap main">' +
+      '<button class="icon-btn burger" data-act="drawer" aria-label="เมนู">' + icon('menu', 22) + '</button>' +
+      '<a class="logo" href="#/"><span class="mark">' + esc(initials) + '</span><span class="name">' + esc(name) + '</span></a>' +
+      '<form class="search" id="searchForm" role="search"><input name="q" placeholder="ค้นหาสินค้า แบรนด์ รุ่น" aria-label="ค้นหาสินค้า"><button aria-label="ค้นหา">' + icon('search', 18) + '</button></form>' +
+      '<div class="head-actions">' + acct +
+        '<a class="icon-btn" href="#/cart" aria-label="ตะกร้าสินค้า">' + icon('cart', 22) + '<span class="count cart-count"></span><span class="lbl">ตะกร้า</span></a>' +
+      '</div>' +
+    '</div>' +
+    '<nav class="nav"><div class="wrap">' +
+      '<div class="cat-menu"><button class="cat-trigger">' + icon('menu', 18) + 'เลือกสินค้าตามหมวดหมู่</button><div class="cat-drop">' +
+        cats.map(function (c) { return '<a href="#/c/' + esc(c.id) + '">' + icon(c.icon || 'tag', 18) + esc(c.name) + '</a>'; }).join('') +
+      '</div></div>' +
+      '<a href="#/promotions" data-nav="promotions">โปรโมชั่น</a>' +
+      '<a href="#/coupons" data-nav="coupons">คูปองส่วนลด</a>' +
+      '<a href="#/brands" data-nav="brands">แบรนด์</a>' +
+      '<a href="#/new" data-nav="new">สินค้าใหม่</a>' +
+      '<a href="#/best" data-nav="best">สินค้าขายดี</a>' +
+    '</div></nav></header>' +
+    '<div class="drawer-bg" data-act="drawer"></div>' +
+    '<div class="drawer"><div class="d-head"><a class="logo" href="#/"><span class="mark">' + esc(initials) + '</span>' + esc(name) + '</a><button class="icon-btn" data-act="drawer" aria-label="ปิด">' + icon('close') + '</button></div>' +
+      (S.me ? '<a href="#/account">' + icon('user', 18) + esc(S.me.name) + '</a>' : '<a href="#/login">' + icon('user', 18) + 'เข้าสู่ระบบ / ลงทะเบียน</a>') +
+      '<div class="d-label">หมวดหมู่สินค้า</div>' +
+      cats.map(function (c) { return '<a href="#/c/' + esc(c.id) + '">' + icon(c.icon || 'tag', 18) + esc(c.name) + '</a>'; }).join('') +
+      '<div class="d-label">ช้อปเลย</div>' +
+      '<a href="#/promotions">' + icon('tag', 18) + 'โปรโมชั่น</a><a href="#/coupons">' + icon('ticket', 18) + 'คูปองส่วนลด</a>' +
+      '<a href="#/brands">' + icon('star', 18) + 'แบรนด์ทั้งหมด</a><a href="#/track">' + icon('truck', 18) + 'ติดตามคำสั่งซื้อ</a>' +
+      (S.me && S.me.role === 'admin' ? '<a href="#/admin">' + icon('tool', 18) + 'หลังร้าน</a>' : '') +
+    '</div>';
+}
+
+function footerHTML() {
+  var fb = setting('facebook'), ig = setting('instagram'), line = setting('lineId');
+  return '<footer class="footer"><div class="wrap cols">' +
+    '<div><h4>' + esc(setting('storeName')) + '</h4><p style="margin:0 0 10px">' + esc(setting('tagline')) + '</p>' +
+      '<ul><li>' + icon('chat', 16) + ' โทร ' + esc(setting('phone')) + '</li><li>' + icon('mail', 16) + ' ' + esc(setting('email')) + '</li>' +
+      (setting('address') ? '<li>' + icon('pin', 16) + ' ' + esc(setting('address')) + '</li>' : '') + '</ul></div>' +
+    '<div><h4>ช่วยเหลือ</h4><ul>' +
+      '<li><a href="#/track">ติดตามคำสั่งซื้อ</a></li><li><a href="#/page/shipping">การจัดส่ง</a></li>' +
+      '<li><a href="#/page/warranty">การรับประกัน</a></li><li><a href="#/page/returns">เปลี่ยนและคืนสินค้า</a></li>' +
+      '<li><a href="#/page/installment">ผ่อนชำระ</a></li></ul></div>' +
+    '<div><h4>เกี่ยวกับเรา</h4><ul><li><a href="#/page/about">รู้จักเรา</a></li><li><a href="#/page/privacy">นโยบายความเป็นส่วนตัว</a></li>' +
+      '<li><a href="#/page/points">สมาชิกและคะแนนสะสม</a></li><li><a href="#/page/contact">ติดต่อเรา</a></li></ul></div>' +
+    '<div><h4>ช่องทางชำระเงิน</h4><div class="pills"><span class="pill">โอนเงิน</span><span class="pill">บัตรเครดิต</span><span class="pill">ผ่อน 0%</span><span class="pill">เก็บเงินปลายทาง</span></div>' +
+      '<h4>รับข่าวสารและโปรโมชั่น</h4><form class="news" id="newsForm"><input type="email" name="email" required placeholder="กรอกอีเมลของคุณ" aria-label="อีเมล"><button>สมัคร</button></form>' +
+      '<div class="social">' +
+        (line ? '<a href="https://line.me/R/ti/p/' + encodeURIComponent(line) + '" target="_blank" rel="noopener" aria-label="LINE">' + icon('chat', 18) + '</a>' : '') +
+        (fb ? '<a href="' + esc(fb) + '" target="_blank" rel="noopener" aria-label="Facebook">f</a>' : '') +
+        (ig ? '<a href="' + esc(ig) + '" target="_blank" rel="noopener" aria-label="Instagram">ig</a>' : '') +
+      '</div></div>' +
+    '</div><div class="copy">© ' + new Date().getFullYear() + ' ' + esc(setting('storeName')) + ' สงวนลิขสิทธิ์</div></footer>';
+}
+
+function renderChrome() {
+  if (!S.catalog) return;
+  var isAdmin = location.hash.indexOf('#/admin') === 0;
+  if (isAdmin) return;
+  if (!$('#store')) {
+    $('#app').innerHTML = '<div id="store"><div id="head"></div><main id="view"></main><div id="foot"></div></div>';
+  }
+  $('#head').innerHTML = headerHTML();
+  $('#foot').innerHTML = footerHTML();
+  updateCartCount();
+}
+
+// ---------- product blocks ----------
+function cardHTML(p) {
+  var d = discountPct(p);
+  var inst = installment(p);
+  return '<a class="card" href="#/p/' + esc(p.id) + '">' +
+    '<div class="badges">' + (p.stock <= 0 ? '<span class="badge out">สินค้าหมด</span>' : '') +
+      (d ? '<span class="badge sale">-' + d + '%</span>' : '') + (p.isNew ? '<span class="badge new">ใหม่</span>' : '') + '</div>' +
+    '<div class="pic">' + productPic(p) + '</div>' +
+    '<div class="body"><span class="brand">' + esc(brandName(p.brand)) + '</span><span class="name">' + esc(p.name) + '</span>' +
+      '<div class="price"><span class="price-now">' + baht(p.price) + '</span>' + (d ? '<span class="price-was">' + baht(p.compareAt) + '</span>' : '') + '</div>' +
+      (inst ? '<span class="inst">ผ่อน 0% ' + baht(inst.per) + ' x ' + inst.months + ' เดือน</span>' : '') +
+    '</div></a>';
+}
+function scrollerHTML(list) {
+  return '<div class="scroller"><button class="nav-btn l" data-act="scroll" data-dir="-1" aria-label="ก่อนหน้า">' + icon('left', 18) + '</button>' +
+    '<div class="track">' + list.map(cardHTML).join('') + '</div>' +
+    '<button class="nav-btn r" data-act="scroll" data-dir="1" aria-label="ถัดไป">' + icon('right', 18) + '</button></div>';
+}
+function couponHTML(c) {
+  var collected = S.collected.indexOf(c.code) >= 0;
+  var big = c.type === 'percent' ? c.value + '%' : baht(c.value);
+  return '<div class="coupon"><div class="left"><small>ส่วนลด</small><b>' + esc(big) + '</b></div><div class="right">' +
+    '<b>' + esc(c.name || c.code) + '</b><span class="small muted">' + esc(c.description) + '</span>' +
+    '<span class="code">' + esc(c.code) + '</span>' +
+    '<div class="row"><span class="small muted">' + (c.endAt ? 'ใช้ได้ถึง ' + fmtDate(c.endAt) : 'ไม่มีวันหมดอายุ') + (c.remaining != null ? ' · เหลือ ' + c.remaining + ' สิทธิ์' : '') + '</span>' +
+    '<button class="btn sm ' + (collected ? 'light' : '') + '" data-act="collect" data-code="' + esc(c.code) + '"' + (collected ? ' disabled' : '') + '>' + (collected ? 'เก็บแล้ว' : 'เก็บคูปอง') + '</button></div>' +
+    '</div></div>';
+}
+
+// ---------- pages ----------
+function viewHome() {
+  var c = S.catalog;
+  var banners = c.banners;
+  var newest = c.products.filter(function (p) { return p.isNew; });
+  var best = c.products.slice().filter(function (p) { return p.isBestSeller; }).sort(function (a, b) { return b.sold - a.sold; });
+  var deals = c.products.filter(function (p) { return discountPct(p) > 0; }).sort(function (a, b) { return discountPct(b) - discountPct(a); }).slice(0, 8);
+  var services = [
+    ['truck', 'ส่งฟรี ไม่มีขั้นต่ำ', 'shipping'], ['shield', 'รับประกันสินค้า', 'warranty'], ['refresh', 'เปลี่ยนและคืนสินค้า', 'returns'],
+    ['chat', 'ทักแชท ช้อปเลย', 'contact'], ['star', 'สมาชิกสะสมคะแนน', 'points'], ['tool', 'บริการหลังการขาย', 'warranty'], ['card', 'รูดบัตรหรือผ่อนชำระ', 'installment']
+  ];
+  var html = '<div class="wrap">';
+  if (banners.length) {
+    html += '<div class="hero" id="hero">' + banners.map(function (b, i) {
+      var inner = b.image
+        ? '<img src="' + esc(b.image) + '" alt="' + esc(b.title) + '">'
+        : '<div class="txt"><h2>' + esc(b.title) + '</h2><p>' + esc(b.subtitle) + '</p><span class="btn">ช้อปเลย</span></div>';
+      var bg = b.image ? '' : ' style="background:linear-gradient(110deg,' + esc(b.color || '#1f3a5f') + ' 0%,' + esc(b.color || '#1f3a5f') + 'cc 60%,#111 140%)"';
+      return '<a class="slide' + (i === 0 ? ' on' : '') + '" href="' + esc(b.link || '#/') + '"' + bg + '>' + inner + '</a>';
+    }).join('') +
+    (banners.length > 1 ? '<button class="arrow l" data-act="hero" data-dir="-1" aria-label="ก่อนหน้า">' + icon('left') + '</button><button class="arrow r" data-act="hero" data-dir="1" aria-label="ถัดไป">' + icon('right') + '</button>' +
+      '<div class="dots">' + banners.map(function (b, i) { return '<button data-act="heroDot" data-i="' + i + '" class="' + (i === 0 ? 'on' : '') + '" aria-label="สไลด์ ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '') +
+    '</div>';
+  }
+  html += '<section class="section"><div class="cat-tiles">' + c.categories.map(function (cat) {
+    return '<a class="cat-tile" href="#/c/' + esc(cat.id) + '"><div class="ic">' + icon(cat.icon || 'tag', 26) + '</div>' + esc(cat.name) + '</a>';
+  }).join('') + '</div></section>';
+  if (c.brands.length) {
+    html += '<section class="section"><div class="sec-head"><h2>แบรนด์ในร้าน</h2><a href="#/brands">ดูทั้งหมด ›</a></div><div class="brand-row">' +
+      c.brands.slice(0, 8).map(brandTile).join('') + '</div></section>';
+  }
+  if (newest.length) html += '<section class="section"><div class="sec-head"><h2>สินค้าใหม่</h2><a href="#/new">ดูทั้งหมด ›</a></div>' + scrollerHTML(newest) + '</section>';
+  if (c.coupons.length) html += '<section class="section"><div class="sec-head"><h2>คูปองส่วนลด</h2><a href="#/coupons">ดูทั้งหมด ›</a></div><div class="coupons">' + c.coupons.slice(0, 3).map(couponHTML).join('') + '</div></section>';
+  if (best.length) html += '<section class="section"><div class="sec-head"><h2>สินค้าขายดี</h2><a href="#/best">ดูทั้งหมด ›</a></div>' + scrollerHTML(best) + '</section>';
+  html += '<section class="section"><div class="promo-strip">' +
+    '<a class="promo-box" href="#/page/points" style="background:#1f3a5f"><h3>สมัครสมาชิก รับคะแนนทุกการซื้อ</h3><p>ทุก ' + esc(setting('pointsPerBaht') || 100) + ' บาท รับ 1 คะแนน ใช้แทนเงินสดได้</p></a>' +
+    '<a class="promo-box" href="#/page/installment" style="background:#3d2c5c"><h3>ผ่อน 0% นานสูงสุด ' + esc(setting('maxInstallmentMonths') || 10) + ' เดือน</h3><p>ผ่านบัตรเครดิตที่ร่วมรายการ</p></a>' +
+    '<a class="promo-box" href="#/track" style="background:#2b2f36"><h3>ติดตามคำสั่งซื้อ</h3><p>เช็กสถานะด้วยเลขคำสั่งซื้อและเบอร์โทร</p></a>' +
+  '</div></section>';
+  if (deals.length) html += '<section class="section"><div class="sec-head"><h2>ลดราคาพิเศษ</h2><a href="#/promotions">ดูทั้งหมด ›</a></div><div class="grid">' + deals.map(cardHTML).join('') + '</div></section>';
+  html += '<section class="section"><div class="sec-head"><h2>บริการที่คุณวางใจได้</h2></div><div class="services">' +
+    services.map(function (s) { return '<a class="service" href="#/page/' + s[2] + '"><div class="ic">' + icon(s[0], 30) + '</div>' + s[1] + '</a>'; }).join('') + '</div></section>';
+  html += '</div>';
+  $('#view').innerHTML = html;
+  startHero();
+}
+function brandTile(b) {
+  return '<a class="brand-tile" href="#/brand/' + esc(b.id) + '">' + (b.logo ? '<img src="' + esc(b.logo) + '" alt="' + esc(b.name) + '">' : esc(b.name)) + '</a>';
+}
+
+function startHero() {
+  clearInterval(S.heroTimer);
+  var slides = $all('#hero .slide');
+  if (slides.length < 2) return;
+  S.heroTimer = setInterval(function () { moveHero(1); }, 5000);
+}
+function moveHero(dir, to) {
+  var slides = $all('#hero .slide');
+  if (!slides.length) { clearInterval(S.heroTimer); return; }
+  var dots = $all('#hero .dots button');
+  var cur = slides.findIndex(function (s) { return s.classList.contains('on'); });
+  var next = to != null ? to : (cur + dir + slides.length) % slides.length;
+  slides[cur].classList.remove('on'); if (dots[cur]) dots[cur].classList.remove('on');
+  slides[next].classList.add('on'); if (dots[next]) dots[next].classList.add('on');
+}
+
+// listing (category, brand, search, promotions, new, best)
+function viewListing(opts) {
+  var all = S.catalog.products.filter(opts.filter);
+  var f = S.listFilter && S.listFilter.key === opts.key ? S.listFilter : (S.listFilter = { key: opts.key, brands: [], min: '', max: '', sort: opts.sort || 'pop', inStock: false });
+  var list = all.filter(function (p) {
+    if (f.brands.length && f.brands.indexOf(p.brand) < 0) return false;
+    if (f.min !== '' && p.price < Number(f.min)) return false;
+    if (f.max !== '' && p.price > Number(f.max)) return false;
+    if (f.inStock && p.stock <= 0) return false;
+    return true;
+  });
+  var sorters = {
+    pop: function (a, b) { return b.sold - a.sold; },
+    new: function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); },
+    low: function (a, b) { return a.price - b.price; },
+    high: function (a, b) { return b.price - a.price; },
+    off: function (a, b) { return discountPct(b) - discountPct(a); }
+  };
+  list.sort(sorters[f.sort] || sorters.pop);
+  var brandsInSet = S.catalog.brands.filter(function (b) { return all.some(function (p) { return p.brand === b.id; }); });
+  var html = '<div class="wrap"><div class="crumbs"><a href="#/">หน้าแรก</a> › ' + esc(opts.title) + '</div>' +
+    '<div class="cat-layout"><aside class="panel filters" id="filters">' +
+      (opts.hideBrand ? '' : '<h4>แบรนด์</h4>' + (brandsInSet.length ? brandsInSet.map(function (b) {
+        return '<label class="check"><input type="checkbox" data-f="brand" value="' + esc(b.id) + '"' + (f.brands.indexOf(b.id) >= 0 ? ' checked' : '') + '>' + esc(b.name) + '</label>';
+      }).join('') : '<span class="small muted">-</span>')) +
+      '<h4>ช่วงราคา (บาท)</h4><div class="price-range"><input type="number" min="0" placeholder="ต่ำสุด" data-f="min" value="' + esc(f.min) + '"><span>-</span><input type="number" min="0" placeholder="สูงสุด" data-f="max" value="' + esc(f.max) + '"></div>' +
+      '<h4>สถานะสินค้า</h4><label class="check"><input type="checkbox" data-f="stock"' + (f.inStock ? ' checked' : '') + '>เฉพาะสินค้าพร้อมส่ง</label>' +
+      '<button class="btn light sm" style="margin-top:12px" data-act="clearFilter">ล้างตัวกรอง</button>' +
+    '</aside><div>' +
+      '<div class="toolbar"><div><h1 style="font-size:22px">' + esc(opts.title) + '</h1><span class="small muted">' + list.length + ' รายการ</span></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn light sm filter-toggle" data-act="toggleFilter">ตัวกรอง</button>' +
+      '<select data-f="sort" aria-label="เรียงตาม">' +
+        [['pop', 'ขายดี'], ['new', 'ใหม่ล่าสุด'], ['low', 'ราคาต่ำ-สูง'], ['high', 'ราคาสูง-ต่ำ'], ['off', 'ส่วนลดมากสุด']].map(function (o) {
+          return '<option value="' + o[0] + '"' + (f.sort === o[0] ? ' selected' : '') + '>เรียงตาม: ' + o[1] + '</option>';
+        }).join('') + '</select></div></div>' +
+      (list.length ? '<div class="grid">' + list.map(cardHTML).join('') + '</div>' : '<div class="panel empty">ไม่พบสินค้าที่ตรงกับเงื่อนไข</div>') +
+    '</div></div></div>';
+  $('#view').innerHTML = html;
+  S.listingRerender = function () { viewListing(opts); };
+}
+
+function viewBrands() {
+  $('#view').innerHTML = '<div class="wrap"><div class="crumbs"><a href="#/">หน้าแรก</a> › แบรนด์ทั้งหมด</div><h1 style="font-size:24px;margin-bottom:16px">แบรนด์ทั้งหมด</h1>' +
+    '<div class="brand-row">' + S.catalog.brands.map(brandTile).join('') + '</div></div>';
+}
+function viewCoupons() {
+  var list = S.catalog.coupons;
+  $('#view').innerHTML = '<div class="wrap"><div class="crumbs"><a href="#/">หน้าแรก</a> › คูปองส่วนลด</div><h1 style="font-size:24px;margin-bottom:6px">คูปองส่วนลด</h1>' +
+    '<p class="muted" style="margin:0 0 16px">เก็บคูปองไว้ แล้วเลือกใช้ได้ในหน้าชำระเงิน</p>' +
+    (list.length ? '<div class="coupons">' + list.map(couponHTML).join('') + '</div>' : '<div class="panel empty">ยังไม่มีคูปองในขณะนี้</div>') + '</div>';
+}
+
+function viewProduct(id) {
+  var p = product(id);
+  if (!p) return viewNotFound();
+  var st = S.pdp && S.pdp.id === id ? S.pdp : (S.pdp = { id: id, color: p.colors[0] || '', img: 0, qty: 1, tab: 'spec' });
+  var d = discountPct(p);
+  var inst = installment(p);
+  var imgs = p.images.length ? p.images : [''];
+  var related = S.catalog.products.filter(function (x) { return x.category === p.category && x.id !== p.id; }).slice(0, 10);
+  var months = [3, 6, Number(setting('maxInstallmentMonths')) || 10].filter(function (m, i, a) { return a.indexOf(m) === i; });
+  var html = '<div class="wrap"><div class="crumbs"><a href="#/">หน้าแรก</a> › <a href="#/c/' + esc(p.category) + '">' + esc(catName(p.category)) + '</a> › ' + esc(p.name) + '</div>' +
+    '<div class="panel"><div class="pdp"><div class="gallery"><div class="main-pic">' + (imgs[st.img] ? '<img src="' + esc(imgs[st.img]) + '" alt="' + esc(p.name) + '">' : placeholder(p, st.color)) + '</div>' +
+      (p.images.length > 1 ? '<div class="thumbs">' + p.images.map(function (src, i) {
+        return '<button class="' + (i === st.img ? 'on' : '') + '" data-act="pdpImg" data-i="' + i + '" aria-label="รูปที่ ' + (i + 1) + '"><img src="' + esc(src) + '" alt=""></button>';
+      }).join('') + '</div>' : '') + '</div>' +
+    '<div><a class="small muted" href="#/brand/' + esc(p.brand) + '">' + esc(brandName(p.brand)) + '</a><h1>' + esc(p.name) + '</h1>' +
+      '<span class="small muted">รหัสสินค้า ' + esc(p.sku || p.id) + (p.sold ? ' · ขายแล้ว ' + p.sold + ' ชิ้น' : '') + '</span>' +
+      '<div class="price-box"><span class="price-now">' + baht(p.price) + '</span>' + (d ? '<span class="price-was">' + baht(p.compareAt) + '</span> <span class="badge sale" style="display:inline-block;margin-left:6px">-' + d + '%</span>' : '') +
+        (inst ? '<div class="small" style="margin-top:4px">หรือผ่อน 0% เริ่มต้น <b>' + baht(inst.per) + '</b>/เดือน นาน ' + inst.months + ' เดือน</div>' : '') + '</div>' +
+      (p.colors.length ? '<div class="opt-label">สี: <span class="muted" style="font-weight:400">' + esc(st.color) + '</span></div><div class="chips">' + p.colors.map(function (c) {
+        return '<button class="chip' + (c === st.color ? ' on' : '') + '" data-act="pdpColor" data-v="' + esc(c) + '">' + esc(c) + '</button>';
+      }).join('') + '</div>' : '') +
+      '<div class="opt-label">จำนวน</div><div style="display:flex;align-items:center;gap:12px"><div class="qty"><button data-act="pdpQty" data-d="-1" aria-label="ลด">−</button><input id="pdpQty" type="number" min="1" max="10" value="' + st.qty + '" aria-label="จำนวน"><button data-act="pdpQty" data-d="1" aria-label="เพิ่ม">+</button></div>' +
+        '<span class="small ' + (p.stock > 0 ? 'muted' : '') + '" style="' + (p.stock > 0 ? '' : 'color:var(--bad)') + '">' + (p.stock > 0 ? (p.stock <= 5 ? 'เหลือเพียง ' + p.stock + ' ชิ้น' : 'มีสินค้าพร้อมส่ง') : 'สินค้าหมดชั่วคราว') + '</span></div>' +
+      '<div class="buy-row"><button class="btn ghost" data-act="addCart"' + (p.stock > 0 ? '' : ' disabled') + '>' + icon('cart', 18) + 'ใส่ตะกร้า</button><button class="btn" data-act="buyNow"' + (p.stock > 0 ? '' : ' disabled') + '>ซื้อเลย</button></div>' +
+      '<div class="perks"><div>' + icon('truck', 18) + 'จัดส่งฟรีทั่วประเทศ ภายใน 1-3 วันทำการ</div><div>' + icon('shield', 18) + 'สินค้าแท้ รับประกันศูนย์</div><div>' + icon('star', 18) + 'สมาชิกรับคะแนน ' + Math.floor(p.price / (Number(setting('pointsPerBaht')) || 100)) + ' คะแนน</div></div>' +
+    '</div></div></div>' +
+    '<div class="panel section"><div class="tabs"><button class="' + (st.tab === 'spec' ? 'on' : '') + '" data-act="pdpTab" data-v="spec">สเปกสินค้า</button><button class="' + (st.tab === 'desc' ? 'on' : '') + '" data-act="pdpTab" data-v="desc">รายละเอียด</button>' +
+      (inst ? '<button class="' + (st.tab === 'inst' ? 'on' : '') + '" data-act="pdpTab" data-v="inst">ผ่อนชำระ</button>' : '') + '</div>' +
+      (st.tab === 'spec' ? (p.specs.length ? '<table class="spec-table">' + p.specs.map(function (s) { return '<tr><td>' + esc(s[0]) + '</td><td>' + esc(s[1]) + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">ยังไม่มีข้อมูลสเปก</p>') : '') +
+      (st.tab === 'desc' ? '<div style="white-space:pre-line">' + esc(p.description || 'ยังไม่มีรายละเอียด') + '</div>' : '') +
+      (st.tab === 'inst' && inst ? '<p class="muted small" style="margin-top:0">ตัวอย่างยอดผ่อน 0% ผ่านบัตรเครดิตที่ร่วมรายการ (ยอดจริงขึ้นกับเงื่อนไขธนาคาร)</p><table class="inst-table">' +
+        months.map(function (m) { return '<tr><td>ผ่อน ' + m + ' เดือน</td><td>' + baht(Math.ceil(p.price / m)) + ' / เดือน</td></tr>'; }).join('') + '</table>' : '') +
+    '</div>' +
+    (related.length ? '<section class="section"><div class="sec-head"><h2>สินค้าที่เกี่ยวข้อง</h2></div>' + scrollerHTML(related) + '</section>' : '') +
+  '</div>';
+  $('#view').innerHTML = html;
+}
+
+function addToCart(id, color, qty) {
+  var p = product(id);
+  if (!p || p.stock <= 0) return false;
+  var line = S.cart.find(function (i) { return i.id === id && i.color === color; });
+  var inCart = S.cart.filter(function (i) { return i.id === id; }).reduce(function (s, i) { return s + i.qty; }, 0);
+  if (inCart + qty > p.stock) { toast('สินค้านี้เหลือ ' + p.stock + ' ชิ้น', true); return false; }
+  if (line) line.qty = Math.min(10, line.qty + qty); else S.cart.push({ id: id, color: color, qty: Math.min(10, qty) });
+  saveCart();
+  return true;
+}
+
+function cartLines() {
+  return S.cart.map(function (l) { var p = product(l.id); return p ? { line: l, p: p } : null; }).filter(Boolean);
+}
+function cartSubtotal() { return cartLines().reduce(function (s, x) { return s + x.p.price * x.line.qty; }, 0); }
+function shippingFee(amount) {
+  var fee = Number(setting('shippingFee')) || 0, min = Number(setting('freeShippingMin')) || 0;
+  if (fee <= 0) return 0;
+  return min > 0 && amount >= min ? 0 : fee;
+}
+
+function viewCart() {
+  // drop items that were removed from the catalog
+  var before = S.cart.length;
+  S.cart = S.cart.filter(function (l) { return product(l.id); });
+  if (S.cart.length !== before) saveCart();
+  var lines = cartLines();
+  if (!lines.length) {
+    $('#view').innerHTML = '<div class="wrap"><div class="panel empty section">' + icon('cart', 48) + '<h2 style="margin:12px 0 6px">ตะกร้าสินค้าว่าง</h2><p>เลือกซื้อสินค้าที่ชอบได้เลย</p><a class="btn" href="#/">เลือกซื้อสินค้า</a></div></div>';
+    return;
+  }
+  var sub = cartSubtotal();
+  $('#view').innerHTML = '<div class="wrap"><div class="crumbs"><a href="#/">หน้าแรก</a> › ตะกร้าสินค้า</div><div class="cart-layout"><div class="panel"><h1 style="font-size:20px">ตะกร้าสินค้า (' + cartCount() + ')</h1>' +
+    lines.map(function (x, i) {
+      var over = x.line.qty > x.p.stock;
+      return '<div class="cart-item"><a class="pic" href="#/p/' + esc(x.p.id) + '">' + productPic(x.p, 0, x.line.color) + '</a>' +
+        '<div><a href="#/p/' + esc(x.p.id) + '" style="font-weight:500">' + esc(x.p.name) + '</a>' + (x.line.color ? '<div class="small muted">สี: ' + esc(x.line.color) + '</div>' : '') +
+          '<div class="price-now" style="font-size:16px">' + baht(x.p.price) + '</div>' + (over ? '<div class="err">เหลือ ' + x.p.stock + ' ชิ้น</div>' : '') + '</div>' +
+        '<div class="act" style="display:flex;align-items:center;gap:10px"><div class="qty"><button data-act="cartQty" data-i="' + i + '" data-d="-1" aria-label="ลด">−</button><input value="' + x.line.qty + '" readonly aria-label="จำนวน"><button data-act="cartQty" data-i="' + i + '" data-d="1" aria-label="เพิ่ม">+</button></div>' +
+          '<button class="icon-btn" data-act="cartDel" data-i="' + i + '" aria-label="ลบ">' + icon('trash', 18) + '</button></div></div>';
+    }).join('') + '</div>' +
+    '<div class="panel summary"><h3 style="margin-bottom:10px">สรุปคำสั่งซื้อ</h3><div class="sum-row"><span>ยอดรวมสินค้า</span><span>' + baht(sub) + '</span></div>' +
+      '<div class="sum-row"><span>ค่าจัดส่ง</span><span>' + (shippingFee(sub) ? baht(shippingFee(sub)) : 'ฟรี') + '</span></div>' +
+      '<div class="sum-row total"><span>ยอดชำระ</span><span>' + baht(sub + shippingFee(sub)) + '</span></div>' +
+      '<p class="small muted">ใช้คูปองและคะแนนได้ในขั้นตอนถัดไป</p><a class="btn block" href="#/checkout">ดำเนินการสั่งซื้อ</a><a class="btn light block" style="margin-top:8px" href="#/">เลือกซื้อสินค้าต่อ</a></div></div></div>';
+}
+
+function checkoutTotals() {
+  var sub = cartSubtotal();
+  var disc = S.checkout.coupon ? S.checkout.coupon.discount : 0;
+  var pv = Number(setting('pointValue')) || 1;
+  var maxPts = S.me ? Math.min(S.me.points, Math.floor((sub - disc) / pv)) : 0;
+  var pts = Math.max(0, Math.min(S.checkout.points || 0, maxPts));
+  var after = sub - disc - pts * pv;
+  var ship = shippingFee(after);
+  return { sub: sub, disc: disc, pts: pts, maxPts: maxPts, ptsValue: pts * pv, ship: ship, total: Math.max(0, after) + ship };
+}
+
+function viewCheckout() {
+  var lines = cartLines();
+  if (!lines.length) return go('#/cart');
+  var me = S.me || {};
+  var t = checkoutTotals();
+  var draft = S.checkoutDraft || {};
+  var val = function (k, d) { return esc(draft[k] != null ? draft[k] : (d || '')); };
+  var myCoupons = S.catalog.coupons.filter(function (c) { return S.collected.indexOf(c.code) >= 0; });
+  $('#view').innerHTML = '<div class="wrap"><div class="crumbs"><a href="#/">หน้าแรก</a> › <a href="#/cart">ตะกร้าสินค้า</a> › ชำระเงิน</div>' +
+    '<div class="cart-layout"><form class="panel" id="checkoutForm" novalidate>' +
+      (S.me ? '' : '<div style="background:var(--accent-soft);border-radius:8px;padding:12px 14px;margin-bottom:16px" class="small"><a class="link" href="#/login?next=checkout">เข้าสู่ระบบ</a> เพื่อรับคะแนนสะสมและใช้คูปองสมาชิก หรือสั่งซื้อแบบไม่เป็นสมาชิกได้เลย</div>') +
+      '<h3 style="margin-bottom:12px">ที่อยู่จัดส่ง</h3><div class="row2"><label class="f"><span>ชื่อ-นามสกุล *</span><input name="name" required value="' + val('name', me.name) + '" autocomplete="name"></label>' +
+      '<label class="f"><span>เบอร์โทรศัพท์ *</span><input name="phone" required inputmode="tel" value="' + val('phone', me.phone) + '" autocomplete="tel"></label></div>' +
+      '<label class="f"><span>อีเมล (สำหรับรับยืนยันคำสั่งซื้อ)</span><input name="email" type="email" value="' + val('email', me.email) + '" autocomplete="email"></label>' +
+      '<label class="f"><span>ที่อยู่ (บ้านเลขที่ ถนน ตำบล อำเภอ จังหวัด รหัสไปรษณีย์) *</span><textarea name="address" required>' + val('address', me.address) + '</textarea></label>' +
+      '<label class="f"><span>หมายเหตุถึงร้าน</span><input name="note" value="' + val('note') + '"></label>' +
+      '<h3 style="margin:18px 0 12px">วิธีชำระเงิน</h3>' + Object.keys(PAYMENTS).map(function (k) {
+        return '<label class="pay-opt' + (S.checkout.payment === k ? ' on' : '') + '"><input type="radio" name="payment" value="' + k + '"' + (S.checkout.payment === k ? ' checked' : '') + '><div><b>' + PAYMENTS[k][0] + '</b><div class="small muted">' + PAYMENTS[k][1] + '</div></div></label>';
+      }).join('') +
+    '</form><div class="panel summary"><h3 style="margin-bottom:10px">สินค้า ' + cartCount() + ' ชิ้น</h3>' +
+      lines.map(function (x) { return '<div class="order-line"><span>' + esc(x.p.name) + (x.line.color ? ' (' + esc(x.line.color) + ')' : '') + ' × ' + x.line.qty + '</span><span>' + baht(x.p.price * x.line.qty) + '</span></div>'; }).join('') +
+      '<div style="border-top:1px solid var(--line);margin:10px 0;padding-top:12px"><b class="small">คูปองส่วนลด</b>' +
+        (S.checkout.coupon
+          ? '<div class="sum-row"><span class="code" style="font-family:monospace;font-weight:700">' + esc(S.checkout.coupon.code) + '</span><button class="link" data-act="removeCoupon">ยกเลิก</button></div>'
+          : '<div style="display:flex;gap:6px;margin-top:6px"><input class="input" id="couponInput" placeholder="กรอกรหัสคูปอง" style="text-transform:uppercase"><button class="btn dark sm" data-act="applyCoupon">ใช้</button></div>' +
+            (myCoupons.length ? '<div class="coupon-pick">' + myCoupons.map(function (c) { return '<button class="chip" data-act="applyCoupon" data-code="' + esc(c.code) + '">' + esc(c.code) + '</button>'; }).join('') + '</div>' : '')) +
+      '</div>' +
+      (S.me && S.me.points > 0 ? '<div style="margin-bottom:10px"><b class="small">ใช้คะแนนสะสม (มี ' + S.me.points.toLocaleString() + ' คะแนน)</b><div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input class="input" type="number" min="0" max="' + t.maxPts + '" id="pointsInput" value="' + (t.pts || '') + '" placeholder="0"><button class="btn light sm" data-act="maxPoints">ใช้สูงสุด</button></div></div>' : '') +
+      '<div class="sum-row"><span>ยอดรวมสินค้า</span><span>' + baht(t.sub) + '</span></div>' +
+      (t.disc ? '<div class="sum-row"><span>ส่วนลดคูปอง</span><span style="color:var(--ok)">-' + baht(t.disc) + '</span></div>' : '') +
+      (t.pts ? '<div class="sum-row"><span>ใช้คะแนน ' + t.pts + ' คะแนน</span><span style="color:var(--ok)">-' + baht(t.ptsValue) + '</span></div>' : '') +
+      '<div class="sum-row"><span>ค่าจัดส่ง</span><span>' + (t.ship ? baht(t.ship) : 'ฟรี') + '</span></div>' +
+      '<div class="sum-row total"><span>ยอดชำระ</span><span>' + baht(t.total) + '</span></div>' +
+      (S.me ? '<p class="small muted" style="margin:4px 0 10px">รับ ' + Math.floor(t.total / (Number(setting('pointsPerBaht')) || 100)) + ' คะแนนเมื่อคำสั่งซื้อสำเร็จ</p>' : '') +
+      '<div class="err" id="checkoutErr"></div><button class="btn block" data-act="placeOrder">ยืนยันการสั่งซื้อ</button>' +
+    '</div></div></div>';
+}
+function saveCheckoutDraft() {
+  var f = $('#checkoutForm');
+  if (!f) return;
+  S.checkoutDraft = { name: f.name.value, phone: f.phone.value, email: f.email.value, address: f.address.value, note: f.note.value };
+}
+
+function viewDone(orderId) {
+  var info = S.lastOrder && S.lastOrder.orderId === orderId ? S.lastOrder : null;
+  $('#view').innerHTML = '<div class="wrap"><div class="panel section" style="max-width:640px;margin:28px auto;text-align:center">' +
+    '<div style="width:64px;height:64px;border-radius:50%;background:#ebfbee;color:var(--ok);display:grid;place-items:center;margin:0 auto 12px">' + icon('shield', 34) + '</div>' +
+    '<h1 style="font-size:24px">สั่งซื้อสำเร็จ ขอบคุณที่ใช้บริการ</h1><p class="muted">เลขที่คำสั่งซื้อ <b style="color:var(--ink)">' + esc(orderId) + '</b></p>' +
+    (info ? '<p>ยอดชำระ <b class="price-now">' + baht(info.total) + '</b></p>' +
+      (info.payment === 'transfer' ? '<div style="background:var(--bg);border-radius:8px;padding:14px;text-align:left" class="small"><b>ชำระเงินโดยโอนเข้าบัญชี</b><br>' + esc(info.bankInfo) + '<br>โอนแล้วแจ้งเลขคำสั่งซื้อทาง LINE ' + esc(setting('lineId')) + ' หรือโทร ' + esc(setting('phone')) + '</div>' : '') +
+      (info.payment === 'card' ? '<p class="small muted">ร้านจะส่งลิงก์ชำระเงินด้วยบัตรเครดิตให้ภายใน 1 ชั่วโมงทำการ</p>' : '') +
+      (info.payment === 'cod' ? '<p class="small muted">ชำระเงินสดกับพนักงานจัดส่งเมื่อได้รับสินค้า</p>' : '') : '') +
+    '<div style="display:flex;gap:8px;justify-content:center;margin-top:18px">' + (S.me ? '<a class="btn light" href="#/account/orders">ดูคำสั่งซื้อของฉัน</a>' : '<a class="btn light" href="#/track">ติดตามคำสั่งซื้อ</a>') + '<a class="btn" href="#/">เลือกซื้อสินค้าต่อ</a></div>' +
+  '</div></div>';
+}
+
+function viewLogin(mode, next) {
+  var reg = mode === 'register';
+  $('#view').innerHTML = '<div class="wrap"><div class="panel auth-box"><h1>' + (reg ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ') + '</h1>' +
+    '<p class="muted small" style="margin:0 0 16px">' + (reg ? 'สมัครฟรี รับคะแนนสะสมทุกการสั่งซื้อ และติดตามคำสั่งซื้อได้ง่าย' : 'ยินดีต้อนรับกลับมา') + '</p>' +
+    '<form id="authForm" data-mode="' + (reg ? 'register' : 'login') + '" data-next="' + esc(next || '') + '">' +
+      (reg ? '<label class="f"><span>ชื่อ-นามสกุล</span><input name="name" required autocomplete="name"></label><label class="f"><span>เบอร์โทรศัพท์</span><input name="phone" inputmode="tel" autocomplete="tel"></label>' : '') +
+      '<label class="f"><span>อีเมล</span><input name="email" type="email" required autocomplete="email"></label>' +
+      '<label class="f"><span>รหัสผ่าน' + (reg ? ' (อย่างน้อย 8 ตัวอักษร)' : '') + '</span><input name="password" type="password" required minlength="' + (reg ? 8 : 1) + '" autocomplete="' + (reg ? 'new-password' : 'current-password') + '"></label>' +
+      '<div class="err" id="authErr"></div><button class="btn block">' + (reg ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ') + '</button></form>' +
+    '<p class="small" style="text-align:center;margin-top:16px">' + (reg ? 'เป็นสมาชิกอยู่แล้ว? <a class="link" href="#/login">เข้าสู่ระบบ</a>' : 'ยังไม่เป็นสมาชิก? <a class="link" href="#/register">สมัครสมาชิก</a>') + '</p>' +
+    (reg ? '' : '<p class="small muted" style="text-align:center">ลืมรหัสผ่าน? ติดต่อร้านที่ ' + esc(setting('phone')) + '</p>') +
+  '</div></div>';
+}
+
+function viewAccount(tab) {
+  if (!S.me) return go('#/login?next=account');
+  tab = tab || 'profile';
+  var me = S.me;
+  var menu = [['profile', 'ข้อมูลส่วนตัว'], ['orders', 'คำสั่งซื้อของฉัน'], ['points', 'คะแนนสะสม'], ['coupons', 'คูปองของฉัน'], ['password', 'เปลี่ยนรหัสผ่าน']];
+  var side = '<div class="panel side-menu"><div style="padding:4px 14px 12px"><b>' + esc(me.name) + '</b><div class="small muted">' + esc(me.email) + '</div><div class="small" style="margin-top:4px;color:var(--accent);font-weight:600">' + me.points.toLocaleString() + ' คะแนน</div></div>' +
+    menu.map(function (m) { return '<a class="' + (tab === m[0] ? 'on' : '') + '" href="#/account/' + m[0] + '">' + m[1] + '</a>'; }).join('') +
+    (me.role === 'admin' ? '<a href="#/admin">หลังร้าน</a>' : '') + '<a href="javascript:void 0" data-act="logout">ออกจากระบบ</a></div>';
+  var body = '<div class="panel" id="acctBody"><div class="boot" style="min-height:200px"><div class="spinner"></div></div></div>';
+  $('#view').innerHTML = '<div class="wrap"><div class="crumbs"><a href="#/">หน้าแรก</a> › บัญชีของฉัน</div><div class="acct-layout">' + side + body + '</div></div>';
+  var box = $('#acctBody');
+  if (tab === 'profile') {
+    box.innerHTML = '<h2 style="font-size:20px;margin-bottom:14px">ข้อมูลส่วนตัว</h2><form id="profileForm" style="max-width:520px">' +
+      '<label class="f"><span>อีเมล</span><input value="' + esc(me.email) + '" disabled></label>' +
+      '<div class="row2"><label class="f"><span>ชื่อ-นามสกุล</span><input name="name" required value="' + esc(me.name) + '"></label><label class="f"><span>เบอร์โทรศัพท์</span><input name="phone" value="' + esc(me.phone) + '"></label></div>' +
+      '<label class="f"><span>ที่อยู่จัดส่งหลัก</span><textarea name="address">' + esc(me.address) + '</textarea></label><button class="btn">บันทึก</button></form>';
+  } else if (tab === 'password') {
+    box.innerHTML = '<h2 style="font-size:20px;margin-bottom:14px">เปลี่ยนรหัสผ่าน</h2><form id="pwForm" style="max-width:420px">' +
+      '<label class="f"><span>รหัสผ่านเดิม</span><input name="current" type="password" required autocomplete="current-password"></label>' +
+      '<label class="f"><span>รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</span><input name="next" type="password" required minlength="8" autocomplete="new-password"></label>' +
+      '<label class="f"><span>ยืนยันรหัสผ่านใหม่</span><input name="confirm" type="password" required autocomplete="new-password"></label><div class="err" id="pwErr"></div><button class="btn">เปลี่ยนรหัสผ่าน</button></form>';
+  } else if (tab === 'coupons') {
+    var mine = S.catalog.coupons.filter(function (c) { return S.collected.indexOf(c.code) >= 0; });
+    box.innerHTML = '<h2 style="font-size:20px;margin-bottom:14px">คูปองของฉัน</h2>' + (mine.length ? '<div class="coupons" style="grid-template-columns:1fr 1fr">' + mine.map(couponHTML).join('') + '</div>' : '<div class="empty">ยังไม่ได้เก็บคูปอง <a class="link" href="#/coupons">ไปเก็บคูปอง</a></div>');
+  } else if (tab === 'orders') {
+    call('myOrders').then(function (orders) {
+      if (!$('#acctBody')) return;
+      $('#acctBody').innerHTML = '<h2 style="font-size:20px;margin-bottom:14px">คำสั่งซื้อของฉัน</h2>' + (orders.length ? orders.map(orderCardHTML).join('') : '<div class="empty">ยังไม่มีคำสั่งซื้อ</div>');
+    }).catch(function (e) { box.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+  } else if (tab === 'points') {
+    call('myPoints').then(function (d) {
+      if (!$('#acctBody')) return;
+      S.me.points = d.balance;
+      $('#acctBody').innerHTML = '<div class="points-hero"><div><div class="small" style="opacity:.8">คะแนนสะสมคงเหลือ</div><b>' + d.balance.toLocaleString() + '</b></div><div class="small" style="text-align:right;opacity:.85">ทุก ' + esc(setting('pointsPerBaht')) + ' บาท = 1 คะแนน<br>1 คะแนน = ' + esc(setting('pointValue')) + ' บาท</div></div>' +
+        '<h3 style="margin:18px 0 8px">ประวัติคะแนน</h3>' + (d.log.length ? '<table class="t">' + d.log.map(function (r) {
+          return '<tr><td class="small muted">' + fmtDate(r.at, true) + '</td><td>' + esc(r.reason) + (r.orderId ? ' <span class="small muted">' + esc(r.orderId) + '</span>' : '') + '</td><td style="text-align:right;font-weight:600;color:' + (r.change > 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (r.change > 0 ? '+' : '') + r.change + '</td></tr>';
+        }).join('') + '</table>' : '<p class="muted">ยังไม่มีประวัติคะแนน</p>');
+    }).catch(function (e) { box.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+  }
+}
+
+function orderCardHTML(o) {
+  return '<div class="order-card"><div class="oh"><div><b>' + esc(o.orderId) + '</b> <span class="small muted">' + fmtDate(o.createdAt, true) + '</span></div><span class="status st-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span></div>' +
+    '<div class="ob">' + o.items.map(function (it) { return '<div class="order-line"><span>' + esc(it.name) + (it.color ? ' (' + esc(it.color) + ')' : '') + ' × ' + it.qty + '</span><span>' + baht(it.price * it.qty) + '</span></div>'; }).join('') +
+      (o.discount ? '<div class="order-line muted"><span>ส่วนลด ' + esc(o.couponCode) + '</span><span>-' + baht(o.discount) + '</span></div>' : '') +
+      (o.pointsUsed ? '<div class="order-line muted"><span>ใช้คะแนน</span><span>-' + o.pointsUsed + '</span></div>' : '') +
+      '<div class="order-line" style="border-top:1px solid var(--line);margin-top:4px;padding-top:8px"><span>' + esc((PAYMENTS[o.payment] || [o.payment])[0]) + (o.trackingNo ? ' · เลขพัสดุ <b>' + esc(o.trackingNo) + '</b>' : '') + '</span><b>' + baht(o.total) + '</b></div></div></div>';
+}
+
+function viewTrack() {
+  $('#view').innerHTML = '<div class="wrap"><div class="panel auth-box"><h1>ติดตามคำสั่งซื้อ</h1><p class="muted small" style="margin:0 0 16px">กรอกเลขคำสั่งซื้อและเบอร์โทรที่ใช้สั่งซื้อ</p>' +
+    '<form id="trackForm"><label class="f"><span>เลขคำสั่งซื้อ</span><input name="orderId" required placeholder="เช่น PB2612191234" style="text-transform:uppercase"></label>' +
+    '<label class="f"><span>เบอร์โทรศัพท์</span><input name="phone" required inputmode="tel"></label><div class="err" id="trackErr"></div><button class="btn block">ตรวจสอบ</button></form><div id="trackResult" style="margin-top:16px"></div></div></div>';
+}
+
+var PAGES = {
+  shipping: ['การจัดส่ง', '<p>จัดส่งฟรีทั่วประเทศ ไม่มีขั้นต่ำ (ค่าจัดส่งปรับได้ในหลังร้าน)</p><h3>ระยะเวลาจัดส่ง</h3><p>กรุงเทพฯ และปริมณฑล 1-2 วันทำการ ต่างจังหวัด 2-4 วันทำการ หลังยืนยันการชำระเงิน</p><h3>ติดตามพัสดุ</h3><p>เมื่อจัดส่งแล้ว เลขพัสดุจะแสดงในหน้าคำสั่งซื้อของคุณ</p>'],
+  warranty: ['การรับประกันสินค้า', '<p>สินค้าทุกชิ้นเป็นของแท้ รับประกันศูนย์ตามเงื่อนไขของแต่ละแบรนด์</p><h3>การเคลมสินค้า</h3><p>ติดต่อร้านพร้อมเลขคำสั่งซื้อ ร้านจะช่วยประสานงานกับศูนย์บริการให้</p>'],
+  returns: ['เปลี่ยนและคืนสินค้า', '<p>เปลี่ยนหรือคืนสินค้าได้ภายใน 7 วันหลังได้รับสินค้า หากสินค้ามีปัญหาจากการผลิตหรือส่งผิดรุ่น</p><ul><li>สินค้าและอุปกรณ์ต้องครบกล่อง</li><li>แจ้งร้านพร้อมรูปถ่ายและเลขคำสั่งซื้อ</li><li>คืนเงินภายใน 7-14 วันทำการ</li></ul>'],
+  installment: ['ผ่อนชำระ', '<p>ผ่อน 0% นานสูงสุด 10 เดือน สำหรับสินค้าราคา 3,000 บาทขึ้นไป ผ่านบัตรเครดิตที่ร่วมรายการ</p><p>เลือกวิธีชำระ "บัตรเครดิต / ผ่อนชำระ" ตอนสั่งซื้อ ร้านจะส่งลิงก์ชำระเงินให้</p>'],
+  points: ['สมาชิกและคะแนนสะสม', '<p>สมัครสมาชิกฟรี รับคะแนนทุกการสั่งซื้อ</p><ul><li>ทุก 100 บาท รับ 1 คะแนน (คะแนนเข้าเมื่อคำสั่งซื้อสำเร็จ)</li><li>1 คะแนน ใช้เป็นส่วนลดได้ 1 บาท</li><li>ดูคะแนนและประวัติได้ที่ บัญชีของฉัน</li></ul>'],
+  about: ['รู้จักเรา', '<p>ร้านจำหน่ายมือถือ แท็บเล็ต และแกดเจ็ตของแท้ พร้อมบริการหลังการขาย (แก้ไขข้อความนี้ได้ในโค้ด App.html ส่วน PAGES)</p>'],
+  privacy: ['นโยบายความเป็นส่วนตัว', '<p>ร้านเก็บชื่อ เบอร์โทร อีเมล และที่อยู่ เพื่อใช้จัดส่งสินค้าและติดต่อเรื่องคำสั่งซื้อเท่านั้น ไม่เปิดเผยต่อบุคคลอื่นนอกจากผู้ให้บริการขนส่ง</p><p>รหัสผ่านถูกเก็บแบบเข้ารหัสทางเดียว ร้านไม่สามารถเห็นรหัสผ่านของคุณได้</p><p>ขอแก้ไขหรือลบข้อมูลได้โดยติดต่อร้าน</p>'],
+  contact: ['ติดต่อเรา', '']
+};
+function viewPage(slug) {
+  var pg = PAGES[slug];
+  if (!pg) return viewNotFound();
+  var body = slug === 'contact'
+    ? '<p>โทร: ' + esc(setting('phone')) + '</p><p>อีเมล: ' + esc(setting('email')) + '</p><p>LINE: ' + esc(setting('lineId')) + '</p>' + (setting('address') ? '<p>ที่อยู่: ' + esc(setting('address')) + '</p>' : '')
+    : pg[1];
+  $('#view').innerHTML = '<div class="wrap"><div class="crumbs"><a href="#/">หน้าแรก</a> › ' + esc(pg[0]) + '</div><div class="panel page-content"><h1>' + esc(pg[0]) + '</h1>' + body + '</div></div>';
+}
+function viewNotFound() {
+  $('#view').innerHTML = '<div class="wrap"><div class="panel empty section"><h2>ไม่พบหน้าที่ต้องการ</h2><p><a class="btn" href="#/">กลับหน้าแรก</a></p></div></div>';
+}
+
+// ---------- router ----------
+function parseHash() {
+  var h = location.hash.replace(/^#\/?/, '');
+  var q = '';
+  var qi = h.indexOf('?');
+  if (qi >= 0) { q = h.slice(qi + 1); h = h.slice(0, qi); }
+  var params = {};
+  q.split('&').forEach(function (kv) { if (!kv) return; var p = kv.split('='); params[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); });
+  return { parts: h.split('/').filter(Boolean).map(decodeURIComponent), params: params };
+}
+
+function route() {
+  if (!S.catalog) return;
+  clearInterval(S.heroTimer);
+  document.body.classList.remove('drawer-open');
+  var r = parseHash();
+  var a = r.parts[0] || '', b = r.parts[1];
+  if (a === 'admin') {
+    if (!S.me || S.me.role !== 'admin') return go('#/login?next=admin');
+    return Admin.render(b || 'dashboard');
+  }
+  if (!$('#store')) renderChrome();
+  $all('.nav [data-nav]').forEach(function (el) { el.classList.toggle('active', el.getAttribute('data-nav') === a); });
+  var title = setting('storeName');
+  if (a === '') viewHome();
+  else if (a === 'c') viewListing({ key: 'c' + b, title: catName(b), filter: function (p) { return p.category === b; } });
+  else if (a === 'brand') viewListing({ key: 'b' + b, title: brandName(b), hideBrand: true, filter: function (p) { return p.brand === b; } });
+  else if (a === 'search') {
+    var term = (b || '').toLowerCase();
+    viewListing({ key: 's' + term, title: 'ผลการค้นหา "' + (b || '') + '"', filter: function (p) {
+      return (p.name + ' ' + brandName(p.brand) + ' ' + catName(p.category) + ' ' + p.tags + ' ' + p.sku).toLowerCase().indexOf(term) >= 0;
+    } });
+  }
+  else if (a === 'promotions') viewListing({ key: 'promo', title: 'โปรโมชั่น', sort: 'off', filter: function (p) { return discountPct(p) > 0; } });
+  else if (a === 'new') viewListing({ key: 'new', title: 'สินค้าใหม่', sort: 'new', filter: function (p) { return p.isNew; } });
+  else if (a === 'best') viewListing({ key: 'best', title: 'สินค้าขายดี', filter: function (p) { return p.isBestSeller; } });
+  else if (a === 'brands') viewBrands();
+  else if (a === 'coupons') viewCoupons();
+  else if (a === 'p') { viewProduct(b); var pp = product(b); if (pp) title = pp.name + ' | ' + title; }
+  else if (a === 'cart') viewCart();
+  else if (a === 'checkout') viewCheckout();
+  else if (a === 'done') viewDone(b);
+  else if (a === 'login') S.me ? go('#/account') : viewLogin('login', r.params.next);
+  else if (a === 'register') S.me ? go('#/account') : viewLogin('register', r.params.next);
+  else if (a === 'account') viewAccount(b);
+  else if (a === 'track') viewTrack();
+  else if (a === 'page') viewPage(b);
+  else viewNotFound();
+  document.title = title;
+  if (a !== 'p' || !S.keepScroll) window.scrollTo(0, 0);
+  S.keepScroll = false;
+}
+
+// ---------- events ----------
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-act]');
+  if (!el) return;
+  var act = el.getAttribute('data-act');
+  var h = Handlers[act];
+  if (h) { e.preventDefault(); h(el, e); }
+});
+
+var Handlers = {
+  drawer: function () { document.body.classList.toggle('drawer-open'); },
+  scroll: function (el) { var t = el.parentNode.querySelector('.track'); t.scrollBy({ left: t.clientWidth * 0.8 * Number(el.getAttribute('data-dir')), behavior: 'smooth' }); },
+  hero: function (el) { moveHero(Number(el.getAttribute('data-dir'))); startHero(); },
+  heroDot: function (el) { moveHero(0, Number(el.getAttribute('data-i'))); startHero(); },
+  collect: function (el) {
+    var code = el.getAttribute('data-code');
+    if (S.collected.indexOf(code) < 0) S.collected.push(code);
+    localStorage.setItem('pb_coupons', JSON.stringify(S.collected));
+    el.textContent = 'เก็บแล้ว'; el.disabled = true; el.classList.add('light');
+    toast('เก็บคูปอง ' + code + ' แล้ว ใช้ได้ตอนชำระเงิน');
+  },
+  toggleFilter: function () { $('#filters').classList.toggle('open'); },
+  clearFilter: function () { S.listFilter.brands = []; S.listFilter.min = ''; S.listFilter.max = ''; S.listFilter.inStock = false; S.listingRerender(); },
+  pdpImg: function (el) { S.pdp.img = Number(el.getAttribute('data-i')); S.keepScroll = true; viewProduct(S.pdp.id); },
+  pdpColor: function (el) { S.pdp.color = el.getAttribute('data-v'); viewProduct(S.pdp.id); },
+  pdpTab: function (el) { S.pdp.tab = el.getAttribute('data-v'); viewProduct(S.pdp.id); },
+  pdpQty: function (el) {
+    var p = product(S.pdp.id);
+    S.pdp.qty = Math.max(1, Math.min(Math.min(10, p.stock || 1), S.pdp.qty + Number(el.getAttribute('data-d'))));
+    $('#pdpQty').value = S.pdp.qty;
+  },
+  addCart: function () { if (addToCart(S.pdp.id, S.pdp.color, S.pdp.qty)) toast('เพิ่มลงตะกร้าแล้ว'); },
+  buyNow: function () { if (addToCart(S.pdp.id, S.pdp.color, S.pdp.qty)) go('#/cart'); },
+  cartQty: function (el) {
+    var line = S.cart[Number(el.getAttribute('data-i'))];
+    var p = product(line.id);
+    var next = line.qty + Number(el.getAttribute('data-d'));
+    if (next < 1) return;
+    if (next > 10 || next > p.stock) { toast('สั่งได้สูงสุด ' + Math.min(10, p.stock) + ' ชิ้น', true); return; }
+    line.qty = next; saveCart(); viewCart();
+  },
+  cartDel: function (el) { S.cart.splice(Number(el.getAttribute('data-i')), 1); saveCart(); viewCart(); },
+  applyCoupon: function (el) {
+    var code = (el.getAttribute('data-code') || ($('#couponInput') && $('#couponInput').value) || '').trim().toUpperCase();
+    if (!code) return;
+    saveCheckoutDraft();
+    el.disabled = true;
+    call('checkCoupon', { code: code, items: S.cart }).then(function (r) {
+      S.checkout.coupon = r; toast('ใช้คูปอง ' + r.code + ' ลด ' + baht(r.discount)); viewCheckout();
+    }).catch(function (err) { el.disabled = false; toast(err.message, true); });
+  },
+  removeCoupon: function () { saveCheckoutDraft(); S.checkout.coupon = null; viewCheckout(); },
+  maxPoints: function () { saveCheckoutDraft(); S.checkout.points = 1e9; S.checkout.points = checkoutTotals().maxPts; viewCheckout(); },
+  placeOrder: function (el) {
+    var f = $('#checkoutForm');
+    saveCheckoutDraft();
+    var d = S.checkoutDraft;
+    var errBox = $('#checkoutErr');
+    if (!d.name.trim() || d.phone.replace(/\D/g, '').length < 9 || !d.address.trim()) { errBox.textContent = 'กรุณากรอกชื่อ เบอร์โทร (อย่างน้อย 9 หลัก) และที่อยู่ให้ครบ'; f.reportValidity(); return; }
+    errBox.textContent = '';
+    el.disabled = true; el.textContent = 'กำลังสั่งซื้อ...';
+    var t = checkoutTotals();
+    call('placeOrder', {
+      items: S.cart, name: d.name, phone: d.phone, email: d.email, address: d.address, note: d.note,
+      payment: S.checkout.payment, couponCode: S.checkout.coupon ? S.checkout.coupon.code : '', pointsUsed: t.pts
+    }).then(function (res) {
+      S.lastOrder = res;
+      S.cart = []; saveCart();
+      if (S.checkout.coupon) {
+        S.collected = S.collected.filter(function (c) { return c !== S.checkout.coupon.code; });
+        localStorage.setItem('pb_coupons', JSON.stringify(S.collected));
+      }
+      S.checkout = { coupon: null, points: 0, payment: 'transfer' };
+      S.checkoutDraft = null;
+      go('#/done/' + res.orderId);
+      // pull fresh stock and points in the background
+      call('bootstrap').then(function (b) { S.catalog = b.catalog; if (b.me) S.me = b.me; renderChrome(); });
+    }).catch(function (err) {
+      el.disabled = false; el.textContent = 'ยืนยันการสั่งซื้อ';
+      errBox.textContent = err.message;
+    });
+  },
+  logout: function () {
+    call('logout').catch(function () {});
+    setSession('', null);
+    toast('ออกจากระบบแล้ว');
+    go('#/');
+  },
+  closeModal: function () { closeModal(); }
+};
+
+document.addEventListener('change', function (e) {
+  var t = e.target;
+  var f = t.getAttribute('data-f');
+  if (f && S.listFilter) {
+    if (f === 'brand') {
+      var set = S.listFilter.brands;
+      var i = set.indexOf(t.value);
+      if (t.checked && i < 0) set.push(t.value); else if (!t.checked && i >= 0) set.splice(i, 1);
+    } else if (f === 'min') S.listFilter.min = t.value;
+    else if (f === 'max') S.listFilter.max = t.value;
+    else if (f === 'stock') S.listFilter.inStock = t.checked;
+    else if (f === 'sort') S.listFilter.sort = t.value;
+    var open = $('#filters') && $('#filters').classList.contains('open');
+    S.listingRerender();
+    if (open) $('#filters').classList.add('open');
+    return;
+  }
+  if (t.name === 'payment') { saveCheckoutDraft(); S.checkout.payment = t.value; viewCheckout(); return; }
+  if (t.id === 'pointsInput') { saveCheckoutDraft(); S.checkout.points = Math.max(0, Math.floor(Number(t.value) || 0)); viewCheckout(); return; }
+  if (t.id === 'pdpQty') {
+    var p = product(S.pdp.id);
+    S.pdp.qty = Math.max(1, Math.min(Math.min(10, p.stock || 1), Math.floor(Number(t.value) || 1)));
+    t.value = S.pdp.qty;
+  }
+});
+
+document.addEventListener('submit', function (e) {
+  var form = e.target;
+  var id = form.id;
+  if (!Forms[id]) return;
+  e.preventDefault();
+  Forms[id](form);
+});
+
+function busy(form, on, label) {
+  var btn = form.querySelector('button:not([type=button]):last-of-type') || form.querySelector('button');
+  if (!btn) return;
+  if (on) { btn.dataset.label = btn.textContent; btn.textContent = label || 'กำลังดำเนินการ...'; btn.disabled = true; }
+  else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
+}
+
+var Forms = {
+  searchForm: function (f) { var q = f.q.value.trim(); if (q) go('#/search/' + encodeURIComponent(q)); },
+  newsForm: function (f) {
+    busy(f, true, '...');
+    call('subscribe', { email: f.email.value }).then(function () { f.reset(); toast('สมัครรับข่าวสารเรียบร้อย'); })
+      .catch(function (e) { toast(e.message, true); }).then(function () { busy(f, false); });
+  },
+  authForm: function (f) {
+    var mode = f.getAttribute('data-mode');
+    var next = f.getAttribute('data-next');
+    var payload = { email: f.email.value, password: f.password.value };
+    if (mode === 'register') { payload.name = f.name.value; payload.phone = f.phone.value; }
+    $('#authErr').textContent = '';
+    busy(f, true);
+    call(mode, payload).then(function (r) {
+      setSession(r.token, r.me);
+      toast(mode === 'register' ? 'สมัครสมาชิกเรียบร้อย' : 'เข้าสู่ระบบแล้ว');
+      go(next ? '#/' + next : (r.me.role === 'admin' && mode === 'login' ? '#/admin' : '#/account'));
+    }).catch(function (e) { busy(f, false); $('#authErr').textContent = e.message; });
+  },
+  profileForm: function (f) {
+    busy(f, true);
+    call('updateProfile', { name: f.name.value, phone: f.phone.value, address: f.address.value })
+      .then(function (me) { S.me = me; renderChrome(); toast('บันทึกข้อมูลแล้ว'); viewAccount('profile'); })
+      .catch(function (e) { busy(f, false); toast(e.message, true); });
+  },
+  pwForm: function (f) {
+    if (f.next.value !== f.confirm.value) { $('#pwErr').textContent = 'รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน'; return; }
+    busy(f, true);
+    call('changePassword', { current: f.current.value, next: f.next.value })
+      .then(function () { f.reset(); busy(f, false); $('#pwErr').textContent = ''; toast('เปลี่ยนรหัสผ่านแล้ว'); })
+      .catch(function (e) { busy(f, false); $('#pwErr').textContent = e.message; });
+  },
+  trackForm: function (f) {
+    busy(f, true);
+    $('#trackErr').textContent = '';
+    call('trackOrder', { orderId: f.orderId.value, phone: f.phone.value })
+      .then(function (o) { busy(f, false); $('#trackResult').innerHTML = orderCardHTML(o); })
+      .catch(function (e) { busy(f, false); $('#trackErr').textContent = e.message; $('#trackResult').innerHTML = ''; });
+  }
+};
+
+// ---------- modal (shared with admin) ----------
+function openModal(title, body, foot, wide) {
+  var m = $('#modal');
+  m.innerHTML = '<div class="box' + (wide ? ' wide' : '') + '" role="dialog" aria-modal="true"><div class="m-head"><h3>' + esc(title) + '</h3><button class="icon-btn" data-act="closeModal" aria-label="ปิด">' + icon('close') + '</button></div>' +
+    '<div class="m-body">' + body + '</div>' + (foot ? '<div class="m-foot">' + foot + '</div>' : '') + '</div>';
+  m.hidden = false;
+}
+function closeModal() { var m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+$('#modal').addEventListener('mousedown', function (e) { if (e.target.id === 'modal') closeModal(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
+
+// ---------- start ----------
+window.addEventListener('hashchange', route);
+call('bootstrap').then(function (d) {
+  S.catalog = d.catalog;
+  S.me = d.me;
+  if (S.token && !d.me) setSession('', null);
+  renderChrome();
+  route();
+}).catch(function (e) {
+  $('#app').innerHTML = '<div class="wrap"><div class="panel empty section"><h2>เปิดร้านไม่สำเร็จ</h2><p>' + esc(e.message) + '</p><button class="btn" onclick="location.reload()">ลองใหม่</button></div></div>';
+});
+</script>

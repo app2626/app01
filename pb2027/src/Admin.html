@@ -1,0 +1,537 @@
+<script>
+// Back office. Every action is checked again on the server (role = admin).
+var Admin = (function () {
+  var A = { tab: 'dashboard', data: {}, q: '', status: '', edit: null };
+
+  function truthy(v) { return v === true || String(v).toLowerCase() === 'true' || v === 1 || v === '1'; }
+  function iconOptions() { return ['phone', 'tablet', 'watch', 'audio', 'accessory', 'gadget', 'tag', 'star', 'tool', 'card', 'truck']; }
+
+  var ENT = {
+    products: {
+      sheet: 'Products', key: 'id', title: 'สินค้า', single: 'สินค้า',
+      search: function (r) { return [r.name, r.sku, r.brand, r.category].join(' '); },
+      cols: [
+        ['', function (r) { var p = toProduct(r); return '<div class="thumb">' + productPic(p) + '</div>'; }],
+        ['สินค้า', function (r) { return '<b>' + esc(r.name) + '</b><div class="small muted">' + esc(r.sku || r.id) + ' · ' + esc(brandName(String(r.brand))) + ' · ' + esc(catName(String(r.category))) + '</div>'; }],
+        ['ราคา', function (r) { return baht(r.price) + (Number(r.compareAt) > Number(r.price) ? '<div class="small muted" style="text-decoration:line-through">' + baht(r.compareAt) + '</div>' : ''); }],
+        ['สต็อก', function (r) { var s = Number(r.stock) || 0; return '<b style="color:' + (s <= 0 ? 'var(--bad)' : s <= 3 ? 'var(--warn)' : 'inherit') + '">' + s + '</b>'; }],
+        ['ขายแล้ว', function (r) { return Number(r.sold) || 0; }],
+        ['แสดง', function (r) { return activeToggle('products', r); }]
+      ],
+      fields: function () {
+        return [
+          { k: 'name', label: 'ชื่อสินค้า', req: true, full: true },
+          { k: 'sku', label: 'รหัสสินค้า (SKU)' },
+          { k: 'brand', label: 'แบรนด์', type: 'select', options: (A.data.Brands || []).map(function (b) { return [b.id, b.name]; }) },
+          { k: 'category', label: 'หมวดหมู่', type: 'select', options: (A.data.Categories || []).map(function (c) { return [c.id, c.name]; }) },
+          { k: 'price', label: 'ราคาขาย (บาท)', type: 'number', req: true },
+          { k: 'compareAt', label: 'ราคาก่อนลด (เว้นว่างถ้าไม่ลด)', type: 'number' },
+          { k: 'stock', label: 'จำนวนในสต็อก', type: 'number' },
+          { k: 'images', label: 'รูปสินค้า', type: 'images', full: true },
+          { k: 'colors', label: 'สี (บรรทัดละ 1 สี)', type: 'textarea' },
+          { k: 'specs', label: 'สเปก (บรรทัดละ 1 ข้อ เช่น หน้าจอ: 6.7 นิ้ว)', type: 'textarea' },
+          { k: 'description', label: 'รายละเอียดสินค้า', type: 'textarea', full: true },
+          { k: 'tags', label: 'คำค้นเพิ่มเติม', full: true },
+          { k: 'isNew', label: 'สินค้าใหม่', type: 'bool' },
+          { k: 'isBestSeller', label: 'สินค้าขายดี', type: 'bool' },
+          { k: 'active', label: 'แสดงในร้าน', type: 'bool' }
+        ];
+      }
+    },
+    banners: {
+      sheet: 'Banners', key: 'id', title: 'แบนเนอร์หน้าแรก', single: 'แบนเนอร์',
+      search: function (r) { return r.title; },
+      cols: [
+        ['ลำดับ', function (r) { return esc(r.sort); }],
+        ['แบนเนอร์', function (r) {
+          return '<div style="display:flex;gap:10px;align-items:center"><div style="width:120px;height:40px;border-radius:6px;overflow:hidden;background:' + esc(r.color || '#333') + '">' + (r.image ? '<img src="' + esc(r.image) + '" style="width:100%;height:100%;object-fit:cover" alt="">' : '') + '</div><div><b>' + esc(r.title) + '</b><div class="small muted">' + esc(r.subtitle) + '</div></div></div>';
+        }],
+        ['ลิงก์', function (r) { return '<span class="small">' + esc(r.link) + '</span>'; }],
+        ['แสดง', function (r) { return activeToggle('banners', r); }]
+      ],
+      fields: function () {
+        return [
+          { k: 'title', label: 'หัวข้อ (แสดงเมื่อไม่มีรูป)', full: true },
+          { k: 'subtitle', label: 'ข้อความรอง', full: true },
+          { k: 'image', label: 'รูปแบนเนอร์ (แนะนำ 1200x380)', type: 'image', full: true },
+          { k: 'link', label: 'ลิงก์ เช่น #/c/phone หรือ #/p/P001' },
+          { k: 'color', label: 'สีพื้นหลัง (เมื่อไม่มีรูป)', type: 'color' },
+          { k: 'sort', label: 'ลำดับ', type: 'number' },
+          { k: 'active', label: 'แสดงในร้าน', type: 'bool' }
+        ];
+      }
+    },
+    coupons: {
+      sheet: 'Coupons', key: 'code', title: 'คูปองส่วนลด', single: 'คูปอง',
+      search: function (r) { return r.code + ' ' + r.name; },
+      cols: [
+        ['รหัส', function (r) { return '<b style="font-family:monospace">' + esc(r.code) + '</b><div class="small muted">' + esc(r.name) + '</div>'; }],
+        ['ส่วนลด', function (r) { return r.type === 'percent' ? esc(r.value) + '%' + (Number(r.maxDiscount) ? ' (สูงสุด ' + baht(r.maxDiscount) + ')' : '') : baht(r.value); }],
+        ['ขั้นต่ำ', function (r) { return Number(r.minSpend) ? baht(r.minSpend) : '-'; }],
+        ['ใช้แล้ว', function (r) { return (Number(r.used) || 0) + (Number(r.usageLimit) ? ' / ' + r.usageLimit : ''); }],
+        ['หมดอายุ', function (r) { return r.endAt ? fmtDate(r.endAt) : '-'; }],
+        ['เปิดใช้', function (r) { return activeToggle('coupons', r); }]
+      ],
+      fields: function () {
+        return [
+          { k: 'code', label: 'รหัสคูปอง (ภาษาอังกฤษ/ตัวเลข)', req: true, lockOnEdit: true },
+          { k: 'name', label: 'ชื่อคูปอง' },
+          { k: 'description', label: 'คำอธิบาย', full: true },
+          { k: 'type', label: 'ประเภท', type: 'select', options: [['fixed', 'ลดเป็นบาท'], ['percent', 'ลดเป็น %']] },
+          { k: 'value', label: 'มูลค่าส่วนลด', type: 'number', req: true },
+          { k: 'minSpend', label: 'ยอดซื้อขั้นต่ำ', type: 'number' },
+          { k: 'maxDiscount', label: 'ลดสูงสุด (สำหรับ %)', type: 'number' },
+          { k: 'startAt', label: 'เริ่มใช้ได้', type: 'date' },
+          { k: 'endAt', label: 'ใช้ได้ถึง', type: 'date' },
+          { k: 'usageLimit', label: 'จำนวนสิทธิ์ทั้งหมด (0 = ไม่จำกัด)', type: 'number' },
+          { k: 'perMember', label: 'สิทธิ์ต่อสมาชิก (0 = ไม่จำกัด ไม่ต้องล็อกอิน)', type: 'number' },
+          { k: 'active', label: 'เปิดใช้งาน', type: 'bool' }
+        ];
+      }
+    },
+    categories: {
+      sheet: 'Categories', key: 'id', title: 'หมวดหมู่', single: 'หมวดหมู่',
+      search: function (r) { return r.name; },
+      cols: [
+        ['ลำดับ', function (r) { return esc(r.sort); }],
+        ['หมวดหมู่', function (r) { return '<span style="display:inline-flex;gap:8px;align-items:center">' + icon(r.icon || 'tag', 18) + '<b>' + esc(r.name) + '</b></span>'; }],
+        ['รหัส', function (r) { return '<span class="small muted">' + esc(r.id) + '</span>'; }],
+        ['สินค้า', function (r) { return (A.data.Products || []).filter(function (p) { return String(p.category) === String(r.id); }).length; }],
+        ['แสดง', function (r) { return activeToggle('categories', r); }]
+      ],
+      fields: function () {
+        return [
+          { k: 'id', label: 'รหัส (ใช้ในลิงก์ เช่น phone)', req: true, lockOnEdit: true },
+          { k: 'name', label: 'ชื่อหมวดหมู่', req: true },
+          { k: 'icon', label: 'ไอคอน', type: 'select', options: iconOptions().map(function (i) { return [i, i]; }) },
+          { k: 'sort', label: 'ลำดับ', type: 'number' },
+          { k: 'active', label: 'แสดงในร้าน', type: 'bool' }
+        ];
+      }
+    },
+    brands: {
+      sheet: 'Brands', key: 'id', title: 'แบรนด์', single: 'แบรนด์',
+      search: function (r) { return r.name; },
+      cols: [
+        ['ลำดับ', function (r) { return esc(r.sort); }],
+        ['แบรนด์', function (r) { return r.logo ? '<img src="' + esc(r.logo) + '" style="height:28px" alt="' + esc(r.name) + '">' : '<b>' + esc(r.name) + '</b>'; }],
+        ['รหัส', function (r) { return '<span class="small muted">' + esc(r.id) + '</span>'; }],
+        ['สินค้า', function (r) { return (A.data.Products || []).filter(function (p) { return String(p.brand) === String(r.id); }).length; }],
+        ['แสดง', function (r) { return activeToggle('brands', r); }]
+      ],
+      fields: function () {
+        return [
+          { k: 'id', label: 'รหัส (ใช้ในลิงก์ เช่น samsung)', req: true, lockOnEdit: true },
+          { k: 'name', label: 'ชื่อแบรนด์', req: true },
+          { k: 'logo', label: 'โลโก้ (ไม่บังคับ)', type: 'image', full: true },
+          { k: 'sort', label: 'ลำดับ', type: 'number' },
+          { k: 'active', label: 'แสดงในร้าน', type: 'bool' }
+        ];
+      }
+    }
+  };
+
+  var MENU = [['dashboard', 'ภาพรวม'], ['orders', 'คำสั่งซื้อ'], ['products', 'สินค้า'], ['banners', 'แบนเนอร์'], ['coupons', 'คูปอง'],
+    ['categories', 'หมวดหมู่'], ['brands', 'แบรนด์'], ['members', 'สมาชิก'], ['settings', 'ตั้งค่าร้าน']];
+
+  function toProduct(r) {
+    return { name: r.name, category: String(r.category), colors: String(r.colors || '').split('\n'), images: String(r.images || '').split('\n').filter(Boolean) };
+  }
+  function activeToggle(ent, r) {
+    var id = r[ENT[ent].key];
+    return '<label class="toggle"><input type="checkbox" data-adm="toggleActive" data-ent="' + ent + '" data-id="' + esc(id) + '"' + (truthy(r.active) ? ' checked' : '') + '><span></span></label>';
+  }
+
+  function shell(inner) {
+    var name = setting('storeName');
+    $('#app').innerHTML = '<div class="admin"><aside><a class="logo" href="#/"><span class="mark">' + esc(name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'PB') + '</span>หลังร้าน</a>' +
+      MENU.map(function (m) { return '<a class="' + (A.tab === m[0] ? 'on' : '') + '" href="#/admin/' + m[0] + '">' + m[1] + '</a>'; }).join('') +
+      '<a href="#/">กลับหน้าร้าน</a></aside><div class="content" id="admContent">' + inner + '</div></div>';
+  }
+  function loading() { return '<div class="boot" style="min-height:300px"><div class="spinner"></div></div>'; }
+  function content(html) { var c = $('#admContent'); if (c) c.innerHTML = html; }
+  function fail(e) { content('<div class="panel"><div class="err">' + esc(e.message) + '</div></div>'); }
+
+  function load(sheets) {
+    return Promise.all(sheets.map(function (s) {
+      return call('list', { sheet: s }).then(function (rows) { A.data[s] = rows; });
+    }));
+  }
+
+  function render(tab) {
+    if (A.tab !== tab) { A.q = ''; A.status = A.nextStatus || ''; }
+    A.nextStatus = '';
+    A.tab = tab;
+    document.title = 'หลังร้าน | ' + setting('storeName');
+    window.scrollTo(0, 0);
+    shell(loading());
+    if (tab === 'dashboard') return dashboard();
+    if (tab === 'orders') return load(['Orders']).then(ordersView).catch(fail);
+    if (tab === 'members') return load(['Members']).then(membersView).catch(fail);
+    if (tab === 'settings') return settingsView();
+    if (ENT[tab]) {
+      var sheets = ['Products', 'Brands', 'Categories'];
+      if (sheets.indexOf(ENT[tab].sheet) < 0) sheets.push(ENT[tab].sheet);
+      return load(sheets).then(function () { listView(tab); }).catch(fail);
+    }
+    content('<div class="panel">ไม่พบหน้านี้</div>');
+  }
+
+  // ----- dashboard -----
+  function dashboard() {
+    call('dashboard').then(function (d) {
+      var max = Math.max.apply(null, d.days.map(function (x) { return x.total; }).concat([1]));
+      content('<div class="a-head"><h1>ภาพรวมร้าน</h1><button class="btn light sm" data-adm="reload">รีเฟรช</button></div>' +
+        '<div class="kpis">' +
+          kpi('ยอดขายรวม', baht(d.revenue)) + kpi('คำสั่งซื้อ', d.orders.toLocaleString()) + kpi('ยอดเฉลี่ยต่อออเดอร์', baht(d.avg)) + kpi('สมาชิก', d.members.toLocaleString()) +
+        '</div>' +
+        '<div class="kpis">' + ['pending', 'paid', 'packing', 'shipped'].map(function (s) {
+          return '<a class="kpi" href="#/admin/orders" data-status="' + s + '"><span class="status st-' + s + '">' + STATUS[s] + '</span><div class="v">' + (d.statusCount[s] || 0) + '</div></a>';
+        }).join('') + '</div>' +
+        '<div class="dash-grid"><div class="panel"><h3>ยอดขาย 14 วันล่าสุด</h3><div class="bars">' + d.days.map(function (x) {
+          return '<div class="bar" title="' + x.day + ': ' + baht(x.total) + ' (' + x.orders + ' ออเดอร์)"><span>' + (x.total ? Math.round(x.total / 1000) + 'k' : '') + '</span><i style="height:' + (x.total / max * 100) + '%"></i><span>' + x.day.slice(8) + '</span></div>';
+        }).join('') + '</div></div>' +
+        '<div class="panel"><h3 style="margin-bottom:8px">สินค้าขายดี</h3>' + (d.top.length ? d.top.map(function (t, i) {
+          return '<div class="order-line"><span>' + (i + 1) + '. ' + esc(t.name) + '</span><span class="muted">' + t.qty + ' ชิ้น</span></div>';
+        }).join('') : '<p class="muted">ยังไม่มียอดขาย</p>') +
+          '<h3 style="margin:16px 0 8px">สต็อกใกล้หมด</h3>' + (d.lowStock.length ? d.lowStock.map(function (p) {
+            return '<div class="order-line"><span>' + esc(p.name) + '</span><b style="color:' + (p.stock <= 0 ? 'var(--bad)' : 'var(--warn)') + '">' + p.stock + '</b></div>';
+          }).join('') : '<p class="muted">สต็อกปกติทุกรายการ</p>') + '</div></div>' +
+        '<div class="table-wrap"><table class="t"><thead><tr><th>คำสั่งซื้อล่าสุด</th><th>ลูกค้า</th><th>ยอด</th><th>สถานะ</th></tr></thead><tbody>' +
+          (d.recent.length ? d.recent.map(function (o) {
+            return '<tr class="click" data-adm="openOrder" data-id="' + esc(o.orderId) + '"><td><b>' + esc(o.orderId) + '</b><div class="small muted">' + fmtDate(o.createdAt, true) + '</div></td><td>' + esc(o.name) + '</td><td>' + baht(o.total) + '</td><td><span class="status st-' + esc(o.status) + '">' + esc(STATUS[o.status]) + '</span></td></tr>';
+          }).join('') : '<tr><td colspan="4" class="muted">ยังไม่มีคำสั่งซื้อ</td></tr>') + '</tbody></table></div>');
+      A.data.Orders = null;
+    }).catch(fail);
+  }
+  function kpi(label, v) { return '<div class="kpi"><span class="small muted">' + label + '</span><div class="v">' + v + '</div></div>'; }
+
+  // ----- orders -----
+  function ordersView() {
+    var rows = (A.data.Orders || []).filter(function (o) {
+      if (A.status && o.status !== A.status) return false;
+      if (A.q && (o.orderId + ' ' + o.name + ' ' + o.phone + ' ' + o.email).toLowerCase().indexOf(A.q.toLowerCase()) < 0) return false;
+      return true;
+    });
+    content('<div class="a-head"><h1>คำสั่งซื้อ</h1><button class="btn light sm" data-adm="reload">รีเฟรช</button></div>' +
+      '<div class="a-filters"><input class="input" placeholder="ค้นหาเลขคำสั่งซื้อ ชื่อ เบอร์โทร" data-adm-q value="' + esc(A.q) + '">' +
+      '<select class="input" data-adm-status><option value="">ทุกสถานะ</option>' + Object.keys(STATUS).map(function (s) {
+        return '<option value="' + s + '"' + (A.status === s ? ' selected' : '') + '>' + STATUS[s] + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="table-wrap"><table class="t"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ลูกค้า</th><th>สินค้า</th><th>ยอด</th><th>ชำระ</th><th>สถานะ</th></tr></thead><tbody>' +
+      (rows.length ? rows.map(function (o) {
+        return '<tr class="click" data-adm="openOrder" data-id="' + esc(o.orderId) + '"><td><b>' + esc(o.orderId) + '</b></td><td class="small">' + fmtDate(o.createdAt, true) + '</td>' +
+          '<td>' + esc(o.name) + '<div class="small muted">' + esc(o.phone) + (o.memberId ? ' · สมาชิก' : '') + '</div></td><td class="small">' + o.items.reduce(function (s, i) { return s + i.qty; }, 0) + ' ชิ้น</td>' +
+          '<td><b>' + baht(o.total) + '</b></td><td class="small">' + esc((PAYMENTS[o.payment] || [o.payment])[0]) + '</td><td><span class="status st-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span></td></tr>';
+      }).join('') : '<tr><td colspan="7" class="muted" style="text-align:center;padding:30px">ไม่พบคำสั่งซื้อ</td></tr>') +
+      '</tbody></table></div>');
+  }
+
+  function openOrder(id) {
+    var o = (A.data.Orders || []).find(function (x) { return x.orderId === id; });
+    if (!o) {
+      return load(['Orders']).then(function () { if ((A.data.Orders || []).some(function (x) { return x.orderId === id; })) openOrder(id); }).catch(function (e) { toast(e.message, true); });
+    }
+    var body = '<div class="row2"><div><div class="small muted">ลูกค้า</div><b>' + esc(o.name) + '</b><div>' + esc(o.phone) + '</div><div class="small">' + esc(o.email) + '</div>' + (o.memberId ? '<div class="small muted">สมาชิก ' + esc(o.memberId) + '</div>' : '<div class="small muted">ไม่ได้เป็นสมาชิก</div>') + '</div>' +
+      '<div><div class="small muted">ที่อยู่จัดส่ง</div><div style="white-space:pre-line">' + esc(o.address) + '</div>' + (o.note ? '<div class="small" style="margin-top:6px"><b>หมายเหตุ:</b> ' + esc(o.note) + '</div>' : '') + '</div></div>' +
+      '<div style="margin:16px 0;border-top:1px solid var(--line);padding-top:10px">' + o.items.map(function (it) {
+        return '<div class="order-line"><span>' + esc(it.name) + (it.color ? ' (' + esc(it.color) + ')' : '') + ' <span class="muted">× ' + it.qty + '</span></span><span>' + baht(it.price * it.qty) + '</span></div>';
+      }).join('') +
+      '<div class="order-line muted"><span>ยอดสินค้า</span><span>' + baht(o.subtotal) + '</span></div>' +
+      (o.discount ? '<div class="order-line muted"><span>คูปอง ' + esc(o.couponCode) + '</span><span>-' + baht(o.discount) + '</span></div>' : '') +
+      (o.pointsUsed ? '<div class="order-line muted"><span>ใช้คะแนน ' + o.pointsUsed + '</span><span>-' + baht(o.pointsUsed * (Number(setting('pointValue')) || 1)) + '</span></div>' : '') +
+      '<div class="order-line muted"><span>ค่าจัดส่ง</span><span>' + (o.shipping ? baht(o.shipping) : 'ฟรี') + '</span></div>' +
+      '<div class="order-line" style="font-size:17px"><b>ยอดชำระ (' + esc((PAYMENTS[o.payment] || [o.payment])[0]) + ')</b><b class="price-now">' + baht(o.total) + '</b></div></div>' +
+      '<div class="row2"><label class="f"><span>สถานะ</span><select id="ordStatus"' + (o.status === 'cancelled' ? ' disabled' : '') + '>' + Object.keys(STATUS).map(function (s) {
+        return '<option value="' + s + '"' + (o.status === s ? ' selected' : '') + '>' + STATUS[s] + '</option>';
+      }).join('') + '</select></label><label class="f"><span>เลขพัสดุ</span><input id="ordTrack" value="' + esc(o.trackingNo) + '"></label></div>' +
+      '<p class="small muted" style="margin:0">ยกเลิกแล้วระบบคืนสต็อก คืนสิทธิ์คูปอง และคืนคะแนนที่ใช้ให้อัตโนมัติ · คะแนนสะสม ' + o.pointsEarned + ' คะแนน จะเข้าบัญชีลูกค้าเมื่อสถานะเป็น "สำเร็จ"</p>';
+    openModal('คำสั่งซื้อ ' + o.orderId + ' · ' + fmtDate(o.createdAt, true), body,
+      '<button class="btn light" data-act="closeModal">ปิด</button><button class="btn" data-adm="saveOrder" data-id="' + esc(o.orderId) + '"' + (o.status === 'cancelled' ? ' disabled' : '') + '>บันทึก</button>', true);
+  }
+
+  function saveOrder(el) {
+    var id = el.getAttribute('data-id');
+    var status = $('#ordStatus').value;
+    var o = A.data.Orders.find(function (x) { return x.orderId === id; });
+    if (status === 'cancelled' && o.status !== 'cancelled' && !el.dataset.confirm) {
+      el.dataset.confirm = '1'; el.textContent = 'กดอีกครั้งเพื่อยืนยันการยกเลิก'; el.classList.add('dark'); return;
+    }
+    el.disabled = true;
+    call('setOrderStatus', { orderId: id, status: status, trackingNo: $('#ordTrack').value }).then(function (upd) {
+      var i = A.data.Orders.findIndex(function (x) { return x.orderId === id; });
+      A.data.Orders[i] = upd;
+      closeModal(); toast('บันทึกคำสั่งซื้อแล้ว');
+      if (A.tab === 'orders') ordersView(); else dashboard();
+      if (status === 'cancelled') refreshCatalog();
+    }).catch(function (e) { el.disabled = false; toast(e.message, true); });
+  }
+
+  // ----- generic list / form -----
+  function listView(tab) {
+    var ent = ENT[tab];
+    var rows = (A.data[ent.sheet] || []).filter(function (r) { return !A.q || ent.search(r).toLowerCase().indexOf(A.q.toLowerCase()) >= 0; });
+    if (rows.length && 'sort' in rows[0]) rows = rows.slice().sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); });
+    content('<div class="a-head"><h1>' + ent.title + ' <span class="muted" style="font-size:15px;font-weight:400">(' + (A.data[ent.sheet] || []).length + ')</span></h1><button class="btn" data-adm="new">+ เพิ่ม' + ent.single + '</button></div>' +
+      '<div class="a-filters"><input class="input" placeholder="ค้นหา" data-adm-q value="' + esc(A.q) + '"></div>' +
+      '<div class="table-wrap"><table class="t"><thead><tr>' + ent.cols.map(function (c) { return '<th>' + c[0] + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' +
+      (rows.length ? rows.map(function (r) {
+        var id = r[ent.key];
+        return '<tr class="click" data-adm="edit" data-id="' + esc(id) + '">' + ent.cols.map(function (c) { return '<td>' + c[1](r) + '</td>'; }).join('') +
+          '<td style="text-align:right;white-space:nowrap"><button class="btn light sm" data-adm="edit" data-id="' + esc(id) + '">แก้ไข</button></td></tr>';
+      }).join('') : '<tr><td colspan="' + (ent.cols.length + 1) + '" class="muted" style="text-align:center;padding:30px">ไม่มีข้อมูล</td></tr>') +
+      '</tbody></table></div>');
+  }
+
+  function fieldHTML(f, rec, isEdit) {
+    var v = rec[f.k];
+    var style = f.full ? ' style="grid-column:1 / -1"' : '';
+    var lock = f.lockOnEdit && isEdit ? ' disabled' : '';
+    if (f.type === 'bool') {
+      return '<label class="check"' + style + '><input type="checkbox" name="' + f.k + '"' + (truthy(v) || (v === undefined && f.k === 'active') ? ' checked' : '') + '>' + f.label + '</label>';
+    }
+    var input;
+    if (f.type === 'select') {
+      input = '<select name="' + f.k + '"' + lock + '><option value="">- เลือก -</option>' + f.options.map(function (o) {
+        return '<option value="' + esc(o[0]) + '"' + (String(v) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+      }).join('') + '</select>';
+    } else if (f.type === 'textarea') {
+      input = '<textarea name="' + f.k + '">' + esc(v) + '</textarea>';
+    } else if (f.type === 'images' || f.type === 'image') {
+      var list = String(v || '').split('\n').filter(Boolean);
+      input = '<textarea name="' + f.k + '" placeholder="วางลิงก์รูป บรรทัดละ 1 รูป หรือกดอัปโหลด" style="min-height:' + (f.type === 'image' ? 50 : 70) + 'px">' + esc(list.join('\n')) + '</textarea>' +
+        '<div class="img-list" data-preview="' + f.k + '">' + previewHTML(list, f.k) + '</div>' +
+        '<label class="btn light sm" style="margin-top:8px">อัปโหลดรูปจากเครื่อง<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-upload="' + f.k + '" data-single="' + (f.type === 'image' ? 1 : 0) + '"' + (f.type === 'images' ? ' multiple' : '') + '></label>';
+    } else if (f.type === 'date') {
+      input = '<input type="date" name="' + f.k + '" value="' + esc(v ? String(v).slice(0, 10) : '') + '">';
+    } else if (f.type === 'color') {
+      input = '<input type="color" name="' + f.k + '" value="' + esc(v || '#1f3a5f') + '" style="height:42px;padding:4px">';
+    } else {
+      input = '<input name="' + f.k + '"' + (f.type === 'number' ? ' type="number" step="any"' : '') + (f.req ? ' required' : '') + lock + ' value="' + esc(v) + '">';
+    }
+    return '<label class="f"' + style + '><span>' + f.label + (f.req ? ' *' : '') + '</span>' + input + '</label>';
+  }
+  function previewHTML(list, k) {
+    return list.map(function (src, i) { return '<div class="it"><img src="' + esc(src) + '" alt=""><button type="button" data-adm="rmImg" data-k="' + k + '" data-i="' + i + '" aria-label="ลบรูป">×</button></div>'; }).join('');
+  }
+
+  function openForm(tab, id) {
+    var ent = ENT[tab];
+    var rec = id != null ? (A.data[ent.sheet] || []).find(function (r) { return String(r[ent.key]) === String(id); }) : null;
+    var isEdit = !!rec;
+    rec = rec || (tab === 'coupons' ? { type: 'fixed', active: true } : { active: true });
+    A.edit = { tab: tab, id: isEdit ? rec[ent.key] : null };
+    var body = '<form id="admForm" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">' + ent.fields().map(function (f) { return fieldHTML(f, rec, isEdit); }).join('') + '</form>';
+    openModal((isEdit ? 'แก้ไข' : 'เพิ่ม') + ent.single, body,
+      (isEdit ? '<button class="btn light" style="margin-right:auto;color:var(--bad)" data-adm="del">ลบ</button>' : '') +
+      '<button class="btn light" data-act="closeModal">ยกเลิก</button><button class="btn" data-adm="save">บันทึก</button>', true);
+  }
+
+  function saveForm(el) {
+    var ent = ENT[A.edit.tab];
+    var form = $('#admForm');
+    if (!form.reportValidity()) return;
+    var rec = {};
+    ent.fields().forEach(function (f) {
+      var input = form.elements[f.k];
+      if (!input) return;
+      if (f.type === 'bool') rec[f.k] = input.checked;
+      else if (f.type === 'number') rec[f.k] = input.value === '' ? '' : Number(input.value);
+      else if (f.type === 'images' || f.type === 'image') rec[f.k] = input.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, f.type === 'image' ? 1 : 20).join('\n');
+      else rec[f.k] = input.value.trim();
+    });
+    if (A.edit.id != null) rec[ent.key] = A.edit.id;
+    el.disabled = true;
+    call('save', { sheet: ent.sheet, record: rec }).then(function () {
+      closeModal(); toast('บันทึกแล้ว');
+      return Promise.all([load([ent.sheet]), refreshCatalog()]);
+    }).then(function () { listView(A.edit.tab); })
+      .catch(function (e) { el.disabled = false; toast(e.message, true); });
+  }
+
+  function delForm(el) {
+    if (!el.dataset.confirm) { el.dataset.confirm = '1'; el.textContent = 'กดอีกครั้งเพื่อยืนยันการลบ'; return; }
+    var ent = ENT[A.edit.tab];
+    el.disabled = true;
+    call('remove', { sheet: ent.sheet, id: A.edit.id }).then(function () {
+      closeModal(); toast('ลบแล้ว');
+      return Promise.all([load([ent.sheet]), refreshCatalog()]);
+    }).then(function () { listView(A.edit.tab); })
+      .catch(function (e) { el.disabled = false; toast(e.message, true); });
+  }
+
+  function toggleActive(input) {
+    var entName = input.getAttribute('data-ent');
+    var ent = ENT[entName];
+    var id = input.getAttribute('data-id');
+    var rec = {};
+    rec[ent.key] = id;
+    rec.active = input.checked;
+    input.disabled = true;
+    call('save', { sheet: ent.sheet, record: rec }).then(function () {
+      var r = A.data[ent.sheet].find(function (x) { return String(x[ent.key]) === id; });
+      if (r) r.active = input.checked;
+      input.disabled = false;
+      toast(input.checked ? 'เปิดแสดงแล้ว' : 'ซ่อนแล้ว');
+      refreshCatalog();
+    }).catch(function (e) { input.checked = !input.checked; input.disabled = false; toast(e.message, true); });
+  }
+
+  function uploadFiles(input) {
+    var k = input.getAttribute('data-upload');
+    var single = input.getAttribute('data-single') === '1';
+    var files = Array.prototype.slice.call(input.files || []);
+    if (!files.length) return;
+    var ta = $('#admForm').elements[k];
+    var label = input.parentNode;
+    label.firstChild.textContent = 'กำลังอัปโหลด...';
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        if (file.size > 4 * 1024 * 1024) throw new Error(file.name + ' ใหญ่เกิน 4MB');
+        return new Promise(function (res, rej) {
+          var fr = new FileReader();
+          fr.onload = function () { res(String(fr.result).split(',')[1]); };
+          fr.onerror = function () { rej(new Error('อ่านไฟล์ไม่ได้')); };
+          fr.readAsDataURL(file);
+        }).then(function (b64) {
+          return call('uploadImage', { data: b64, name: file.name, mimeType: file.type });
+        }).then(function (url) {
+          var list = single ? [] : ta.value.split('\n').filter(Boolean);
+          list.push(url);
+          ta.value = list.join('\n');
+          refreshPreview(k);
+        });
+      });
+    });
+    chain.then(function () { toast('อัปโหลดรูปแล้ว'); })
+      .catch(function (e) { toast(e.message, true); })
+      .then(function () { label.firstChild.textContent = 'อัปโหลดรูปจากเครื่อง'; input.value = ''; });
+  }
+  function refreshPreview(k) {
+    var ta = $('#admForm').elements[k];
+    var box = $('[data-preview="' + k + '"]');
+    if (box) box.innerHTML = previewHTML(ta.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean), k);
+  }
+
+  // ----- members -----
+  function membersView() {
+    var rows = (A.data.Members || []).filter(function (m) { return !A.q || (m.name + ' ' + m.email + ' ' + m.phone).toLowerCase().indexOf(A.q.toLowerCase()) >= 0; });
+    content('<div class="a-head"><h1>สมาชิก <span class="muted" style="font-size:15px;font-weight:400">(' + (A.data.Members || []).length + ')</span></h1></div>' +
+      '<div class="a-filters"><input class="input" placeholder="ค้นหาชื่อ อีเมล เบอร์โทร" data-adm-q value="' + esc(A.q) + '"></div>' +
+      '<div class="table-wrap"><table class="t"><thead><tr><th>สมาชิก</th><th>เบอร์โทร</th><th>คะแนน</th><th>สิทธิ์</th><th>สมัครเมื่อ</th><th></th></tr></thead><tbody>' +
+      (rows.length ? rows.map(function (m) {
+        return '<tr><td><b>' + esc(m.name) + '</b><div class="small muted">' + esc(m.email) + '</div></td><td>' + esc(m.phone) + '</td><td><b>' + (m.points || 0).toLocaleString() + '</b></td>' +
+          '<td>' + (m.role === 'admin' ? '<span class="status st-paid">แอดมิน</span>' : '<span class="status st-cancelled">สมาชิก</span>') + '</td><td class="small">' + fmtDate(m.createdAt) + '</td>' +
+          '<td style="text-align:right;white-space:nowrap"><button class="btn light sm" data-adm="points" data-id="' + esc(m.id) + '">ปรับคะแนน</button> ' +
+          (m.id === (S.me && S.me.id) ? '' : '<button class="btn light sm" data-adm="role" data-id="' + esc(m.id) + '" data-role="' + (m.role === 'admin' ? 'member' : 'admin') + '">' + (m.role === 'admin' ? 'ถอดแอดมิน' : 'ตั้งเป็นแอดมิน') + '</button>') + '</td></tr>';
+      }).join('') : '<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">ไม่พบสมาชิก</td></tr>') + '</tbody></table></div>');
+  }
+
+  // ----- settings -----
+  var SETTING_FIELDS = [
+    ['storeName', 'ชื่อร้าน'], ['tagline', 'คำโปรยร้าน'], ['announcement', 'ข้อความแถบบนสุด'], ['phone', 'เบอร์โทร'], ['email', 'อีเมลร้าน'],
+    ['lineId', 'LINE ID (เช่น @pbmobile)'], ['facebook', 'ลิงก์ Facebook'], ['instagram', 'ลิงก์ Instagram'], ['address', 'ที่อยู่ร้าน'],
+    ['shippingFee', 'ค่าจัดส่ง (0 = ส่งฟรี)'], ['freeShippingMin', 'ส่งฟรีเมื่อซื้อครบ (0 = ไม่ใช้)'], ['pointsPerBaht', 'ทุกกี่บาทได้ 1 คะแนน'],
+    ['pointValue', '1 คะแนน มีค่ากี่บาท'], ['maxInstallmentMonths', 'ผ่อนสูงสุดกี่เดือน'], ['bankInfo', 'บัญชีสำหรับโอนเงิน']
+  ];
+  function settingsView() {
+    var s = S.catalog.settings;
+    content('<div class="a-head"><h1>ตั้งค่าร้าน</h1></div><form class="panel" id="settingsForm" style="max-width:760px;display:grid;grid-template-columns:1fr 1fr;gap:0 14px">' +
+      SETTING_FIELDS.map(function (f) {
+        var full = ['tagline', 'announcement', 'address', 'bankInfo'].indexOf(f[0]) >= 0;
+        return '<label class="f"' + (full ? ' style="grid-column:1 / -1"' : '') + '><span>' + f[1] + '</span><input name="' + f[0] + '" value="' + esc(s[f[0]]) + '"></label>';
+      }).join('') + '<div style="grid-column:1 / -1"><button class="btn">บันทึกการตั้งค่า</button></div></form>');
+  }
+
+  // ----- events -----
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('.toggle')) return;
+    var el = e.target.closest('[data-adm]');
+    if (!el || el.tagName === 'INPUT') return;
+    var act = el.getAttribute('data-adm');
+    e.preventDefault();
+    e.stopPropagation();
+    var id = el.getAttribute('data-id');
+    if (act === 'reload') render(A.tab);
+    else if (act === 'openOrder') openOrder(id);
+    else if (act === 'saveOrder') saveOrder(el);
+    else if (act === 'new') openForm(A.tab, null);
+    else if (act === 'edit') openForm(A.tab, id);
+    else if (act === 'save') saveForm(el);
+    else if (act === 'del') delForm(el);
+    else if (act === 'rmImg') {
+      var k = el.getAttribute('data-k');
+      var ta = $('#admForm').elements[k];
+      var list = ta.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+      list.splice(Number(el.getAttribute('data-i')), 1);
+      ta.value = list.join('\n');
+      refreshPreview(k);
+    }
+    else if (act === 'points') {
+      var m = A.data.Members.find(function (x) { return x.id === id; });
+      openModal('ปรับคะแนน ' + m.name, '<p class="muted" style="margin-top:0">คะแนนปัจจุบัน <b>' + m.points + '</b></p><form id="ptsForm" data-id="' + esc(id) + '"><label class="f"><span>เพิ่ม/ลด (ใส่ค่าติดลบเพื่อหักคะแนน)</span><input name="change" type="number" required></label><label class="f"><span>เหตุผล</span><input name="reason" required></label></form>',
+        '<button class="btn light" data-act="closeModal">ยกเลิก</button><button class="btn" data-adm="savePoints">บันทึก</button>');
+    }
+    else if (act === 'savePoints') {
+      var f = $('#ptsForm');
+      if (!f.reportValidity()) return;
+      el.disabled = true;
+      call('adjustPoints', { memberId: f.getAttribute('data-id'), change: Number(f.change.value), reason: f.reason.value }).then(function (upd) {
+        var mm = A.data.Members.find(function (x) { return x.id === upd.id; });
+        mm.points = upd.points; closeModal(); toast('ปรับคะแนนแล้ว'); membersView();
+      }).catch(function (err) { el.disabled = false; toast(err.message, true); });
+    }
+    else if (act === 'role') {
+      if (!el.dataset.confirm) { el.dataset.confirm = '1'; el.textContent = 'ยืนยัน?'; return; }
+      el.disabled = true;
+      call('setRole', { memberId: id, role: el.getAttribute('data-role') }).then(function () {
+        var mm = A.data.Members.find(function (x) { return x.id === id; });
+        mm.role = el.getAttribute('data-role'); toast('เปลี่ยนสิทธิ์แล้ว'); membersView();
+      }).catch(function (err) { el.disabled = false; toast(err.message, true); });
+    }
+  }, true);
+
+  document.addEventListener('click', function (e) {
+    var k = e.target.closest('a.kpi[data-status]');
+    if (k) A.nextStatus = k.getAttribute('data-status');
+  }, true);
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.getAttribute('data-adm') === 'toggleActive') return toggleActive(t);
+    if (t.hasAttribute('data-upload')) return uploadFiles(t);
+    if (t.hasAttribute('data-adm-status')) { A.status = t.value; ordersView(); }
+    if (t.form && t.form.id === 'admForm' && (t.name === 'images' || t.name === 'image' || t.name === 'logo')) refreshPreview(t.name);
+  });
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t.hasAttribute('data-adm-q')) return;
+    A.q = t.value;
+    clearTimeout(A.qt);
+    A.qt = setTimeout(function () {
+      var pos = t.selectionStart;
+      if (A.tab === 'orders') ordersView(); else if (A.tab === 'members') membersView(); else listView(A.tab);
+      var again = $('[data-adm-q]');
+      if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    }, 200);
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f.id === 'settingsForm') {
+      e.preventDefault();
+      var data = {};
+      SETTING_FIELDS.forEach(function (x) { data[x[0]] = f.elements[x[0]].value.trim(); });
+      var btn = f.querySelector('button');
+      btn.disabled = true;
+      call('saveSettings', { settings: data }).then(function () { return refreshCatalog(); })
+        .then(function () { btn.disabled = false; toast('บันทึกการตั้งค่าแล้ว'); })
+        .catch(function (err) { btn.disabled = false; toast(err.message, true); });
+    } else if (f.id === 'admForm' || f.id === 'ptsForm') {
+      e.preventDefault();
+    }
+  });
+
+  return { render: render };
+})();
+</script>
