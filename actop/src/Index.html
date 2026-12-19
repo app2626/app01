@@ -16,7 +16,6 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/1.13.4/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/responsive/2.4.1/css/responsive.bootstrap5.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.3/dist/sweetalert2.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -171,20 +170,20 @@
 
 
         /* แถบหัวด้านบน */
-        .app-header-bar { background: var(--navy) !important; border-radius: var(--organic-radius) !important; color: #fff; padding: 10px 16px !important; box-shadow: var(--leaf-shadow); }
+        .app-header-bar { background: var(--navy) !important; color: #fff; }
         .app-header-bar h3, .app-header-bar h3.text-primary { color: #fff !important; font-weight: 600 !important; }
         .app-header-bar h3 .text-gold { color: var(--brand-orange) !important; }
         .app-header-badge { background: rgba(255,255,255,0.08) !important; color: #E9EBEC !important; border: 1px solid rgba(255,255,255,0.14); border-radius: var(--organic-radius) !important; font-weight: 500; }
 
         /* แท็บหลัก: แถบขาวมุมเหลี่ยมเล็ก active เป็นม่วงคราม */
-        #myTab { background: #fff !important; border-radius: var(--organic-radius) !important; border: 1px solid var(--border-gray); }
+        #myTab { background: #fff !important; }
         .nav-pills .nav-item .nav-link { border-radius: var(--organic-radius-sm); border: none; transition: all 0.2s; color: #6C757D; background: transparent; margin-bottom: 0; box-shadow: none !important; padding: 9px 14px; font-weight: 500 !important; }
         .nav-pills .nav-item .nav-link:hover { color: var(--gold); background: var(--gold-light); }
         .tab-form, .tab-data, .tab-dash, .tab-deep, .tab-daily, .tab-track, .tab-transfer, .tab-settings { border-color: transparent !important; color: #6C757D !important; background: transparent !important; }
         .tab-form.active, .tab-data.active, .tab-dash.active, .tab-deep.active, .tab-daily.active, .tab-track.active, .tab-transfer.active, .tab-settings.active { background: var(--gold) !important; color: #fff !important; box-shadow: 0 2px 6px rgba(75,56,179,0.35) !important; }
 
         [data-theme="dark"] .app-header-bar { background: #15142E !important; }
-        [data-theme="dark"] #myTab { background: #212529 !important; border-color: #2E343A; }
+        [data-theme="dark"] #myTab { border-color: #2E343A; }
         [data-theme="dark"] .nav-pills .nav-item .nav-link { color: #ADB5BD; }
         [data-theme="dark"] .nav-pills .nav-item .nav-link:hover { color: #fff; background: rgba(75,56,179,0.25); }
         [data-theme="dark"] .tab-form, [data-theme="dark"] .tab-data, [data-theme="dark"] .tab-dash, [data-theme="dark"] .tab-deep, [data-theme="dark"] .tab-daily, [data-theme="dark"] .tab-track, [data-theme="dark"] .tab-transfer, [data-theme="dark"] .tab-settings { color: #ADB5BD !important; }
@@ -204,19 +203,18 @@
         .text-danger { color: var(--muted-red) !important; }
         .text-info { color: #299CDB !important; }
         .border-primary { border-color: var(--gold) !important; }
-        .border-danger { border-color: var(--muted-red) !important; }
         .border-info { border-color: #299CDB !important; }
         .btn-primary { background-color: var(--accent-blue) !important; border-color: var(--accent-blue) !important; color: #fff !important; }
         .btn-primary:hover, .btn-primary:focus { background-color: var(--accent-blue-dark) !important; border-color: var(--accent-blue-dark) !important; color: #fff !important; }
-        .btn-success { background-color: var(--muted-green) !important; border-color: var(--muted-green) !important; color: #fff !important; }
-        .btn-success:hover, .btn-success:focus { background-color: #099885 !important; border-color: #099885 !important; color: #fff !important; }
+        .btn-success { color: #fff !important; }
+        .btn-success:hover, .btn-success:focus { color: #fff !important; }
         .btn-outline-primary { color: #3577F1 !important; border-color: #3577F1 !important; }
         .btn-outline-primary:hover { background-color: #3577F1 !important; color: #fff !important; }
 
         /* ปุ่ม */
         .btn { border-radius: 4.8px; box-shadow: 0 3px 3px rgba(56,65,74,0.1); transition: box-shadow 0.15s ease, background-color 0.15s ease; }
         .btn:hover { box-shadow: 0 5px 10px rgba(56,65,74,0.18); }
-        .btn.btn-remove-row, .btn-close { border-radius: 50%; }
+        .btn.btn-remove-row { border-radius: 50%; }
         .form-control, .form-select, .input-group-text { border-radius: var(--organic-radius-sm) !important; border-color: #CED4DA; }
         .form-control:focus, .form-select:focus { border-color: #A59BDB; box-shadow: 0 0 0 0.2rem rgba(75,56,179,0.15); }
         .badge { border-radius: 4px; font-weight: 600; }
@@ -298,20 +296,19 @@
         :root { --sidebar-w: 250px; }
         #myTab { position: fixed; top: 0; left: 0; bottom: 0; width: var(--sidebar-w); z-index: 1040; margin: 0 !important; padding: 0 0 16px !important; flex-direction: column; flex-wrap: nowrap; overflow-y: auto; border: 0 !important; border-right: 1px solid var(--border-gray) !important; border-radius: 0 !important; box-shadow: 1px 0 6px rgba(56,65,74,0.08); transition: transform 0.25s ease; }
         #myTab .nav-item { margin: 0 !important; width: 100%; }
-        #myTab .sidebar-brand { display: flex; align-items: center; gap: 10px; height: 70px; padding: 0 20px; border-bottom: 1px solid var(--border-gray); margin-bottom: 8px !important; color: var(--navy); font-weight: 700; font-size: 17px; letter-spacing: 0.3px; }
+        #myTab .sidebar-brand { display: flex; align-items: center; gap: 10px; padding: 0 20px; border-bottom: 1px solid var(--border-gray); margin-bottom: 8px !important; color: var(--navy); font-weight: 700; font-size: 17px; letter-spacing: 0.3px; }
         #myTab .sidebar-brand .brand-mark { padding: 4px 7px; border-radius: var(--organic-radius-sm); background: var(--gold); color: #fff; font-size: 12px; letter-spacing: .05em; }
         .login-logo { display: inline-block; background: var(--gold); color: #fff; font-weight: 700; font-size: 15px; letter-spacing: .06em; padding: 6px 12px; border-radius: var(--organic-radius-sm); margin-bottom: 10px; }
         #myTab .sidebar-brand small { display: block; font-size: 10px; font-weight: 500; color: #878A99; letter-spacing: 0.6px; text-transform: uppercase; margin-top: -2px; }
-        #myTab .sidebar-caption { padding: 14px 20px 6px; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #878A99; }
-        #myTab .nav-link { width: 100%; text-align: left; border-radius: 0 !important; padding: 11px 20px !important; display: flex; align-items: center; gap: 10px; border-left: 3px solid transparent !important; font-weight: 500 !important; font-size: 13px !important; white-space: normal; }
+        #myTab .sidebar-caption { color: #878A99; }
+        #myTab .nav-link { width: 100%; text-align: left; border-radius: 0 !important; display: flex; align-items: center; gap: 10px; white-space: normal; }
         #myTab .nav-link i { width: 18px; text-align: center; font-size: 14px; flex: 0 0 18px; }
         .tab-count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--brand-orange); color: #fff; font-size: 11px; font-weight: 600; line-height: 20px; text-align: center; }
-        #myTab .nav-link:hover { background: #F3F3F9 !important; color: var(--gold) !important; }
-        #myTab .nav-link.active { background: var(--gold-light) !important; color: var(--gold) !important; box-shadow: none !important; border-left-color: var(--brand-orange) !important; font-weight: 600 !important; }
+        #myTab .nav-link:hover { color: var(--gold) !important; }
+        #myTab .nav-link.active { box-shadow: none !important; border-left-color: var(--brand-orange) !important; }
         [data-theme="dark"] #myTab { background: #212529 !important; box-shadow: none; border-right-color: #2E343A !important; }
         [data-theme="dark"] #myTab .sidebar-brand { color: #fff; border-bottom-color: #2E343A; }
-        [data-theme="dark"] #myTab .nav-link:hover { background: rgba(75,56,179,0.2) !important; color: #fff !important; }
-        [data-theme="dark"] #myTab .nav-link.active { background: rgba(75,56,179,0.3) !important; color: #fff !important; }
+        [data-theme="dark"] #myTab .nav-link:hover { color: #fff !important; }
 
         /* topbar ชิดขอบเมนูซ้าย เมนูตัวเล็ก ตัวที่เลือกเป็นสีม่วง */
         .container-fluid.mt-3 { margin-top: 0 !important; padding: 0 !important; }
@@ -343,7 +340,6 @@
             .app-header-bar h3 { font-size: 15px !important; }
         }
     </style>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
 
