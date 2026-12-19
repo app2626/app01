@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ACT SAMSUNG System | ระบบบริหารจัดการ ACT</title>
-    <meta name="theme-color" content="#1C1C36">
+    <title>ACT SAMSUNG</title>
+    <meta name="theme-color" content="#0B1E4F">
     <meta name="robots" content="noindex, nofollow">
     <script>
         (function() {
@@ -15,10 +15,10 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234B38B3'/%3E%3Cpath d='M16 6l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V9z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12.5 16l2.5 2.5 4.5-5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231428A0'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial,sans-serif' font-size='12' font-weight='700' fill='white'%3EACT%3C/text%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/1.13.4/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/responsive/2.4.1/css/responsive.bootstrap5.min.css" rel="stylesheet">
@@ -28,15 +28,14 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
     <style>
-        /* ===================== Design tokens ===================== */
-        /* AI-Native UI + Minimalism & Swiss Style: สีเน้นเดียว (ม่วง AI #6366F1) บนพื้นกลางเรียบ ไร้เงา ขอบเหลี่ยมคม ไร้ลวดลายตกแต่ง */
+        /* สีหลักของระบบ (--trust = สีน้ำเงิน Samsung) */
         :root {
-            --navy: #101B33;
-            --navy-dark: #0A1226;
-            --trust: #4b38b3;
-            --trust-dark: #3D2D96;
-            --trust-soft: rgba(75,56,179,0.12);
-            --trust-strong: rgba(75,56,179,0.38);
+            --navy: #0B1E4F;
+            --navy-dark: #071334;
+            --trust: #1428A0;
+            --trust-dark: #0E1D7A;
+            --trust-soft: rgba(20,40,160,0.10);
+            --trust-strong: rgba(20,40,160,0.35);
             --success: #45CB85;
             --danger: #f06548;
             --warning: #ffbe0b;
@@ -58,21 +57,21 @@
             --text-secondary: #9CA6BC;
             --text-muted: #67718C;
 
-            /* กระจกโปร่งแสง (Glassmorphism) เฉพาะ overlay: login/modal — ส่วนหลักของระบบใช้พื้นผิวทึบ ไร้เงา (Minimalism) เพื่อตัวหนังสือคมชัด */
-            --glass-strong: rgba(23,28,40,0.6);
-            --glass-soft: rgba(18,22,31,0.9);
+            /* พื้นหลัง popup / login */
+            --glass-strong: #171c28;
+            --glass-soft: #12161f;
             --glass-border: rgba(255,255,255,0.12);
             --glass-highlight: rgba(255,255,255,0.08);
             --glass-blur: 20px;
 
             --shadow-card: 0 1px 2px rgba(0,0,0,0.4), 0 6px 16px -8px rgba(0,0,0,0.5);
             --shadow-soft-hover: 0 10px 18px -8px rgba(0,0,0,0.5), 0 22px 40px -18px rgba(0,0,0,0.65);
-            --shadow-trust-ring: 0 0 0 3px rgba(124,104,230,0.45);
-            --topbar-bg: #1C1C36;
-            --sb-bg: #12161f; --sb-border: rgba(255,255,255,0.08); --sb-text: #9CA6BC; --sb-text-hover: #F5F7FB; --sb-hover-bg: rgba(255,255,255,0.06); --sb-active-bg: rgba(124,104,230,0.18); --sb-active-text: #B9ADFF; --sb-label: #67718C;
+            --shadow-trust-ring: 0 0 0 3px rgba(90,125,240,0.45);
+            --topbar-bg: #0B1E4F;
+            --sb-bg: #12161f; --sb-border: rgba(255,255,255,0.08); --sb-text: #9CA6BC; --sb-text-hover: #F5F7FB; --sb-hover-bg: rgba(255,255,255,0.06); --sb-active-bg: rgba(90,125,240,0.18); --sb-active-text: #A9BCFF; --sb-label: #67718C;
         }
 
-        /* โหมดสว่าง: สลับเฉพาะค่าพื้นผิว/ตัวหนังสือ ส่วนสี brand (trust/navy) คงเดิม */
+        /* โหมดสว่าง */
         [data-theme="light"] {
             --bg-page: #f2f2f7;
             --surface-1: #FFFFFF;
@@ -85,29 +84,29 @@
             --text-secondary: #6d7080;
             --text-muted: #878a99;
 
-            --glass-strong: rgba(255,255,255,0.98);
-            --glass-soft: rgba(255,255,255,0.98);
+            --glass-strong: #FFFFFF;
+            --glass-soft: #FFFFFF;
             --glass-border: rgba(16,27,51,0.10);
             --glass-highlight: rgba(255,255,255,0.8);
             --glass-blur: 20px;
 
             --shadow-card: 0 3px 3px 0 rgba(56,65,74,0.1);
             --shadow-soft-hover: 0 4px 10px rgba(15,27,51,0.08), 0 20px 34px -16px rgba(15,27,51,0.22);
-            --shadow-trust-ring: 0 0 0 3px rgba(75,56,179,0.25);
-            --topbar-bg: #1C1C36;
-            --sb-bg: #FFFFFF; --sb-border: #e9ebec; --sb-text: #6d7080; --sb-text-hover: #4b38b3; --sb-hover-bg: #f3f3f9; --sb-active-bg: rgba(75,56,179,0.15); --sb-active-text: #4b38b3; --sb-label: #878a99;
+            --shadow-trust-ring: 0 0 0 3px rgba(20,40,160,0.22);
+            --topbar-bg: #0B1E4F;
+            --sb-bg: #FFFFFF; --sb-border: #e9ebec; --sb-text: #6d7080; --sb-text-hover: #1428A0; --sb-hover-bg: #f3f3f9; --sb-active-bg: rgba(20,40,160,0.10); --sb-active-text: #1428A0; --sb-label: #878a99;
         }
 
-        /* บังคับขนาดตัวอักษร 12px ทั้งระบบ */
+        /* ขนาดตัวอักษรหลัก */
         body, table, .btn, .form-control, .form-select, .form-label, .small, .badge {
             font-size: 13px !important;
-            font-family: 'Inter', 'Noto Sans Thai', 'Segoe UI', Tahoma, sans-serif;
+            font-family: 'IBM Plex Sans Thai', 'Segoe UI', Tahoma, sans-serif;
         }
 
-        h1, h2, h3, h4, h5, h6 { font-family: 'Inter', 'Noto Sans Thai', 'Segoe UI', Tahoma, sans-serif; }
+        h1, h2, h3, h4, h5, h6 { font-family: 'IBM Plex Sans Thai', 'Segoe UI', Tahoma, sans-serif; }
         h2, h3, h4 { font-size: 18px !important; }
         h5, h6 { font-size: 14px !important; }
-        .kpi-container h1 { font-size: 28px !important; }
+        .kpi-container h1 { font-size: 24px !important; }
 
         body {
             background: var(--bg-page);
@@ -115,7 +114,6 @@
             font-variant-numeric: tabular-nums;
             transition: background-color 0.25s ease, color 0.25s ease;
         }
-        /* เส้นบางบนสุดของทุกหน้าจอ สีเน้นเดียว (trust) เรียบ ไม่มีลวดลาย — มินิมอล */
         body::after {
             display: none;
             content: "";
@@ -127,11 +125,10 @@
             background: var(--trust);
         }
 
-        /* พื้นผิวทึบ ไร้เงา ขอบเหลี่ยมคม (Minimalism & Swiss Style): เน้นตัวหนังสือคมชัด ไม่ใช้กระจกเบลอ/เงา/เกรเดียนต์กับเนื้อหาหลัก hover แค่เข้มขอบเบาๆ (AI-Native: minimal chrome) */
         .card { background-color: var(--surface-1); border-radius: var(--radius-md); margin-bottom: 20px; border: 1px solid var(--border); color: var(--text-primary); box-shadow: var(--shadow-card); transition: border-color 0.2s ease; }
         .card:hover { border-color: var(--trust-strong); }
         .marquee-container { display: flex; align-items: center; gap: 12px; background-color: var(--trust-soft); border: 1px solid var(--trust-strong); border-left: 4px solid var(--trust); padding: 8px 14px; border-radius: var(--radius-sm); color: var(--text-primary); font-weight: 500; overflow: hidden; }
-        .ticker-label { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; background: var(--trust); color: #fff; font-weight: 600; font-size: 12px; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+        .ticker-label { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; background: var(--trust); color: #fff; font-weight: 600; font-size: 12px; padding: 3px 10px; border-radius: var(--radius-sm); white-space: nowrap; }
         .ticker-viewport { flex: 1 1 auto; overflow: hidden; white-space: nowrap; min-width: 0; }
         .ticker-track { display: inline-block; padding-left: 100%; animation: ticker-scroll 45s linear infinite; }
         .marquee-container:hover .ticker-track, .marquee-container:focus-within .ticker-track { animation-play-state: paused; }
@@ -153,7 +150,7 @@
         .table-hover > tbody > tr:hover > * { background-color: var(--surface-hover); color: var(--text-primary); }
         .table-bordered, .table-bordered td, .table-bordered th { border-color: var(--border); }
         table.dataTable.dtr-inline.collapsed>tbody>tr>td.dtr-control:before, table.dataTable.dtr-inline.collapsed>tbody>tr>th.dtr-control:before { background-color: var(--trust); }
-        /* หัวตารางทุกตารางโทนเดียวกัน: พื้นเทาอ่อน ตัวหนังสือเทาเข้ม เส้นใต้เรียบ (ไม่ปล่อยให้ table-dark/primary/secondary/light ของ Bootstrap ทำให้แต่ละหน้าสีไม่ตรงกัน) */
+        /* หัวตารางสีเดียวกันทุกหน้า */
         .table-dark, .table-primary, .table-secondary, .table-light { --bs-table-bg: var(--surface-2); --bs-table-color: var(--text-secondary); --bs-table-border-color: var(--border-strong); }
         .table-dark th, .table-dark td, .table-primary th, .table-primary td, .table-secondary th, .table-secondary td, .table-light th, .table-light td { background-color: var(--surface-2) !important; color: var(--text-secondary) !important; border-color: var(--border-strong) !important; box-shadow: none !important; }
         .table-danger, .table-danger th, .table-danger td { background-color: rgba(220,38,38,0.18) !important; color: var(--danger) !important; border-color: rgba(220,38,38,0.3) !important; }
@@ -165,18 +162,18 @@
         .dataTables_wrapper .dataTables_paginate .paginate_button.current { background: var(--trust) !important; color: #fff !important; border-color: var(--trust) !important; }
         .dataTables_wrapper .dataTables_paginate .paginate_button.disabled { color: var(--text-muted) !important; opacity: .5; }
 
-        /* KPI = การ์ดบริบท (AI-Native "context card"): ขอบซ้ายสีเน้นตามความหมาย ไอคอนเป็นตราวงกลม ไร้เงา hover แค่เข้มพื้นเบาๆ */
+        /* การ์ดตัวเลขสรุป */
         .kpi-container { background-color: var(--surface-1); border: 1px solid var(--border); border-left: 3px solid var(--trust); border-radius: var(--radius-md); color: var(--text-primary); padding: 18px 22px; text-align: left; transition: background-color 0.15s ease; position: relative; box-shadow: var(--shadow-card); }
         .kpi-container:hover { background-color: var(--surface-hover); }
         .kpi-container h6 { color: var(--text-secondary) !important; opacity: 1 !important; letter-spacing: .02em; }
-        .kpi-container h1 { color: var(--trust) !important; font-weight: 700 !important; }
-        .kpi-container h6 i { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; margin-right: 6px; background: var(--trust-soft); color: var(--trust); font-size: 12px; }
+        .kpi-container h1 { color: var(--trust) !important; font-weight: 600 !important; }
+        .kpi-container h6 i { margin-right: 6px; color: var(--trust); font-size: 12px; }
         .kpi-container.kpi-sold { border-left-color: var(--success); }
         .kpi-container.kpi-sold h1 { color: var(--success) !important; }
-        .kpi-container.kpi-sold h6 i { background: rgba(5,150,105,0.16); color: var(--success); }
+        .kpi-container.kpi-sold h6 i { color: var(--success); }
         .kpi-container.kpi-unsold { border-left-color: var(--warning); }
         .kpi-container.kpi-unsold h1 { color: var(--warning) !important; }
-        .kpi-container.kpi-unsold h6 i { background: rgba(245,158,11,0.16); color: var(--warning); }
+        .kpi-container.kpi-unsold h6 i { color: var(--warning); }
         .select2-container--bootstrap-5 .select2-selection { min-height: 32px; font-size: 12px; border-radius: var(--radius-sm) !important; background-color: var(--surface-1); border-color: var(--border-strong); color: var(--text-primary); }
         .select2-container--bootstrap-5 .select2-selection__rendered { color: var(--text-primary) !important; }
         .select2-container--bootstrap-5 .select2-dropdown { background-color: var(--surface-1); border-color: var(--border-strong); }
@@ -252,8 +249,8 @@
             font-size: 10px !important;
         }
 
-        /* HUD Loader แบบทางการ */
-        #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: color-mix(in srgb, var(--bg-page) 92%, transparent); backdrop-filter: blur(3px); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        /* ตัวโหลด */
+        #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: color-mix(in srgb, var(--bg-page) 92%, transparent); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; }
         #overlay .spinner-border { color: var(--trust) !important; }
         #overlay .text-secondary { color: var(--text-secondary) !important; }
         .hud-loader { position: relative; width: 64px; height: 64px; margin: 0 auto; }
@@ -264,14 +261,12 @@
 
         .swal2-popup.custom-detail-popup { padding: 0 !important; overflow: hidden; border-radius: var(--radius-md) !important; }
         .swal2-html-container { margin: 0 !important; padding: 0 !important; }
-        .swal2-popup { border-radius: var(--radius-md) !important; background: var(--glass-strong) !important; backdrop-filter: blur(var(--glass-blur)) saturate(160%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%); color: var(--text-primary) !important; border: 1px solid var(--glass-border) !important; box-shadow: var(--shadow-soft-hover), inset 0 1px 0 var(--glass-highlight) !important; }
+        .swal2-popup { border-radius: var(--radius-md) !important; background: var(--glass-strong) !important; color: var(--text-primary) !important; border: 1px solid var(--glass-border) !important; box-shadow: var(--shadow-soft-hover) !important; }
         .swal2-container { z-index: 10001 !important; background: color-mix(in srgb, var(--navy-dark) 55%, transparent) !important; }
 
-        /* แถบ Header หลัก: พื้นผิวทึบทางการ ขอบล่างน้ำเงิน = เส้นสีเน้นเดียวมินิมอล */
+        /* แถบบน */
         .app-header-bar { background-color: var(--surface-2) !important; border-bottom: 2px solid var(--trust); border-radius: var(--radius-md) !important; box-shadow: var(--shadow-card); }
         .app-header-badge { background-color: var(--surface-1) !important; color: var(--text-primary) !important; border: 1px solid var(--border); border-radius: 999px !important; }
-        /* ไอคอนโล่ในหัวข้อระบบ: วงกลมกลาง เรียบ ไม่มีขอบเรืองแสง (มินิมอล) */
-        .app-header-bar h3 .fa-shield-alt { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 6px; border-radius: 50%; border: 1px solid var(--border-strong); background-color: var(--surface-1); color: var(--trust); vertical-align: middle; margin-right: 2px; }
 
         .app-header-bar .brand-sub { display: block; font-size: 12px; color: var(--text-secondary); font-weight: 400; margin-top: 2px; letter-spacing: .02em; }
         .app-header-bar h3 { line-height: 1.25; }
@@ -372,7 +367,7 @@
         }
 
 
-        /* ===== เลย์เอาต์มาตรฐานระบบองค์กร: Sidebar ซ้าย + Topbar + เนื้อหา ===== */
+        /* layout: เมนูข้าง + แถบบน */
         .sidebar-brand { display: none; }
         .sidebar-section { display: none; }
         .btn-primary, .btn-success { box-shadow: rgba(56,65,74,0.1) 0 3px 3px 0; }
@@ -384,7 +379,7 @@
             :root { --sidebar-w: 256px; }
             #myTab { position: fixed; top: 0; left: 0; bottom: 0; width: var(--sidebar-w); z-index: 30; flex-direction: column !important; flex-wrap: nowrap !important; overflow-x: hidden; overflow-y: auto; margin: 0 !important; padding: 0 12px 16px !important; gap: 1px; border: 0 !important; border-right: 1px solid var(--sb-border) !important; border-radius: 0 !important; background: var(--sb-bg) !important; box-shadow: none !important; }
             #myTab .sidebar-brand { display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 6px; margin: 0 -12px 8px; padding-left: 18px; color: var(--sb-text-hover); font-weight: 700; font-size: 15px; border-bottom: 1px solid var(--sb-border); flex: 0 0 auto; }
-            #myTab .sidebar-brand i { width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--trust); color: #fff; font-size: 15px; }
+            #myTab .sidebar-brand .brand-mark { padding: 4px 7px; border-radius: var(--radius-sm); background: var(--trust); color: #fff; font-size: 12px; letter-spacing: .05em; }
             #myTab .sidebar-brand small { display: block; font-weight: 400; font-size: 11px; color: var(--sb-label); }
             #myTab .sidebar-section { display: block; padding: 16px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--sb-label); list-style: none; }
             #myTab .nav-item, #myTab .nav-item.ms-2 { width: 100%; }
@@ -397,12 +392,11 @@
             #overlay, #loginScreen { left: 0; }
         }
 
-        /* ===== Topbar กรมท่า + แถบชื่อหน้า/breadcrumb (อ้างอิงสไตล์ Velzon admin) ===== */
+        /* แถบบน + ชื่อหน้า */
         .app-header-bar { background-color: var(--topbar-bg) !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; position: sticky; top: 0; z-index: 25; min-height: 58px; padding: 6px 20px !important; margin: 0; color: #E4E6F5; }
         .app-header-bar h3, .app-header-bar h3 .brand-sub { color: #fff !important; }
         .app-header-bar h3 { font-size: 16px !important; }
         .app-header-bar h3 .brand-sub { color: rgba(255,255,255,0.6) !important; }
-        .app-header-bar h3 .fa-shield-alt { background-color: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); color: #fff; }
         .app-header-bar .app-header-badge { background-color: rgba(255,255,255,0.1) !important; color: #E4E6F5 !important; border: 0 !important; }
         .app-header-bar .theme-toggle-btn { background-color: rgba(255,255,255,0.08); border-color: transparent; color: #E4E6F5; }
         .app-header-bar .theme-toggle-btn:hover { background-color: rgba(255,255,255,0.18); color: #fff; }
@@ -415,7 +409,7 @@
         .page-crumb b { color: var(--text-secondary); font-weight: 500; }
         @media (max-width: 991.98px) { .app-header-bar { padding: 8px 12px !important; } .page-title-bar { padding: 10px 12px; margin-bottom: 12px; } .app-main { padding: 0 10px; } }
 
-        /* ===== ตาราง/ฟอร์มสไตล์เดียวกับระบบอ้างอิง: แถวคั่นด้วยเส้นนอนบางๆ ไม่มีเส้นตั้ง หัวตารางเทาอ่อน แถวสูงสบายตา ===== */
+        /* ตาราง / ฟอร์ม */
         .table-bordered > :not(caption) > * > * { border-width: 0 0 1px 0; }
         table.dataTable > tbody > tr > td, table.dataTable > thead > tr > th { padding: 12px 10px; vertical-align: middle; }
         table.dataTable { border-collapse: collapse !important; }
@@ -443,12 +437,11 @@
             background: var(--bg-page);
             z-index: 10000; display: none; flex-direction: column; justify-content: center; align-items: center;
         }
-        .login-box { background: var(--glass-strong); backdrop-filter: blur(var(--glass-blur)) saturate(160%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); padding: 40px 36px; width: 100%; max-width: 380px; box-shadow: var(--shadow-soft-hover), inset 0 1px 0 var(--glass-highlight); position: relative; overflow: hidden; color: var(--text-primary); }
+        .login-box { background: var(--glass-strong); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); padding: 40px 36px; width: 100%; max-width: 380px; box-shadow: var(--shadow-card); position: relative; overflow: hidden; color: var(--text-primary); }
         .login-box::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--trust); }
-        .login-icon-badge { width: 68px; height: 68px; border-radius: 50%; background: var(--trust-soft); display: inline-flex; align-items: center; justify-content: center; margin: 0 auto 14px; box-shadow: inset 0 0 0 1px var(--trust-strong); }
-        .login-icon-badge i { font-size: 30px !important; }
+        .login-logo { display: inline-block; background: var(--trust); color: #fff; font-weight: 700; font-size: 15px; letter-spacing: .06em; padding: 6px 12px; border-radius: var(--radius-sm); margin-bottom: 10px; }
 
-        /* ===== รอบที่ 1: ความสม่ำเสมอ + สถานะโหลด/ว่าง/แจ้งเตือน ===== */
+        /* skeleton / empty state / toast */
         .app-spinner { width: 3rem; height: 3rem; }
         /* เมนูข้าง: น้ำหนักตัวอักษรเดียวกัน เฉพาะรายการ active หนาขึ้น */
         #myTab .nav-link { font-weight: 500; }
@@ -463,7 +456,7 @@
         @media (prefers-reduced-motion: reduce) { .skeleton, .skeleton-cell > span { animation: none; } }
         /* Empty state */
         .empty-state { padding: 36px 16px; text-align: center; color: var(--text-secondary); }
-        .empty-state i { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-bottom: 12px; border-radius: 50%; background: var(--trust-soft); color: var(--trust); font-size: 22px; }
+        .empty-state i { display: block; margin-bottom: 10px; color: var(--text-muted); font-size: 26px; }
         .empty-state .empty-title { display: block; font-weight: 600; color: var(--text-primary); margin-bottom: 2px; }
         .empty-state .empty-sub { display: block; font-size: 12px; color: var(--text-muted); }
         table.dataTable td.dataTables_empty { padding: 0 !important; }
@@ -474,7 +467,7 @@
         .swal2-popup.swal2-toast .swal2-html-container { font-size: 12px; margin: 0 0 0 8px !important; color: var(--text-secondary) !important; }
         .swal2-popup.swal2-toast .swal2-timer-progress-bar { background: var(--success); }
 
-        /* ===== รอบที่ 2: badge สถานะแบบเดียวกันทั้งระบบ + รายละเอียดแบรนด์ ===== */
+        /* badge สถานะ */
         .badge { font-weight: 600; letter-spacing: .01em; padding: .4em .75em; }
         .badge.bg-success, .badge.bg-danger, .badge.bg-warning, .badge.bg-info, .badge.bg-primary, .badge.bg-secondary { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; }
         .badge.bg-success::before, .badge.bg-danger::before, .badge.bg-warning::before, .badge.bg-primary::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -487,15 +480,11 @@
         table.dataTable td, .kpi-container h1, .price-promo, .price-rrp { font-variant-numeric: tabular-nums lining-nums; }
         .kpi-container h1 { letter-spacing: -.01em; line-height: 1.15; }
         .kpi-container h6 { font-size: 12px !important; text-transform: none; }
-        /* KPI การ์ดยกตัวเล็กน้อยเมื่อ hover */
-        .kpi-container { transition: background-color .15s ease, transform .15s ease, border-color .15s ease; }
-        .kpi-container:hover { transform: translateY(-1px); }
         /* ตารางข้อมูล: แถวเปลี่ยนสี hover นุ่มขึ้น */
         table.dataTable tbody tr { transition: background-color .12s ease; }
         .footer-meta { margin-top: 4px; font-size: 11px; opacity: .75; }
-        @media (prefers-reduced-motion: reduce) { .kpi-container:hover { transform: none; } }
 
-        /* ===== ธีมเดียวกับ TG CMS Super App (Velzon): การ์ดขาวไร้ขอบ เงาบาง หัวตารางโปร่ง เมนูข้างขาว ===== */
+        /* การ์ด / ตาราง (ทับค่าด้านบน) */
         .card, .tab-content > .tab-pane { border: 0 !important; box-shadow: var(--shadow-card) !important; border-radius: var(--radius-md) !important; margin-bottom: 24px; }
         .card:hover { border-color: transparent; }
         #form-pane, #data-pane, #dash-pane, #deep-pane, #daily-dash-pane, #track-pane, #transfer-pane, #act-transfer-pane, #settings-pane { border-top: 0 !important; background-color: var(--surface-1); }
@@ -512,15 +501,15 @@
         .page-title-bar { background: var(--surface-1); border-bottom: 1px solid var(--border); box-shadow: 0 1px 2px rgba(56,65,74,.05); padding: 12px 24px; margin-bottom: 24px; }
         .page-title-bar h4 { font-size: 15px !important; font-weight: 600; color: var(--text-secondary); }
         .page-crumb b { color: var(--text-primary); }
-        .app-header-bar #currentUserDisplay { background-color: #2A2A50 !important; border-radius: 0 !important; }
-        .app-header-bar .app-header-badge { background-color: #2A2A50 !important; }
+        .app-header-bar #currentUserDisplay { background-color: #17306E !important; border-radius: 0 !important; }
+        .app-header-bar .app-header-badge { background-color: #17306E !important; }
         #myTab .nav-link { font-weight: 400; }
         #myTab .nav-link.active { font-weight: 500; }
         #myTab .sidebar-section { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
         .app-footer { background: var(--surface-1); margin: 0; padding: 18px 8px; border-top: 1px solid var(--border); color: var(--text-muted); }
         .badge { font-weight: 500; }
 
-        /* ===== รอบที่ 3: ออฟไลน์ / สรุปวันนี้ / คู่มือ / ช่องที่ยังไม่กรอก / เมนูล่างบนมือถือ ===== */
+        /* แถบออฟไลน์ / สรุปวันนี้ / คู่มือ / เมนูล่างบนมือถือ */
         #offlineBar { display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 10050; padding: 8px 14px; text-align: center; background: var(--danger); color: #fff; font-weight: 500; }
         #offlineBar.show { display: block; }
         .today-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
@@ -555,14 +544,14 @@
 
 <div id="overlay">
     <div class="spinner-border text-primary app-spinner" role="status"></div>
-    <div class="mt-3 text-secondary fw-bold">กำลังเชื่อมต่อฐานข้อมูล...</div>
+    <div class="mt-3 text-secondary fw-bold">กำลังโหลด...</div>
 </div>
 
 <div id="loginScreen">
     <div class="login-box">
         <div class="text-center mb-3">
-            <div class="login-icon-badge"><i class="fas fa-shield-alt text-gold"></i></div>
-            <h4 class="fw-bold text-primary mt-2 mb-0">ACT SAMSUNG System</h4>
+            <div class="login-logo">ACT</div>
+            <h4 class="fw-bold text-primary mb-0">ACT SAMSUNG</h4>
             <div class="text-muted small">เข้าสู่ระบบด้วยบัญชีสาขา</div>
         </div>
         <form id="loginForm">
@@ -596,7 +585,7 @@
         <div class="d-flex justify-content-between align-items-center w-100">
             <div class="d-flex align-items-center">
             <button type="button" class="sidebar-toggle" id="sidebarToggleBtn" aria-label="ยุบ/ขยายเมนู" title="ยุบ/ขยายเมนู"><i class="fas fa-bars"></i></button>
-            <h3 class="text-primary m-0 fw-bold"><i class="fas fa-shield-alt text-gold"></i> ACT SAMSUNG System<span class="brand-sub">ระบบบริหารจัดการและตรวจสอบรายการ ACT</span></h3>
+            <h3 class="text-primary m-0 fw-bold">ACT SAMSUNG<span class="brand-sub">บันทึกและติดตามรายการ ACT</span></h3>
             </div>
             <div class="d-flex align-items-center gap-2">
                 <button type="button" class="theme-toggle-btn" id="helpBtn" title="คู่มือการใช้งาน" aria-label="คู่มือการใช้งาน">
@@ -625,7 +614,7 @@
     </div>
 
     <ul class="nav nav-pills mb-3 p-2 rounded shadow-sm" id="myTab" role="tablist">
-        <li class="sidebar-brand" role="presentation"><i class="fas fa-shield-alt"></i><span>ACT SAMSUNG<small>Management System</small></span></li>
+        <li class="sidebar-brand" role="presentation"><span class="brand-mark">ACT</span><span>ACT SAMSUNG<small>ระบบสาขา</small></span></li>
         <li class="sidebar-section">ทั่วไป</li>
         <li class="nav-item">
             <button class="nav-link tab-form active" id="form-tab" data-bs-toggle="tab" data-bs-target="#form-pane" type="button"><i class="fas fa-edit"></i> ฟอร์มบันทึกข้อมูลหน้าสาขา</button>
@@ -1286,9 +1275,9 @@
     </div>
 
     <footer class="app-footer">
-        <div><i class="fas fa-shield-alt"></i> ACT SAMSUNG System &middot; ข้อมูลภายในองค์กร ใช้งานได้เฉพาะผู้ที่ได้รับอนุญาต</div>
+        <div>ข้อมูลภายใน ใช้งานเฉพาะผู้ที่ได้รับอนุญาต</div>
         <div>การเข้าสู่ระบบและการเปลี่ยนสถานะรายการทุกครั้งถูกบันทึกเพื่อการตรวจสอบ</div>
-        <div class="footer-meta">ACT SAMSUNG Management System &middot; v1.1 &middot; &copy; <span id="footerYear"></span></div>
+        <div class="footer-meta">ACT SAMSUNG &middot; v1.2 &middot; &copy; <span id="footerYear"></span></div>
     </footer>
     </div>
 </div>
@@ -1302,7 +1291,7 @@
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.3/dist/sweetalert2.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
-// ===== UI helpers: toast / error ที่เข้าใจง่าย / กันกดซ้ำ / ออฟไลน์ / session / คู่มือ / skeleton =====
+// --- UI helpers: toast, ข้อความ error, กันกดซ้ำ, ออฟไลน์, คู่มือ, skeleton ---
 (function () {
     var _fire = Swal.fire.bind(Swal);
     var THAI = /[฀-๿]/;
@@ -1387,7 +1376,7 @@
                 '<h6><i class="fas fa-truck"></i> โอนย้าย</h6><p>สร้างคำขอที่แท็บโอนย้าย ฝั่งปลายทางกดรับ/ปฏิเสธได้ในแท็บเดียวกัน</p>' +
                 '<h6><i class="fas fa-keyboard"></i> ปุ่มลัด</h6><p>กด <kbd>/</kbd> เพื่อค้นหารายการทันที</p>' +
                 '<h6><i class="fas fa-headset"></i> พบปัญหา</h6><p>แจ้งผู้ดูแลระบบพร้อม <b>รหัสอ้างอิง</b> (ถ้ามี) และเวลาที่เกิดเหตุ</p>' +
-                '<div class="help-ver">ACT SAMSUNG Management System · v1.2</div></div>'
+                '<div class="help-ver">ACT SAMSUNG · v1.2</div></div>'
         });
     });
 
@@ -1437,7 +1426,7 @@
 </script>
 
 <script>
-    // 💡 ป้องกัน Error ด้วยการประกาศตัวแปรให้เป็น Global Scope 100%
+    // state ที่ใช้ร่วมกันทั้งหน้า
     var rawLocations = [];
     var branchStock = [];
     var transferSourceStock = [];
@@ -1476,7 +1465,7 @@
             .replace(/'/g, '&#39;');
     }
 
-    // 💡 ฟังก์ชันคำนวณอายุถูกประกาศไว้ด้านนอกสุด เพื่อป้องกันบั๊ก "is not defined"
+    // อายุรายการ (วัน)
     function computeAgingDays(dateString) {
         if(!dateString) return 0;
         var cleanDate = dateString.toString().replace(/'/g, "").trim().split(" ")[0];
@@ -1493,10 +1482,9 @@
         return calculatedDays >= 0 ? calculatedDays : 0;
     }
 
-    // 💡 ฟังก์ชัน HUD Loader ย้ายมาเป็นฟังก์ชันอิสระ
     function showHUDLoader(msg) {
         Swal.fire({
-            html: '<div class="hud-loader"><div class="hud-ring"></div><div class="hud-core"><i class="fas fa-shield-alt fa-2x text-primary"></i></div></div><div class="mt-4 fw-bold text-primary tracking-wider">กำลังประมวลผลข้อมูล</div><div class="small text-muted mt-2">' + msg + '</div>',
+            html: '<div class="hud-loader"><div class="hud-ring"></div></div><div class="mt-3 fw-bold">' + msg + '</div>',
             showConfirmButton: false,
             allowOutsideClick: false,
             background: 'var(--glass-strong)',
@@ -1505,9 +1493,9 @@
         });
     }
 
-    // 💡 ฟังก์ชันเริ่มกระบวนการ HUD -> Data Table 
+    // โหลดตารางหลักพร้อมแสดงตัวโหลด
     function startHUDAndLoadTable() {
-        showHUDLoader('กำลังสร้างมิติโครงสร้างข้อมูลและซิงโครไนซ์ตาราง...');
+        showHUDLoader('กำลังโหลดข้อมูล...');
         loadDataTable();
     }
 
@@ -1549,7 +1537,7 @@
         $('#themeToggleBtn i').attr('class', theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon');
     }
 
-    // ================= AUTH / SESSION =================
+    // --- login / session ---
     function updateUserDisplay() {
         if (!currentLocCode) { $('#currentUserDisplay').hide(); return; }
         var label = currentLocCode === '__ADMIN__' ? 'Admin' : (currentLocCode + ' - ' + currentLocName);
@@ -1849,7 +1837,7 @@
                 $('.transfer-select-sku').each(function() { populateTransferSkuDropdown($(this)); });
             }).getStockByBranch(currentToken, currentLocCode);
 
-        // แท็บโอนย้ายรายการ ACT: คนละหน้า/คนละข้อมูลต้นทางกับโอนย้ายสต๊อก — ดึงรายการที่คีย์ ACT ไปแล้วของสาขาตัวเองจากชีต "อยู่ระหว่างดำเนินการ"
+        // แท็บโอนย้ายรายการ ACT: ดึงรายการ ACT ของสาขาตัวเอง
         google.script.run
             .withFailureHandler(handleAuthFailure)
             .withSuccessHandler(function(records) {
@@ -1881,7 +1869,7 @@
             }
         } catch(e) {}
 
-        // 💡 1. เข้าเว็บครั้งแรก เช็ค session ที่ค้างไว้ก่อน ถ้าไม่มี/หมดอายุ ให้โชว์หน้า login
+        // เปิดหน้าเว็บ: มี session ค้างอยู่ก็เข้าเลย ไม่มีก็แสดงหน้า login
         attemptSessionRestore();
 
         $('#loginForm').on('submit', function(e) {
@@ -2211,7 +2199,7 @@
                 confirmButtonText: 'รับเข้าทั้งหมด', cancelButtonText: 'ยกเลิก'
             }).then(function(result) {
                 if (!result.isConfirmed) return;
-                showHUDLoader('กำลังรับสินค้าเข้าและอัปเดตฐานข้อมูล...');
+                showHUDLoader('กำลังรับสินค้าเข้า...');
                 google.script.run
                     .withFailureHandler(function(err) {
                         Swal.close();
@@ -2293,7 +2281,7 @@
                 confirmButtonText: 'รับเข้า', cancelButtonText: 'ยกเลิก'
             }).then(function(result) {
                 if (!result.isConfirmed) return;
-                showHUDLoader('กำลังรับสินค้าเข้าและอัปเดตฐานข้อมูล...');
+                showHUDLoader('กำลังรับสินค้าเข้า...');
                 google.script.run
                     .withFailureHandler(function(err) {
                         Swal.close();
@@ -2373,7 +2361,7 @@
             var items = [];
             var validationError = false;
             $('#actTransferItemsContainer .item-row').each(function() {
-                // sku ใช้แค่ตรวจว่าผู้ใช้เลือกครบขั้นตอน SKU->IMEI ในฟอร์มเท่านั้น ไม่ได้ส่งไป server เพราะ server ค้นด้วย imei อย่างเดียวพออยู่แล้ว (ดู findActRecordRow_/buildActRecordIndex_)
+                // sku ใช้เช็กในฟอร์มอย่างเดียว server ใช้แค่ imei
                 var sku = $(this).find('.act-transfer-select-sku').val();
                 var imei = $(this).find('.act-transfer-select-imei').val();
                 if (!sku || !imei) { validationError = true; return; }
@@ -2424,7 +2412,7 @@
                 confirmButtonText: 'รับเข้าทั้งหมด', cancelButtonText: 'ยกเลิก'
             }).then(function(result) {
                 if (!result.isConfirmed) return;
-                showHUDLoader('กำลังรับรายการเข้าและอัปเดตฐานข้อมูล...');
+                showHUDLoader('กำลังรับรายการเข้า...');
                 google.script.run
                     .withFailureHandler(function(err) {
                         Swal.close();
@@ -2506,7 +2494,7 @@
                 confirmButtonText: 'รับเข้า', cancelButtonText: 'ยกเลิก'
             }).then(function(result) {
                 if (!result.isConfirmed) return;
-                showHUDLoader('กำลังรับรายการเข้าและอัปเดตฐานข้อมูล...');
+                showHUDLoader('กำลังรับรายการเข้า...');
                 google.script.run
                     .withFailureHandler(function(err) {
                         Swal.close();
@@ -2636,7 +2624,7 @@
 
             if(validationError) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาระบุให้ครบถ้วน', 'warning'); return; }
 
-            showHUDLoader('กำลังบันทึกโครงสร้างข้อมูลลงฐานระบบหลัก...');
+            showHUDLoader('กำลังบันทึก...');
             google.script.run
                 .withFailureHandler(function(err) {
                     Swal.close();
@@ -2651,7 +2639,7 @@
                         $('.select-sku').val(null).trigger('change');
                         $('.select-imei').empty().append('<option></option>').val(null).trigger('change');
                         $('#empName').val('');
-                        // โหลดตารางใหม่แบบเงียบๆ ไม่ต้องแสดง HUD อีก
+                        // โหลดตารางใหม่แบบไม่แสดงตัวโหลด
                         google.script.run.withFailureHandler(function(err) { console.error(err); }).withSuccessHandler(function(records){ processRecords(records); }).getRecords(currentToken);
                     } else { Swal.fire('ผิดพลาด', res.message, 'error'); }
                 }).saveBatchRecords(currentToken, payload);
@@ -2683,7 +2671,7 @@
         });
     }
 
-    // เหมือน populateSkuDropdown แต่ดึงจาก transferSourceStock (สต๊อกของ Location ต้นทางที่เลือกในแท็บโอนย้ายสต๊อก) — รับ dropdownElement เพราะตอนนี้มีได้หลายแถว (โอนย้ายทีละหลายรายการ)
+    // เหมือน populateSkuDropdown แต่ใช้ transferSourceStock (หนึ่งฟอร์มมีได้หลายแถว)
     function populateTransferSkuDropdown(dropdownElement) {
         var skuList = [];
         transferSourceStock.forEach(function(item) { if (skuList.indexOf(item.sku) === -1) skuList.push(item.sku); });
@@ -2694,7 +2682,7 @@
         });
     }
 
-    // เหมือน populateTransferSkuDropdown แต่ดึงจาก actTransferSourceRecords (รายการ ACT ที่คีย์ไว้แล้วของสาขาตัวเอง — แท็บโอนย้ายรายการ ACT คนละหน้ากับโอนย้ายสต๊อก)
+    // เหมือน populateTransferSkuDropdown แต่ใช้ actTransferSourceRecords
     function populateActTransferSkuDropdown(dropdownElement) {
         var skuList = [];
         actTransferSourceRecords.forEach(function(item) { if (skuList.indexOf(item.sku) === -1) skuList.push(item.sku); });
@@ -2705,7 +2693,7 @@
         });
     }
 
-    // 💡 2. ด่านการแสดงผล: เมื่อดึงข้อมูล Header พื้นฐานเสร็จ 
+    // ได้ข้อมูลตั้งต้นแล้ว 
     function initializeUI(data) {
         // ปิด Overlay หน้ากากสีขาวขุ่น
         $('#overlay').fadeOut();
@@ -2764,12 +2752,12 @@
         if(data.promotions && data.promotions.length > 0) {
             var promoArray = data.promotions.map(function(p) {
                 var safeLink = (p.link && /^https?:\/\//i.test(p.link.trim())) ? escapeHtml(p.link.trim()) : '#';
-                return '📢 ข่าวสารการตลาด: ' + escapeHtml(p.title) + ' <a href="' + safeLink + '" target="_blank" rel="noopener noreferrer" class="text-danger fw-bold">คลิกดูรายละเอียด</a>';
+                return 'ข่าวสารการตลาด: ' + escapeHtml(p.title) + ' <a href="' + safeLink + '" target="_blank" rel="noopener noreferrer" class="text-danger fw-bold">คลิกดูรายละเอียด</a>';
             });
             $('#promoMarquee').html(promoArray.join(' &nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;&nbsp; '));
         }
 
-        // 💡 3. เช็คว่ามี "ประกาศ" หรือไม่ ถ้ามีให้โชว์ก่อนโหลดตาราง
+        // มีประกาศก็แสดงก่อน แล้วค่อยโหลดตาราง
         if(data.announcement && data.announcement.title && data.announcement.title !== "") {
             Swal.fire({
                 title: '<div class="text-start border-bottom pb-2 text-primary fw-bold"><i class="fas fa-bullhorn"></i> ' + escapeHtml(data.announcement.title) + '</div>',
@@ -2780,13 +2768,11 @@
                 allowOutsideClick: false
             }).then((result) => {
                 if (result.isConfirmed) {
-                    // 💡 4. กดยอมรับประกาศเสร็จ จึงเปิดระบบ HUD Loader หมุน แล้วค่อยดึงตาราง
-                    startHUDAndLoadTable();
+                                        startHUDAndLoadTable();
                 }
             });
         } else {
-            // ถ้าไม่มีประกาศ ก็เริ่มโหลดตารางพร้อมโชว์ HUD ได้เลย
-            startHUDAndLoadTable();
+                        startHUDAndLoadTable();
         }
     }
 
@@ -2801,12 +2787,12 @@
         })
         .withSuccessHandler(function(records) {
             processRecords(records);
-            // 💡 5. เมื่อโหลดข้อมูลและวาดตารางเสร็จสิ้นทั้งหมด ปิด HUD ทิ้ง
+            // วาดตารางเสร็จแล้ว ปิดตัวโหลด
             Swal.close();
         }).getRecords(currentToken);
     }
 
-    // แยกส่วนการประมวลผลตารางออกมา เพื่อให้เรียกซ้ำตอนบันทึกข้อมูลได้โดยไม่ต้องโชว์ HUD
+    // เรียกซ้ำหลังบันทึกได้โดยไม่ต้องแสดงตัวโหลด
     function processRecords(records) {
         if (dataTableInstance) { dataTableInstance.destroy(); }
         var tbody = '';
@@ -3346,7 +3332,7 @@
         return html;
     }
 
-    // ================= ตั้งค่าระบบ (Admin Settings) =================
+    // --- ตั้งค่าระบบ (admin) ---
     function handleAdminAuthFailure(err) {
         Swal.close();
         adminToken = null;
@@ -3378,8 +3364,8 @@
         }).adminGetSettings(adminToken);
     }
 
-    // ================= STOCK TRANSFER (โอนย้ายสต๊อกข้ามสาขา) =================
-    // ไม่มีขั้นตอนอนุมัติแล้ว: สร้างคำขอ = โอนออกจากต้นทางทันที รอแค่ปลายทางกด "รับเข้า" เพื่อยืนยันและอัปเดต Stock all system
+    // --- โอนย้ายสต๊อก ---
+    // สร้างคำขอแล้วรอปลายทางกด "รับเข้า" (ไม่มีขั้นอนุมัติ)
     function transferStatusBadge_(status) {
         var cls = 'bg-secondary';
         if (status === 'รอรับเข้า') cls = 'bg-warning text-dark';
@@ -3388,7 +3374,7 @@
         return '<span class="badge ' + cls + '">' + escapeHtml(status) + '</span>';
     }
 
-    // อัปเดตจำนวนที่ติ๊กเลือกไว้ในตารางรอรับเข้า และเปิด/ปิดปุ่ม "รับเข้าที่เลือก"/"ยกเลิกที่เลือก" ตามจำนวนที่เลือก (ใช้ checkbox ชุดเดียวกันสำหรับทั้งสองปุ่ม)
+    // นับรายการที่ติ๊กไว้ แล้วเปิด/ปิดปุ่มรับเข้า/ยกเลิก
     function updateSelectedTransferCount() {
         var count = $('.transfer-receive-check:checked').length;
         $('#selectedTransferCount').text(count);
@@ -3496,9 +3482,9 @@
         updateSelectedOutgoingTransferCount();
     }
 
-    // ================= ACT RECORD TRANSFER (โอนย้ายรายการ ACT ข้ามสาขา) =================
+    // --- โอนย้ายรายการ ACT ---
     // แยกระบบจากโอนย้ายสต๊อกด้านบนเพราะทำงานคนละหน้า/คนละข้อมูลต้นทาง แต่ใช้หลักการเดียวกันทุกประการ:
-    // สร้างคำขอ = โอนออกจากต้นทางทันที รอแค่ปลายทางกด "รับเข้า" เพื่อยืนยันและอัปเดตชีต "อยู่ระหว่างดำเนินการ" หรือฝ่ายใดฝ่ายหนึ่งกด "ยกเลิก"
+    // ปลายทางกด "รับเข้า" หรือฝ่ายใดฝ่ายหนึ่งกด "ยกเลิก"
     function loadMyActTransfers() {
         google.script.run
             .withFailureHandler(function(err) {
@@ -3704,7 +3690,7 @@
             inputValue: currentStatus, showCancelButton: true
         }).then(function(result) {
             if (result.isConfirmed) {
-                showHUDLoader('กำลังบันทึกและซิงค์ข้อมูลสเตตัสใหม่...');
+                showHUDLoader('กำลังบันทึกสถานะ...');
                 google.script.run.withFailureHandler(function(err) {
                     Swal.close();
                     if (err && err.message === 'AUTH_REQUIRED') { handleAuthFailure(err); return; }

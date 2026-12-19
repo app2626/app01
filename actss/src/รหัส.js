@@ -1,7 +1,6 @@
 /**
- * ACT SAMSUNG Management System V6.8 (Strict Model Mapping)
- * Architecture: Google Apps Script Web App (MVC Model + BI Analytics)
- * Author: Enterprise AI Business Commander
+ * ACT SAMSUNG — ระบบบันทึก/ติดตามรายการ ACT ของสาขา
+ * Google Apps Script web app, ข้อมูลอยู่ในสเปรดชีตที่ผูกกับสคริปต์
  */
 
 const ADMIN_PIN = "9999";
@@ -15,12 +14,12 @@ const ROLE_VIEWER = "พิเศษ";
 function doGet(e) {
   let template = HtmlService.createTemplateFromFile('Index');
   return template.evaluate()
-    .setTitle('ACT SAMSUNG System V1')
+    .setTitle('ACT SAMSUNG')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-// ================= SMART SHEET DISCOVERY =================
+// หาชีตจากชื่อบางส่วน (ไม่สนตัวพิมพ์)
 function findSheet(ss, keyword) {
   const sheets = ss.getSheets();
   const lowerKeyword = keyword.toLowerCase();
@@ -32,7 +31,7 @@ function findSheet(ss, keyword) {
   return null;
 }
 
-// ================= AUTH / SESSION LAYER =================
+// --- login / session ---
 function getUsersSheet_(ss) {
   return findSheet(ss, "users");
 }
@@ -53,7 +52,7 @@ function getTransferSheet_(ss) {
   return findSheet(ss, "transferrequests");
 }
 
-// ชื่อชีตตั้งใจไม่ให้มีคำว่า "transferrequests" ต่อท้าย เพื่อไม่ให้ findSheet ของ getTransferSheet_() ด้านบนจับชีตนี้ไปโดยไม่ตั้งใจ (substring match)
+// อย่าตั้งชื่อให้มีคำว่า transferrequests ไม่งั้น getTransferSheet_() จะจับผิดชีต
 function getActTransferSheet_(ss) {
   return findSheet(ss, "actrecordtransfer");
 }
@@ -85,7 +84,7 @@ function parseDdMmYyyy_(str) {
   return isNaN(d.getTime()) ? null : d;
 }
 
-// แปลง timestamp รูปแบบ "dd/MM/yyyy HH:mm:ss" (ตามที่บันทึกไว้ตอนสร้าง session ด้วย Utilities.formatDate ... "Asia/Bangkok")
+// "dd/MM/yyyy HH:mm:ss" (เวลาไทย) -> Date
 // กลับเป็น Date — ใช้เช็คอายุ session (SESSION_EXPIRY_HOURS)
 function parseSessionTimestamp_(str) {
   const trimmed = (str || "").toString().replace(/^'/, "").trim();
@@ -123,7 +122,7 @@ function getLocNameByCode_(ss, locCode) {
   return "";
 }
 
-// รายชื่อ LocCode ทั้งหมดที่มีบัญชี Active อยู่ในชีต Users จริง — ใช้จำกัดตัวเลือกปลายทางของฟีเจอร์โอนย้ายสต๊อก
+// LocCode ที่มีบัญชี Active — ใช้เป็นตัวเลือกปลายทางตอนโอนย้าย
 // ให้เลือกได้เฉพาะสาขาที่มีบัญชีสำหรับ login เข้ามา "รับเข้า" ได้จริงเท่านั้น (บัญชีถูกระงับแล้วไม่นับ)
 function getUsersLocCodes_(ss) {
   const usersSheet = getUsersSheet_(ss);
@@ -203,7 +202,7 @@ function requireSession_(token) {
   return session;
 }
 
-// ================= ADMIN AUTH (แยกต่างหากจากระบบ login สาขา ใช้เฉพาะ "ตั้งค่าระบบ") =================
+// --- admin login (ใช้กับหน้าตั้งค่าระบบ แยกจาก login สาขา) ---
 function getAdminsSheet_(ss) {
   return findSheet(ss, "admins");
 }
@@ -236,8 +235,8 @@ function requireAdminSession_(token) {
   return session;
 }
 
-// ป้องกันฟังก์ชันตั้งค่า/กู้บัญชีถูกเรียกจากหน้าเว็บ: เว็บแอปนี้ "รันในนามเจ้าของ + เข้าถึงได้ทุกคน"
-// ฟังก์ชัน global ทุกตัวจึงถูกเรียกผ่าน google.script.run ได้ ต้องอนุญาตเฉพาะตอนเจ้าของรันเองจาก editor / clasp run
+// web app รันในนามเจ้าของ ทุกฟังก์ชัน global เลยเรียกผ่าน google.script.run ได้
+// ฟังก์ชัน setup ต้องเรียกกันไว้ ให้รันได้เฉพาะเจ้าของจาก editor
 function assertOwnerRun_() {
   let active = "", effective = "";
   try { active = Session.getActiveUser().getEmail(); effective = Session.getEffectiveUser().getEmail(); } catch (e) {}
@@ -274,12 +273,12 @@ function adminBootstrapAccount(username, password) {
 // LocCode สงวนไว้แทนบัญชี Admin ที่ login ผ่านหน้าแรกร่วมกับสาขา (ไม่ใช่ LocCode สาขาจริง)
 const ADMIN_SESSION_LOCCODE = "__ADMIN__";
 
-// ===== helper ความปลอดภัย =====
+// --- cache helpers ---
 function cacheGet_(k) { try { return CacheService.getScriptCache().get(k); } catch (e) { return null; } }
 function cachePut_(k, v, sec) { try { CacheService.getScriptCache().put(k, String(v), sec); } catch (e) {} }
 function cacheRemove_(k) { try { CacheService.getScriptCache().remove(k); } catch (e) {} }
 
-// กัน formula injection: ข้อความที่ผู้ใช้ส่งมาแล้วขึ้นต้นด้วย = + - @ จะถูกบังคับเป็นข้อความ (ใช้ ' นำหน้าแบบเดียวกับวันที่ในระบบ)
+// ข้อความที่ขึ้นต้นด้วย = + - @ ให้เติม ' นำหน้า กันชีตตีความเป็นสูตร
 function sanitizeSheetText_(v) {
   const t = (v === null || v === undefined) ? "" : String(v);
   return /^[=+\-@\t\r]/.test(t) ? "'" + t : t;
@@ -296,7 +295,7 @@ const OTP_FAIL_LOCK_SECONDS = 900;      // ใส่ OTP ผิดครบ 5 �
 const OTP_REQUEST_GAP_SECONDS = 60;     // ขอ OTP ได้ทุก 60 วินาที
 const OTP_REQUEST_MAX_PER_HOUR = 5;
 const MAX_ITEMS_PER_BATCH = 100;
-// Loc. Code กลางที่ "ทุกสาขา" เปลี่ยนสถานะรายการได้ (นอกนั้นเปลี่ยนได้เฉพาะรายการของสาขาตัวเอง) — เทียบแบบไม่สนตัวพิมพ์/ช่องว่างหัวท้าย
+// Loc กลางที่ทุกสาขาเปลี่ยนสถานะได้
 const SHARED_STATUS_LOCCODES = ["SCG01", "In Transit"];
 function isSharedStatusLoc_(locCode) {
   const t = (locCode || "").toString().trim().toLowerCase();
@@ -455,7 +454,7 @@ function logout(token) {
   return { success: true };
 }
 
-// ================= FORGOT PASSWORD (OTP ทางอีเมล) =================
+// --- ลืมรหัสผ่าน (OTP ทางอีเมล) ---
 const OTP_EXPIRY_MINUTES = 10;
 
 function maskEmail_(email) {
@@ -555,7 +554,7 @@ function requestPasswordReset(locCode) {
   return { success: false, message: "ไม่พบรหัสสาขานี้ในระบบ" };
 }
 
-// ยืนยัน OTP แล้วตั้งรหัสผ่านใหม่ให้บัญชีสาขา — สำเร็จแล้วเพิกถอนทุก session เดิมของสาขานี้ บังคับ login ใหม่ด้วยรหัสผ่านใหม่
+// ตรวจ OTP แล้วตั้งรหัสใหม่ + เตะ session เดิมของสาขาออกทั้งหมด
 function resetPasswordWithOtp(locCode, otp, newPassword) {
   locCode = (locCode || "").toString().trim();
   otp = (otp || "").toString().trim();
@@ -701,7 +700,7 @@ function changePassword(token, oldPassword, newPassword) {
   return { success: false, message: "ไม่พบบัญชีผู้ใช้" };
 }
 
-// เปลี่ยนรหัสผ่านบัญชี Admin ที่ login ผ่านหน้าแรก — แยกจาก changePassword หลักเพราะ Admin เก็บอยู่คนละชีต (Admins ไม่ใช่ Users)
+// admin อยู่ชีต Admins ไม่ใช่ Users เลยแยกจาก changePassword
 function changeAdminPassword_(token, oldPassword, newPassword) {
   const adminSession = resolveAdminSession_(token);
   if (!adminSession) return { success: false, message: "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่" };
@@ -725,7 +724,7 @@ function changeAdminPassword_(token, oldPassword, newPassword) {
     const newHash = hashPassword_(newPassword, newSalt);
     adminsSheet.getRange(i + 2, 2, 1, 2).setValues([[newHash, newSalt]]);
 
-    // เพิกถอน session เดิมทั้งหมดของ Admin คนนี้ (ทั้งฝั่ง Sessions และ AdminAuth) แล้วออก token ใหม่ให้ session ปัจจุบัน
+    // ล้าง session เก่าของ admin คนนี้ แล้วออก token ใหม่
     const sessionsSheet = getSessionsSheet_(ss);
     const authSheet = getAdminAuthSheet_(ss);
     const oldTokens = [];
@@ -768,11 +767,11 @@ function setupAuthSheets() {
     usersSheet.getRange(1, 1, 1, 7).setValues([["LocCode", "PasswordHash", "Salt", "LastPasswordChangedDate", "Active", "Role", "Email"]]);
     usersSheet.setFrozenRows(1);
   }
-  // เผื่อชีต Users เดิมสร้างไว้ก่อนเพิ่มฟีเจอร์สิทธิ์ผู้ใช้ (มีแค่ 5 คอลัมน์) — เติมหัวคอลัมน์ Role ให้โดยไม่กระทบข้อมูลเดิม
+  // ชีต Users รุ่นเก่ายังไม่มีคอลัมน์ Role
   if (usersSheet.getRange(1, 6).getValue() === "") {
     usersSheet.getRange(1, 6).setValue("Role");
   }
-  // เผื่อชีต Users เดิมสร้างไว้ก่อนเพิ่มฟีเจอร์ลืมรหัสผ่าน (มีแค่ 6 คอลัมน์) — เติมหัวคอลัมน์ Email ให้โดยไม่กระทบข้อมูลเดิม
+  // ชีต Users รุ่นเก่ายังไม่มีคอลัมน์ Email
   if (usersSheet.getRange(1, 7).getValue() === "") {
     usersSheet.getRange(1, 7).setValue("Email");
   }
@@ -796,7 +795,7 @@ function setupAuthSheets() {
   }
 
   // หมายเหตุ: ตั้งชื่อ "Admins"/"AdminAuth" (ไม่ใช่ "AdminUsers"/"AdminSessions") เพราะ findSheet()
-  // จับคู่แบบ substring — ถ้าตั้งชื่อมี "users"/"sessions" อยู่ในนั้น จะไปชนกับ getUsersSheet_/getSessionsSheet_ โดยไม่ตั้งใจ
+  // findSheet จับแบบ substring ห้ามมีคำว่า users/sessions ในชื่อ
   if (!getAdminsSheet_(ss)) {
     const sheet = ss.insertSheet("Admins");
     sheet.getRange(1, 1, 1, 3).setValues([["Username", "PasswordHash", "Salt"]]);
@@ -815,7 +814,7 @@ function setupAuthSheets() {
     sheet.setFrozenRows(1);
   }
 
-  // เรียก MailApp เพื่อบังคับให้ Apps Script ตรวจสอบและเด้งหน้าต่างขอสิทธิ์ส่งอีเมล (script.send_mail) ทันทีที่กด Run ฟังก์ชันนี้
+  // เรียก MailApp ไว้ให้ editor ขอสิทธิ์ส่งเมลตอนกด Run
   MailApp.getRemainingDailyQuota();
 }
 
@@ -836,7 +835,7 @@ function setupTransferSheet() {
 }
 
 // รันเองจาก Apps Script editor เท่านั้น (ไม่ผูกปุ่มใดๆ บนเว็บ) — สร้างชีต ActRecordTransfers
-// สำหรับฟีเจอร์โอนย้ายรายการ ACT ข้ามสาขา (คนละระบบ/คนละหน้ากับโอนย้ายสต๊อกด้านบน) เรียกได้ซ้ำอย่างปลอดภัย (ข้ามถ้ามีชีตอยู่แล้ว)
+// ชีตของการโอนรายการ ACT (ถ้ามีอยู่แล้วจะข้าม)
 function setupActTransferSheet() {
   assertOwnerRun_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -851,8 +850,7 @@ function setupActTransferSheet() {
   }
 }
 
-// รันเองจาก Apps Script editor เท่านั้น ครั้งเดียว — ลบคอลัมน์ ApprovedAt/ApprovedBy ที่เหลือค้างจากตอนยังมีขั้นตอนอนุมัติ
-// (ตัดขั้นตอนอนุมัติออกจากระบบแล้ว) ออกจากชีต TransferRequests ที่สร้างไปแล้ว คอลัมน์ ReceivedAt/ReceivedBy จะเลื่อนมาแทนที่อัตโนมัติ
+// รันครั้งเดียวจาก editor: ลบคอลัมน์ ApprovedAt/ApprovedBy ที่ไม่ใช้แล้วออกจาก TransferRequests
 function migrateTransferSheetRemoveApprovalColumns() {
   assertOwnerRun_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -901,7 +899,7 @@ function adminSetupUsers() {
   });
 }
 
-// ================= MODEL / DATA ACCESS LAYER =================
+// --- โหลดข้อมูลหลัก ---
 function getAppData(token) {
   requireSession_(token);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -932,7 +930,7 @@ function getAppData(token) {
     })).filter(r => r.code !== "");
   }
 
-  // 💡 อัปเดต: ระบบดึง Master Data จากชีต Product จับคู่หัวตาราง SKU และ Model แบบแม่นยำ 100%
+  // SKU -> Model จากชีต Product
   const productSheet = findSheet(ss, "product");
   let productMap = {};
   if (productSheet && productSheet.getLastRow() > 1) {
@@ -1009,7 +1007,7 @@ function getPendingTransferImeis_(ss) {
 
 function getStockByBranch(token, locCode) {
   const session = requireSession_(token);
-  // ห้ามเชื่อ locCode ที่ client ส่งมาเฉยๆ (เรียกผ่าน google.script.run ตรงๆ ได้ ข้าม UI ที่ล็อกไว้) ต้องตรงกับสาขาของ session เท่านั้น กันสาขาอื่นแอบดูสต๊อกข้ามสาขา
+  // locCode ต้องตรงกับ session เสมอ ไม่เชื่อค่าจาก client
   if ((locCode || "").toString().trim() !== session.locCode) return [];
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const stockSheet = findSheet(ss, "stock");
@@ -1075,7 +1073,7 @@ function checkIsTimeValid(startStr, endStr) {
   }
 }
 
-// ================= CONTROLLER / BUSINESS LOGIC =================
+// --- รายการ ACT ---
 
 // จับคู่คอลัมน์ O–S (index 14–18) ของชีต "อยู่ระหว่างดำเนินการ" ตามชื่อหัวตาราง (Start, End, โปรโมชั่นร่วม SF+, โปรโมชั่นร่วมเทรด)
 // หากหัวตารางไม่ตรงกับคีย์เวิร์ด จะ fallback เรียงตามลำดับคอลัมน์ที่เหลือใน O–S อัตโนมัติ
@@ -1116,7 +1114,7 @@ function getRecords(token) {
     });
   }
 
-  // จับคู่ IMEI (คอลัมน์ H ของชีต "อยู่ระหว่างดำเนินการ") กับชีต FOTA คอลัมน์ A เพื่อดึงวันที่ FOTA (คอลัมน์ B) มาแสดง
+  // วันที่ FOTA: จับ IMEI (คอลัมน์ H) กับชีต FOTA (A=IMEI, B=วันที่)
   const fotaSheet = findSheet(ss, "fota");
   let fotaMap = {};
   if (fotaSheet && fotaSheet.getLastRow() > 1) {
@@ -1359,7 +1357,7 @@ function adminEditRecord(adminToken, rowId, fields) {
   sheet.getRange(rowId, 2, 1, 2).setValues([[formattedActDate, (fields.empName || "").toString()]]); // ActDate, EmpName
   sheet.getRange(rowId, 9).setValue(newStatus); // Status
 
-  // เขียนเฉพาะคอลัมน์ราคา/โปรโมชั่น (J–S) ที่มีการเปลี่ยนแปลงค่าจริง เพื่อไม่ให้ทับสูตร (เช่น VLOOKUP/ARRAYFORMULA) ในคอลัมน์ที่ไม่ได้แก้ไข
+  // เขียนเฉพาะช่องที่ค่าเปลี่ยนจริง กันทับสูตรในคอลัมน์ J–S
   const maxCol = Math.min(19, sheet.getMaxColumns());
   const hdrs = sheet.getRange(1, 1, 1, maxCol).getDisplayValues()[0] || [];
   const curRow = sheet.getRange(rowId, 1, 1, maxCol).getDisplayValues()[0] || [];
@@ -1412,8 +1410,8 @@ function adminDeleteRecord(adminToken, rowId) {
   return { success: true, message: "ลบข้อมูลสำเร็จ" };
 }
 
-// ================= STOCK TRANSFER (โอนย้ายสต๊อกข้ามสาขา) =================
-// ค้นหาแถวสินค้าใน "Stock all system" ด้วยคู่ SKU+IMEI (คอลัมน์ A=LocCode, C=SKU, D=Desc, E=IMEI ตามโครงสร้างเดิมของระบบ)
+// --- โอนย้ายสต๊อกข้ามสาขา ---
+// Stock all system: A=LocCode, C=SKU, D=Desc, E=IMEI
 function findStockRow_(stockSheet, sku, imei) {
   const data = stockSheet.getDataRange().getDisplayValues();
   for (let i = 1; i < data.length; i++) {
@@ -1426,8 +1424,7 @@ function findStockRow_(stockSheet, sku, imei) {
   return null;
 }
 
-// สแกนชีต Stock ทั้งชีตครั้งเดียวแล้วสร้าง index (key: "sku|imei") ใช้แทนการเรียก findStockRow_ ซ้ำในลูปโอนย้ายแบบหลายรายการ (createTransferRequest/receiveTransferBatch)
-// เพื่อไม่ให้สแกนทั้งชีตซ้ำต่อ 1 รายการ (O(n*m) -> O(n+m)) ขณะที่ยังถือ script lock ซึ่งบล็อกผู้ใช้อื่นทั้งระบบอยู่
+// index "sku|imei" -> แถว อ่านชีตรอบเดียว ไม่ต้องสแกนซ้ำทุกรายการตอนถือ lock
 function buildStockIndex_(stockSheet) {
   const data = stockSheet.getDataRange().getDisplayValues();
   const index = new Map();
@@ -1450,9 +1447,8 @@ function mapTransferRow_(r, rowId) {
   };
 }
 
-// สร้างคำขอโอนย้ายสต๊อกได้ครั้งละหลายรายการ (items = [{sku, imei}, ...] ปลายทางเดียวกันทั้งชุด):
-// ตรวจว่า SKU+IMEI มีอยู่จริงใน Stock all system, ปลายทางมีอยู่จริง, และไม่ซ้ำกับคำขอที่ยังไม่เสร็จสิ้น (รอรับเข้า) ของสินค้าเดียวกัน
-// ตรวจสอบทุกรายการก่อน ถ้ามีรายการใดผิดพลาดจะไม่สร้างคำขอเลยแม้แต่รายการเดียว (เหมือน saveBatchRecords) — ไม่มีขั้นตอนอนุมัติ รอแค่ปลายทางกด "รับเข้า"
+// items = [{sku, imei}, ...] ไปปลายทางเดียวกัน
+// ตรวจครบทุกตัวก่อน มีตัวไหนไม่ผ่านก็ไม่สร้างเลยสักรายการ
 function createTransferRequest(token, items, toLocCode) {
   const session = requireSession_(token);
   if (session.locCode === ADMIN_SESSION_LOCCODE) {
@@ -1518,7 +1514,7 @@ function createTransferRequest(token, items, toLocCode) {
 
       const stockRow = stockIndex.get(`${sku}|${imei}`);
       if (!stockRow) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): ไม่พบสินค้า SKU/IMEI นี้ในระบบ Stock all system`); return; }
-      // บังคับต้นทางต้องเป็นสาขาของผู้ขอเองเท่านั้น (ฝั่ง client ล็อก dropdown ไว้แล้ว แต่ server ต้องเช็กซ้ำ กัน google.script.run ถูกเรียกตรงข้ามคำสั่งฝั่งเว็บ)
+      // ต้นทางต้องเป็นสาขาตัวเอง (เช็กซ้ำฝั่ง server)
       if (stockRow.locCode !== session.locCode) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): สินค้านี้ไม่ได้อยู่ที่สาขาของคุณ`); return; }
       if (stockRow.locCode === toLocCode) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): สินค้าอยู่ที่ Location ปลายทางนี้อยู่แล้ว`); return; }
       // กันโอนย้ายสินค้าที่ถูกทำรายการ ACT (ขาย/บันทึกสถานะ) ไปแล้ว ไม่ให้ถูกจับจองซ้ำ
@@ -1566,7 +1562,7 @@ function getMyTransfers(token) {
   return { incoming: incoming, outgoing: outgoing };
 }
 
-// สาขาปลายทางกดรับสินค้าเข้า: อัปเดต LocCode ในชีต Stock all system ให้เป็นปลายทาง แล้วปิดคำขอเป็น "รับเข้าแล้ว"
+// ปลายทางกดรับเข้า -> ย้าย LocCode ใน Stock all system แล้วปิดคำขอ
 // อนุญาตให้ Admin รับแทนได้ด้วย (กรณีสาขาปลายทางไม่สะดวกเข้าระบบ)
 function receiveTransfer(token, rowId) {
   const session = requireSession_(token);
@@ -1613,7 +1609,7 @@ function receiveTransfer(token, rowId) {
     if (!stockSheet) return { success: false, message: "ไม่พบฐานข้อมูลชีต Stock" };
     const stockRow = findStockRow_(stockSheet, sku, imei);
     if (!stockRow) return { success: false, message: "ไม่พบสินค้านี้ในชีต Stock all system กรุณาติดต่อผู้ดูแลระบบ" };
-    // กันเผลอทับ Location Code ถ้าสินค้าถูกย้ายไปที่อื่นแล้วโดยวิธีอื่นระหว่างที่คำขอนี้ค้างอยู่ (ข้อมูลไม่ตรงกับตอนสร้างคำขอ)
+    // ถ้าของถูกย้ายไปที่อื่นแล้วระหว่างรอ อย่าเขียนทับ
     if (stockRow.locCode !== fromLocCode) {
       return { success: false, message: "ข้อมูลต้นทางในชีต Stock all system เปลี่ยนไปจากตอนสร้างคำขอ กรุณาติดต่อผู้ดูแลระบบเพื่อตรวจสอบ" };
     }
@@ -1638,7 +1634,7 @@ function receiveTransfer(token, rowId) {
 }
 
 // เหมือน receiveTransfer แต่รับเข้าได้ครั้งละหลาย rowId พร้อมกัน (ติ๊กเลือกจากตาราง) ภายใต้ lock เดียว
-// แต่ละแถวตรวจสอบและเขียนแยกเป็นอิสระจากกัน — แถวไหนไม่ผ่านเงื่อนไข (สถานะเปลี่ยนไปแล้ว/ข้อมูลไม่ตรง ฯลฯ) จะถูกข้ามและรายงานเป็น error โดยไม่กระทบแถวอื่นที่ผ่าน
+// ทำทีละแถว แถวที่ไม่ผ่านข้ามไปและคืนเป็น error
 function receiveTransferBatch(token, rowIds) {
   const session = requireSession_(token);
   if (session.role === ROLE_VIEWER) {
@@ -1664,7 +1660,7 @@ function receiveTransferBatch(token, rowIds) {
 
     const isAdmin = session.locCode === ADMIN_SESSION_LOCCODE;
     const usedImeis = getUsedImeis_(ss);
-    // สแกนชีต Stock ครั้งเดียวสร้าง index แทนการ findStockRow_ ต่อรายการ (กันสแกนทั้งชีตซ้ำ n รอบขณะถือ lock) — แต่ละแถวคำขออ้าง sku|imei ไม่ซ้ำกันในชุดเดียวกันอยู่แล้วจึงไม่กระทบผลลัพธ์
+    // ใช้ index แทน findStockRow_ ทีละตัว
     const stockIndex = buildStockIndex_(stockSheet);
     const now = "'" + Utilities.formatDate(new Date(), "Asia/Bangkok", "dd/MM/yyyy HH:mm:ss");
     const uniqueRowIds = Array.from(new Set(rowIds.map(Number)));
@@ -1718,7 +1714,7 @@ function receiveTransferBatch(token, rowIds) {
 
 // ยกเลิกคำขอโอนย้ายที่ยังไม่ถูกรับเข้า — ทำได้ทั้งสาขาต้นทาง (ผู้ขอ) และสาขาปลายทาง (ปฏิเสธ)
 // ไม่แตะ Stock all system เลย เพราะสินค้ายังไม่เคยถูกย้าย LocCode จริง (ย้ายจริงตอนกด "รับเข้า" เท่านั้น)
-// ใช้คอลัมน์ ReceivedAt/ReceivedBy ร่วมบันทึกเวลา/ผู้ยกเลิกด้วย เพราะคำขอหนึ่งจบที่สถานะปลายทางเดียวเสมอ (รับเข้า หรือ ยกเลิก อย่างใดอย่างหนึ่ง)
+// ReceivedAt/ReceivedBy ใช้เก็บผู้ยกเลิกด้วย (คำขอจบได้ทางเดียว)
 function cancelTransfer(token, rowId) {
   const session = requireSession_(token);
   if (session.role === ROLE_VIEWER) {
@@ -1726,7 +1722,7 @@ function cancelTransfer(token, rowId) {
   }
   rowId = Number(rowId);
 
-  // ล็อกเหมือน receiveTransfer เพื่อกันแข่งกันเขียนแถวเดียวกันกับ "รับเข้า" พร้อมกัน (ไม่งั้นสถานะในชีต log กับ LocCode จริงอาจไม่ตรงกัน)
+  // ใช้ lock เดียวกับ receiveTransfer กันกดรับ/ยกเลิกชนกัน
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -1773,7 +1769,7 @@ function cancelTransfer(token, rowId) {
 }
 
 // เหมือน cancelTransfer แต่ยกเลิกได้ครั้งละหลาย rowId พร้อมกัน (ติ๊กเลือกจากตาราง) ภายใต้ lock เดียว
-// แต่ละแถวตรวจสอบและเขียนแยกเป็นอิสระจากกัน — แถวไหนไม่ผ่านเงื่อนไข (ถูกดำเนินการไปแล้ว/ไม่มีสิทธิ์) จะถูกข้ามและรายงานเป็น error โดยไม่กระทบแถวอื่นที่ผ่าน
+// ทำทีละแถว แถวที่ไม่ผ่านข้ามไปและคืนเป็น error
 function cancelTransferBatch(token, rowIds) {
   const session = requireSession_(token);
   if (session.role === ROLE_VIEWER) {
@@ -1835,12 +1831,10 @@ function cancelTransferBatch(token, rowIds) {
   }
 }
 
-// ================= ACT RECORD TRANSFER (โอนย้ายรายการ ACT ข้ามสาขา) =================
-// แยกระบบจากโอนย้ายสต๊อกด้านบนเพราะทำงานคนละหน้า/คนละข้อมูลต้นทาง: อันนี้แก้ไข LocCode/LocName
-// ของ "แถวรายการ ACT" ที่คีย์ไปแล้วในชีต "อยู่ระหว่างดำเนินการ" (ไม่ใช่สต๊อกที่ยังไม่ได้ ACT ในชีต Stock all system)
-// ใช้หลักการเดียวกันทุกประการ: สร้างคำขอ -> ปลายทางกด "รับเข้า" หรือฝ่ายใดฝ่ายหนึ่งกด "ยกเลิก" — ไม่มีขั้นตอนอนุมัติเช่นเดียวกับด้านบน
-// ค้นหาแถวรายการ ACT ด้วย IMEI (คอลัมน์ H) — IMEI ไม่ซ้ำกันในชีตนี้อยู่แล้ว (ดู getUsedImeis_) จึงใช้เป็นคีย์ค้นหาได้ตรงตัว
-// ค้นหาสดทุกครั้งแทนการจำ rowIndex ไว้ เพราะ adminDeleteRecord() ลบแถวได้ ทำให้ rowIndex ของแถวถัดไปเลื่อนขึ้น
+// --- โอนย้ายรายการ ACT ข้ามสาขา ---
+// เหมือนโอนสต๊อก แต่ย้าย LocCode/LocName ของแถวในชีต "อยู่ระหว่างดำเนินการ"
+
+// หาแถวจาก IMEI (คอลัมน์ H) ทุกครั้ง ไม่จำ rowIndex เพราะ admin ลบแถวได้
 function findActRecordRow_(actSheet, imei) {
   const data = actSheet.getDataRange().getDisplayValues();
   for (let i = 1; i < data.length; i++) {
@@ -1858,7 +1852,7 @@ function findActRecordRow_(actSheet, imei) {
   return null;
 }
 
-// สแกนชีต "อยู่ระหว่างดำเนินการ" ทั้งชีตครั้งเดียวแล้วสร้าง index (key: imei) ใช้แทนการเรียก findActRecordRow_ ซ้ำในลูปโอนย้ายแบบหลายรายการ (createActTransferRequest/receiveActTransferBatch)
+// index imei -> แถว อ่านชีตรอบเดียว
 // เหตุผลเดียวกับ buildStockIndex_ — กันสแกนทั้งชีตซ้ำต่อ 1 รายการขณะถือ script lock อยู่
 function buildActRecordIndex_(actSheet) {
   const data = actSheet.getDataRange().getDisplayValues();
@@ -1877,10 +1871,10 @@ function buildActRecordIndex_(actSheet) {
   return index;
 }
 
-// รายการ ACT ของสาขาที่ระบุ — ใช้เติม dropdown SKU/IMEI ในฟอร์มสร้างคำขอโอนย้ายรายการ ACT (หน้าคนละหน้ากับโอนย้ายสต๊อก)
+// รายการ ACT ของสาขา สำหรับ dropdown ในฟอร์มโอนย้าย
 function getActRecordsByBranch(token, locCode) {
   const session = requireSession_(token);
-  // ห้ามเชื่อ locCode ที่ client ส่งมาเฉยๆ ต้องตรงกับสาขาของ session เท่านั้น กันสาขาอื่นแอบดูรายการ ACT ข้ามสาขา (เช่นเดียวกับ getStockByBranch)
+  // locCode ต้องตรงกับ session
   if ((locCode || "").toString().trim() !== session.locCode) return [];
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = findSheet(ss, "อยู่ระหว่างดำเนินการ");
@@ -1909,9 +1903,8 @@ function getActRecordsByBranch(token, locCode) {
   return result;
 }
 
-// สร้างคำขอโอนย้ายรายการ ACT ได้ครั้งละหลายรายการ (items = [{imei}, ...] ปลายทางเดียวกันทั้งชุด):
-// ตรวจว่า IMEI มีอยู่จริงในชีต "อยู่ระหว่างดำเนินการ" ที่สาขาของผู้ขอ, ปลายทางมีอยู่จริง,
-// และไม่ซ้ำกับคำขอที่ยังไม่เสร็จสิ้นของรายการเดียวกัน — ตรวจสอบทุกรายการก่อน ถ้ามีรายการใดผิดพลาดจะไม่สร้างคำขอเลยแม้แต่รายการเดียว — ไม่มีขั้นตอนอนุมัติ รอแค่ปลายทางกด "รับเข้า"
+// items = [{imei}, ...] ไปปลายทางเดียวกัน
+// ตรวจครบทุกตัวก่อน มีตัวไหนไม่ผ่านก็ไม่สร้างเลยสักรายการ
 function createActTransferRequest(token, items, toLocCode) {
   const session = requireSession_(token);
   if (session.locCode === ADMIN_SESSION_LOCCODE) {
@@ -1959,7 +1952,7 @@ function createActTransferRequest(token, items, toLocCode) {
       });
     }
 
-    // สแกนชีต "อยู่ระหว่างดำเนินการ" ครั้งเดียวสร้าง index แทนการ findActRecordRow_ ต่อรายการ (กันสแกนทั้งชีตซ้ำ n รอบขณะถือ lock)
+    // ใช้ index แทน findActRecordRow_ ทีละตัว
     const actIndex = buildActRecordIndex_(actSheet);
 
     const now = "'" + Utilities.formatDate(new Date(), "Asia/Bangkok", "dd/MM/yyyy HH:mm:ss");
@@ -1975,7 +1968,7 @@ function createActTransferRequest(token, items, toLocCode) {
 
       const actRow = actIndex.get(imei);
       if (!actRow) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): ไม่พบรายการ ACT นี้ในระบบ`); return; }
-      // บังคับต้นทางต้องเป็นสาขาของผู้ขอเองเท่านั้น (ฝั่ง client ล็อก dropdown ไว้แล้ว แต่ server ต้องเช็กซ้ำ กัน google.script.run ถูกเรียกตรงข้ามคำสั่งฝั่งเว็บ)
+      // ต้นทางต้องเป็นสาขาตัวเอง (เช็กซ้ำฝั่ง server)
       if (actRow.locCode !== session.locCode) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): รายการนี้ไม่ได้อยู่ที่สาขาของคุณ`); return; }
       if (actRow.locCode === toLocCode) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): รายการนี้อยู่ที่ปลายทางนี้อยู่แล้ว`); return; }
       if (existingPendingImeis.has(imei)) { errors.push(`รายการที่ ${idx + 1} (IMEI: ${imei}): มีคำขอโอนย้ายที่ยังไม่เสร็จสิ้นค้างอยู่แล้ว`); return; }
@@ -2021,7 +2014,7 @@ function getMyActTransfers(token) {
   return { incoming: incoming, outgoing: outgoing };
 }
 
-// สาขาปลายทางกดรับรายการเข้า: อัปเดต LocCode/LocName ในชีต "อยู่ระหว่างดำเนินการ" ให้เป็นปลายทาง แล้วปิดคำขอเป็น "รับเข้าแล้ว"
+// ปลายทางกดรับเข้า -> ย้าย LocCode/LocName แล้วปิดคำขอ
 // อนุญาตให้ Admin รับแทนได้ด้วย (กรณีสาขาปลายทางไม่สะดวกเข้าระบบ)
 function receiveActTransfer(token, rowId) {
   const session = requireSession_(token);
@@ -2064,7 +2057,7 @@ function receiveActTransfer(token, rowId) {
     if (!actSheet) return { success: false, message: "ไม่พบฐานข้อมูลชีต 'อยู่ระหว่างดำเนินการ'" };
     const actRow = findActRecordRow_(actSheet, imei);
     if (!actRow) return { success: false, message: "ไม่พบรายการ ACT นี้ในระบบ กรุณาติดต่อผู้ดูแลระบบ" };
-    // กันเผลอทับ Location Code ถ้ารายการถูกย้ายไปที่อื่นแล้วโดยวิธีอื่นระหว่างที่คำขอนี้ค้างอยู่ (ข้อมูลไม่ตรงกับตอนสร้างคำขอ)
+    // ถ้ารายการถูกย้ายไปที่อื่นแล้วระหว่างรอ อย่าเขียนทับ
     if (actRow.locCode !== fromLocCode) {
       return { success: false, message: "ข้อมูลต้นทางของรายการนี้เปลี่ยนไปจากตอนสร้างคำขอ กรุณาติดต่อผู้ดูแลระบบเพื่อตรวจสอบ" };
     }
@@ -2089,7 +2082,7 @@ function receiveActTransfer(token, rowId) {
 }
 
 // เหมือน receiveActTransfer แต่รับเข้าได้ครั้งละหลาย rowId พร้อมกัน (ติ๊กเลือกจากตาราง) ภายใต้ lock เดียว
-// แต่ละแถวตรวจสอบและเขียนแยกเป็นอิสระจากกัน — แถวไหนไม่ผ่านเงื่อนไขจะถูกข้ามและรายงานเป็น error โดยไม่กระทบแถวอื่นที่ผ่าน
+// ทำทีละแถว แถวที่ไม่ผ่านข้ามไปและคืนเป็น error
 function receiveActTransferBatch(token, rowIds) {
   const session = requireSession_(token);
   if (session.role === ROLE_VIEWER) {
@@ -2114,7 +2107,7 @@ function receiveActTransferBatch(token, rowIds) {
     if (!actSheet) return { success: false, message: "ไม่พบฐานข้อมูลชีต 'อยู่ระหว่างดำเนินการ'" };
 
     const isAdmin = session.locCode === ADMIN_SESSION_LOCCODE;
-    // สแกนชีต "อยู่ระหว่างดำเนินการ" ครั้งเดียวสร้าง index แทนการ findActRecordRow_ ต่อรายการ (กันสแกนทั้งชีตซ้ำ n รอบขณะถือ lock)
+    // ใช้ index แทน findActRecordRow_ ทีละตัว
     const actIndex = buildActRecordIndex_(actSheet);
     const now = "'" + Utilities.formatDate(new Date(), "Asia/Bangkok", "dd/MM/yyyy HH:mm:ss");
     const uniqueRowIds = Array.from(new Set(rowIds.map(Number)));
@@ -2165,7 +2158,7 @@ function receiveActTransferBatch(token, rowIds) {
 }
 
 // ยกเลิกคำขอโอนย้ายรายการ ACT ที่ยังไม่ถูกรับเข้า — ทำได้ทั้งสาขาต้นทาง (ผู้ขอ) และสาขาปลายทาง (ปฏิเสธ)
-// ไม่แตะชีต "อยู่ระหว่างดำเนินการ" เลย เพราะรายการยังไม่เคยถูกย้าย LocCode จริง (ย้ายจริงตอนกด "รับเข้า" เท่านั้น)
+// ยังไม่ได้ย้ายจริงจนกว่าจะรับเข้า เลยไม่ต้องแตะชีตรายการ
 function cancelActTransfer(token, rowId) {
   const session = requireSession_(token);
   if (session.role === ROLE_VIEWER) {
@@ -2173,7 +2166,7 @@ function cancelActTransfer(token, rowId) {
   }
   rowId = Number(rowId);
 
-  // ล็อกเหมือน receiveActTransfer เพื่อกันแข่งกันเขียนแถวเดียวกันกับ "รับเข้า" พร้อมกัน (ไม่งั้นสถานะในชีต log กับ LocCode จริงอาจไม่ตรงกัน)
+  // ใช้ lock เดียวกับ receiveActTransfer กันกดรับ/ยกเลิกชนกัน
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -2220,7 +2213,7 @@ function cancelActTransfer(token, rowId) {
 }
 
 // เหมือน cancelActTransfer แต่ยกเลิกได้ครั้งละหลาย rowId พร้อมกัน (ติ๊กเลือกจากตาราง) ภายใต้ lock เดียว
-// แต่ละแถวตรวจสอบและเขียนแยกเป็นอิสระจากกัน — แถวไหนไม่ผ่านเงื่อนไขจะถูกข้ามและรายงานเป็น error โดยไม่กระทบแถวอื่นที่ผ่าน
+// ทำทีละแถว แถวที่ไม่ผ่านข้ามไปและคืนเป็น error
 function cancelActTransferBatch(token, rowIds) {
   const session = requireSession_(token);
   if (session.role === ROLE_VIEWER) {
@@ -2282,7 +2275,7 @@ function cancelActTransferBatch(token, rowIds) {
   }
 }
 
-// ================= ADMIN SETTINGS (gate ด้วยระบบ login Admin แยกต่างหาก) =================
+// --- หน้าตั้งค่าระบบ (admin) ---
 function adminGetSettings(adminToken) {
   requireAdminSession_(adminToken);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -2330,7 +2323,7 @@ function adminGetSettings(adminToken) {
 }
 
 // role: ระบุเฉพาะตอนสร้างบัญชีใหม่เท่านั้น (ค่าเริ่มต้น ROLE_NORMAL ถ้าไม่ระบุ) — ตอนรีเซ็ตรหัสผ่านบัญชีเดิม
-// จะไม่แตะคอลัมน์ Role เลย กัน bug ที่รีเซ็ตรหัสผ่านแล้วสิทธิ์ "พิเศษ" ที่ตั้งไว้หลุดกลับเป็นทั่วไปโดยไม่ตั้งใจ
+// ไม่แตะ Role (เคยมีบั๊กรีเซ็ตรหัสแล้วสิทธิ์พิเศษหาย)
 // เปลี่ยนสิทธิ์ของบัญชีที่มีอยู่แล้วให้ใช้ adminSetUserRole แทน
 function adminUpsertUser(adminToken, locCode, newPassword, role, email) {
   requireAdminSession_(adminToken);
