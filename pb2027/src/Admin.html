@@ -1,40 +1,68 @@
 <script>
-// Back office. Every action is checked again on the server (role = admin).
+// Back office for Admin/Manager staff (Members sheet). Every action is checked again on the server.
 var Admin = (function () {
   var A = { tab: 'dashboard', data: {}, q: '', status: '', edit: null };
 
   function truthy(v) { return v === true || String(v).toLowerCase() === 'true' || v === 1 || v === '1'; }
   function iconOptions() { return ['phone', 'tablet', 'watch', 'audio', 'accessory', 'gadget', 'tag', 'star', 'tool', 'card', 'truck']; }
+  // Drive share links do not show as <img>; same conversion as the server's imageUrl_
+  function imgUrl(u) {
+    var m = String(u || '').match(/drive\.google\.com\/.*?(?:\/d\/|[?&]id=)([\w-]{20,})/) || String(u || '').match(/googleusercontent\.com\/d\/([\w-]{20,})/);
+    return m ? 'https://lh3.googleusercontent.com/d/' + m[1] : String(u || '');
+  }
+  function yes(label) { return '<span class="status st-paid">' + label + '</span>'; }
 
   var ENT = {
     products: {
-      sheet: 'Products', key: 'id', title: 'สินค้า', single: 'สินค้า',
-      search: function (r) { return [r.name, r.sku, r.brand, r.category].join(' '); },
+      sheet: 'Products', key: 'SKU', title: 'สินค้า (ชีต Products)', single: 'สินค้า (SKU)', noDelete: true,
+      act: { k: 'Status', on: 'เปิด', off: 'ปิด' },
+      search: function (r) { return [r['Product Name'], r.SKU, r.Model, r.Category, r.Color, r.Memory].join(' '); },
       cols: [
-        ['', function (r) { var p = toProduct(r); return '<div class="thumb">' + productPic(p) + '</div>'; }],
-        ['สินค้า', function (r) { return '<b>' + esc(r.name) + '</b><div class="small muted">' + esc(r.sku || r.id) + ' · ' + esc(brandName(String(r.brand))) + ' · ' + esc(catName(String(r.category))) + '</div>'; }],
-        ['ราคา', function (r) { return baht(r.price) + (Number(r.compareAt) > Number(r.price) ? '<div class="small muted" style="text-decoration:line-through">' + baht(r.compareAt) + '</div>' : ''); }],
-        ['สต็อก', function (r) { var s = Number(r.stock) || 0; return '<b style="color:' + (s <= 0 ? 'var(--bad)' : s <= 3 ? 'var(--warn)' : 'inherit') + '">' + s + '</b>'; }],
-        ['ขายแล้ว', function (r) { return Number(r.sold) || 0; }],
-        ['แสดง', function (r) { return activeToggle('products', r); }]
+        ['', function (r) { var src = imgUrl(r['Image URL']); return '<div class="thumb">' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : '') + '</div>'; }],
+        ['สินค้า', function (r) { return '<b>' + esc(r['Product Name']) + '</b><div class="small muted">' + esc(r.SKU) + ' · ' + esc(r.Model) + '</div>'; }],
+        ['ความจุ / สี', function (r) { return '<span class="small">' + esc([r.Memory, r.Color].filter(Boolean).join(' · ')) + '</span>'; }],
+        ['หมวด', function (r) { return '<span class="small">' + esc(r.Category) + '</span>'; }],
+        ['ราคา', function (r) { var pr = num(r.Price), was = num(r['Original Price']); return baht(pr) + (was > pr ? '<div class="small muted" style="text-decoration:line-through">' + baht(was) + '</div>' : ''); }],
+        ['สต็อก', function (r) { var st = num(r.Stock); return '<b style="color:' + (st <= 0 ? 'var(--bad)' : st <= 3 ? 'var(--warn)' : 'inherit') + '">' + st.toLocaleString() + '</b>'; }],
+        ['เปิดขาย', function (r) { return activeToggle('products', r); }]
       ],
       fields: function () {
         return [
-          { k: 'name', label: 'ชื่อสินค้า', req: true, full: true },
-          { k: 'sku', label: 'รหัสสินค้า (SKU)' },
-          { k: 'brand', label: 'แบรนด์', type: 'select', options: (A.data.Brands || []).map(function (b) { return [b.id, b.name]; }) },
-          { k: 'category', label: 'หมวดหมู่', type: 'select', options: (A.data.Categories || []).map(function (c) { return [c.id, c.name]; }) },
-          { k: 'price', label: 'ราคาขาย (บาท)', type: 'number', req: true },
-          { k: 'compareAt', label: 'ราคาก่อนลด (เว้นว่างถ้าไม่ลด)', type: 'number' },
-          { k: 'stock', label: 'จำนวนในสต็อก', type: 'number' },
-          { k: 'images', label: 'รูปสินค้า', type: 'images', full: true },
-          { k: 'colors', label: 'สี (บรรทัดละ 1 สี)', type: 'textarea' },
-          { k: 'specs', label: 'สเปก (บรรทัดละ 1 ข้อ เช่น หน้าจอ: 6.7 นิ้ว)', type: 'textarea' },
+          { k: 'SKU', label: 'SKU', req: true, lockOnEdit: true },
+          { k: 'Model', label: 'Model (SKU ที่ Model เดียวกันรวมเป็นสินค้าเดียวในร้าน)', req: true },
+          { k: 'Product Name', label: 'Product Name', req: true, full: true },
+          { k: 'Memory', label: 'Memory (ความจุ / รุ่นย่อย)' },
+          { k: 'Color', label: 'Color' },
+          { k: 'Price', label: 'Price (ราคาขาย)', type: 'number', req: true },
+          { k: 'Original Price', label: 'Original Price (ราคาก่อนลด)', type: 'number' },
+          { k: 'Stock', label: 'Stock', type: 'number' },
+          { k: 'Unit', label: 'Unit' },
+          { k: 'Category', label: 'Category', type: 'select', options: (A.data.Categories || []).map(function (c) { return [c.id, c.id]; }) },
+          { k: 'Image URL', label: 'Image URL', type: 'image', full: true },
+          { k: 'Status', label: 'เปิดขาย (Status = เปิด)', type: 'bool', on: 'เปิด', off: 'ปิด' }
+        ];
+      }
+    },
+    productinfo: {
+      sheet: 'ProductInfo', key: 'model', title: 'รายละเอียดรุ่น', single: 'รายละเอียดรุ่น',
+      search: function (r) { return r.model + ' ' + r.displayName + ' ' + r.brand; },
+      cols: [
+        ['Model', function (r) { return '<b>' + esc(r.model) + '</b>' + (r.displayName ? '<div class="small muted">' + esc(r.displayName) + '</div>' : ''); }],
+        ['แบรนด์', function (r) { return esc(r.brand); }],
+        ['SKU', function (r) { return (A.data.Products || []).filter(function (x) { return String(x.Model).toUpperCase() === String(r.model).toUpperCase(); }).length; }],
+        ['ป้าย', function (r) { return (truthy(r.isNew) ? yes('ใหม่') + ' ' : '') + (truthy(r.isBestSeller) ? yes('ขายดี') : ''); }],
+        ['สเปก', function (r) { return r.specs ? yes('มี') : '<span class="small muted">-</span>'; }]
+      ],
+      fields: function () {
+        return [
+          { k: 'model', label: 'Model (ตรงกับชีต Products)', req: true, lockOnEdit: true },
+          { k: 'brand', label: 'แบรนด์' },
+          { k: 'displayName', label: 'ชื่อที่แสดงในร้าน (ว่าง = สร้างจาก Model)', full: true },
+          { k: 'specs', label: 'สเปก (บรรทัดละ 1 ข้อ เช่น หน้าจอ: 7.6 นิ้ว)', type: 'textarea', full: true },
           { k: 'description', label: 'รายละเอียดสินค้า', type: 'textarea', full: true },
-          { k: 'tags', label: 'คำค้นเพิ่มเติม', full: true },
+          { k: 'sort', label: 'ลำดับในร้าน (ว่าง = ตามชีต)', type: 'number' },
           { k: 'isNew', label: 'สินค้าใหม่', type: 'bool' },
-          { k: 'isBestSeller', label: 'สินค้าขายดี', type: 'bool' },
-          { k: 'active', label: 'แสดงในร้าน', type: 'bool' }
+          { k: 'isBestSeller', label: 'สินค้าขายดี', type: 'bool' }
         ];
       }
     },
@@ -96,13 +124,13 @@ var Admin = (function () {
         ['ลำดับ', function (r) { return esc(r.sort); }],
         ['หมวดหมู่', function (r) { return '<span style="display:inline-flex;gap:8px;align-items:center">' + icon(r.icon || 'tag', 18) + '<b>' + esc(r.name) + '</b></span>'; }],
         ['รหัส', function (r) { return '<span class="small muted">' + esc(r.id) + '</span>'; }],
-        ['สินค้า', function (r) { return (A.data.Products || []).filter(function (p) { return String(p.category) === String(r.id); }).length; }],
-        ['แสดง', function (r) { return activeToggle('categories', r); }]
+        ['SKU', function (r) { return (A.data.Products || []).filter(function (p) { return String(p.Category) === String(r.id); }).length; }],
+        ['แสดงในร้าน', function (r) { return activeToggle('categories', r); }]
       ],
       fields: function () {
         return [
-          { k: 'id', label: 'รหัส (ใช้ในลิงก์ เช่น phone)', req: true, lockOnEdit: true },
-          { k: 'name', label: 'ชื่อหมวดหมู่', req: true },
+          { k: 'id', label: 'Category ในชีต Products', req: true, lockOnEdit: true },
+          { k: 'name', label: 'ชื่อที่แสดงในร้าน', req: true },
           { k: 'icon', label: 'ไอคอน', type: 'select', options: iconOptions().map(function (i) { return [i, i]; }) },
           { k: 'sort', label: 'ลำดับ', type: 'number' },
           { k: 'active', label: 'แสดงในร้าน', type: 'bool' }
@@ -116,7 +144,7 @@ var Admin = (function () {
         ['ลำดับ', function (r) { return esc(r.sort); }],
         ['แบรนด์', function (r) { return r.logo ? '<img src="' + esc(r.logo) + '" style="height:28px" alt="' + esc(r.name) + '">' : '<b>' + esc(r.name) + '</b>'; }],
         ['รหัส', function (r) { return '<span class="small muted">' + esc(r.id) + '</span>'; }],
-        ['สินค้า', function (r) { return (A.data.Products || []).filter(function (p) { return String(p.brand) === String(r.id); }).length; }],
+        ['รุ่น', function (r) { return S.catalog.products.filter(function (p) { return p.brand === String(r.id); }).length; }],
         ['แสดง', function (r) { return activeToggle('brands', r); }]
       ],
       fields: function () {
@@ -131,22 +159,23 @@ var Admin = (function () {
     }
   };
 
-  var MENU = [['dashboard', 'ภาพรวม'], ['orders', 'คำสั่งซื้อ'], ['products', 'สินค้า'], ['banners', 'แบนเนอร์'], ['coupons', 'คูปอง'],
-    ['categories', 'หมวดหมู่'], ['brands', 'แบรนด์'], ['members', 'สมาชิก'], ['settings', 'ตั้งค่าร้าน']];
+  var MENU = [['dashboard', 'ภาพรวม'], ['orders', 'คำสั่งซื้อ'], ['products', 'สินค้า'], ['productinfo', 'รายละเอียดรุ่น'], ['banners', 'แบนเนอร์'], ['coupons', 'คูปอง'],
+    ['categories', 'หมวดหมู่'], ['brands', 'แบรนด์'], ['members', 'ลูกค้า'], ['settings', 'ตั้งค่าร้าน']];
 
-  function toProduct(r) {
-    return { name: r.name, category: String(r.category), colors: String(r.colors || '').split('\n'), images: String(r.images || '').split('\n').filter(Boolean) };
-  }
+  function num(v) { var n = Number(String(v == null ? '' : v).replace(/[,\s]/g, '')); return isFinite(n) ? n : 0; }
+  // the column a list's on/off switch writes, and its on/off values
+  function actOf(ent) { return ENT[ent].act || { k: 'active', on: true, off: false }; }
+  function isOn(ent, r) { var a = actOf(ent); return a.k === 'active' ? truthy(r.active) : String(r[a.k]).trim() === a.on; }
   function activeToggle(ent, r) {
     var id = r[ENT[ent].key];
-    return '<label class="toggle"><input type="checkbox" data-adm="toggleActive" data-ent="' + ent + '" data-id="' + esc(id) + '"' + (truthy(r.active) ? ' checked' : '') + '><span></span></label>';
+    return '<label class="toggle"><input type="checkbox" data-adm="toggleActive" data-ent="' + ent + '" data-id="' + esc(id) + '"' + (isOn(ent, r) ? ' checked' : '') + '><span></span></label>';
   }
 
   function shell(inner) {
     var name = setting('storeName');
     $('#app').innerHTML = '<div class="admin"><aside><a class="logo" href="#/"><span class="mark">' + esc(name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'PB') + '</span>หลังร้าน</a>' +
       MENU.map(function (m) { return '<a class="' + (A.tab === m[0] ? 'on' : '') + '" href="#/admin/' + m[0] + '">' + m[1] + '</a>'; }).join('') +
-      '<a href="#/">กลับหน้าร้าน</a></aside><div class="content" id="admContent">' + inner + '</div></div>';
+      '<a href="#/">กลับหน้าร้าน</a><a href="javascript:void 0" data-act="logout">ออกจากระบบ (' + esc(S.me ? S.me.username : '') + ')</a></aside><div class="content" id="admContent">' + inner + '</div></div>';
   }
   function loading() { return '<div class="boot" style="min-height:300px"><div class="spinner"></div></div>'; }
   function content(html) { var c = $('#admContent'); if (c) c.innerHTML = html; }
@@ -167,10 +196,10 @@ var Admin = (function () {
     shell(loading());
     if (tab === 'dashboard') return dashboard();
     if (tab === 'orders') return load(['Orders']).then(ordersView).catch(fail);
-    if (tab === 'members') return load(['Members']).then(membersView).catch(fail);
+    if (tab === 'members') return load(['Customers']).then(membersView).catch(fail);
     if (tab === 'settings') return settingsView();
     if (ENT[tab]) {
-      var sheets = ['Products', 'Brands', 'Categories'];
+      var sheets = ['Products', 'Categories'];
       if (sheets.indexOf(ENT[tab].sheet) < 0) sheets.push(ENT[tab].sheet);
       return load(sheets).then(function () { listView(tab); }).catch(fail);
     }
@@ -235,7 +264,7 @@ var Admin = (function () {
     var body = '<div class="row2"><div><div class="small muted">ลูกค้า</div><b>' + esc(o.name) + '</b><div>' + esc(o.phone) + '</div><div class="small">' + esc(o.email) + '</div>' + (o.memberId ? '<div class="small muted">สมาชิก ' + esc(o.memberId) + '</div>' : '<div class="small muted">ไม่ได้เป็นสมาชิก</div>') + '</div>' +
       '<div><div class="small muted">ที่อยู่จัดส่ง</div><div style="white-space:pre-line">' + esc(o.address) + '</div>' + (o.note ? '<div class="small" style="margin-top:6px"><b>หมายเหตุ:</b> ' + esc(o.note) + '</div>' : '') + '</div></div>' +
       '<div style="margin:16px 0;border-top:1px solid var(--line);padding-top:10px">' + o.items.map(function (it) {
-        return '<div class="order-line"><span>' + esc(it.name) + (it.color ? ' (' + esc(it.color) + ')' : '') + ' <span class="muted">× ' + it.qty + '</span></span><span>' + baht(it.price * it.qty) + '</span></div>';
+        return '<div class="order-line"><span>' + esc(it.name) + ' <span class="small muted">' + esc(it.sku) + '</span> <span class="muted">× ' + it.qty + '</span></span><span>' + baht(it.price * it.qty) + '</span></div>';
       }).join('') +
       '<div class="order-line muted"><span>ยอดสินค้า</span><span>' + baht(o.subtotal) + '</span></div>' +
       (o.discount ? '<div class="order-line muted"><span>คูปอง ' + esc(o.couponCode) + '</span><span>-' + baht(o.discount) + '</span></div>' : '') +
@@ -245,7 +274,7 @@ var Admin = (function () {
       '<div class="row2"><label class="f"><span>สถานะ</span><select id="ordStatus"' + (o.status === 'cancelled' ? ' disabled' : '') + '>' + Object.keys(STATUS).map(function (s) {
         return '<option value="' + s + '"' + (o.status === s ? ' selected' : '') + '>' + STATUS[s] + '</option>';
       }).join('') + '</select></label><label class="f"><span>เลขพัสดุ</span><input id="ordTrack" value="' + esc(o.trackingNo) + '"></label></div>' +
-      '<p class="small muted" style="margin:0">ยกเลิกแล้วระบบคืนสต็อก คืนสิทธิ์คูปอง และคืนคะแนนที่ใช้ให้อัตโนมัติ · คะแนนสะสม ' + o.pointsEarned + ' คะแนน จะเข้าบัญชีลูกค้าเมื่อสถานะเป็น "สำเร็จ"</p>';
+      '<p class="small muted" style="margin:0">ยกเลิกแล้วระบบคืนสต็อกในชีต Products คืนสิทธิ์คูปอง และคืนคะแนนที่ใช้ให้อัตโนมัติ · คะแนนสะสม ' + o.pointsEarned + ' คะแนน จะเข้าบัญชีลูกค้าเมื่อสถานะเป็น "สำเร็จ"</p>';
     openModal('คำสั่งซื้อ ' + o.orderId + ' · ' + fmtDate(o.createdAt, true), body,
       '<button class="btn light" data-act="closeModal">ปิด</button><button class="btn" data-adm="saveOrder" data-id="' + esc(o.orderId) + '"' + (o.status === 'cancelled' ? ' disabled' : '') + '>บันทึก</button>', true);
   }
@@ -288,42 +317,43 @@ var Admin = (function () {
     var style = f.full ? ' style="grid-column:1 / -1"' : '';
     var lock = f.lockOnEdit && isEdit ? ' disabled' : '';
     if (f.type === 'bool') {
-      return '<label class="check"' + style + '><input type="checkbox" name="' + f.k + '"' + (truthy(v) || (v === undefined && f.k === 'active') ? ' checked' : '') + '>' + f.label + '</label>';
+      var on = f.on !== undefined ? (v === undefined || String(v).trim() === f.on) : (truthy(v) || (v === undefined && f.k === 'active'));
+      return '<label class="check"' + style + '><input type="checkbox" name="' + esc(f.k) + '"' + (on ? ' checked' : '') + '>' + f.label + '</label>';
     }
     var input;
     if (f.type === 'select') {
-      input = '<select name="' + f.k + '"' + lock + '><option value="">- เลือก -</option>' + f.options.map(function (o) {
+      input = '<select name="' + esc(f.k) + '"' + lock + '><option value="">- เลือก -</option>' + f.options.map(function (o) {
         return '<option value="' + esc(o[0]) + '"' + (String(v) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
       }).join('') + '</select>';
     } else if (f.type === 'textarea') {
-      input = '<textarea name="' + f.k + '">' + esc(v) + '</textarea>';
+      input = '<textarea name="' + esc(f.k) + '">' + esc(v) + '</textarea>';
     } else if (f.type === 'images' || f.type === 'image') {
       var list = String(v || '').split('\n').filter(Boolean);
-      input = '<textarea name="' + f.k + '" placeholder="วางลิงก์รูป บรรทัดละ 1 รูป หรือกดอัปโหลด" style="min-height:' + (f.type === 'image' ? 50 : 70) + 'px">' + esc(list.join('\n')) + '</textarea>' +
-        '<div class="img-list" data-preview="' + f.k + '">' + previewHTML(list, f.k) + '</div>' +
-        '<label class="btn light sm" style="margin-top:8px">อัปโหลดรูปจากเครื่อง<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-upload="' + f.k + '" data-single="' + (f.type === 'image' ? 1 : 0) + '"' + (f.type === 'images' ? ' multiple' : '') + '></label>';
+      input = '<textarea name="' + esc(f.k) + '" placeholder="วางลิงก์รูป บรรทัดละ 1 รูป หรือกดอัปโหลด" style="min-height:' + (f.type === 'image' ? 50 : 70) + 'px">' + esc(list.join('\n')) + '</textarea>' +
+        '<div class="img-list" data-preview="' + esc(f.k) + '">' + previewHTML(list, f.k) + '</div>' +
+        '<label class="btn light sm" style="margin-top:8px">อัปโหลดรูปจากเครื่อง<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-upload="' + esc(f.k) + '" data-single="' + (f.type === 'image' ? 1 : 0) + '"' + (f.type === 'images' ? ' multiple' : '') + '></label>';
     } else if (f.type === 'date') {
-      input = '<input type="date" name="' + f.k + '" value="' + esc(v ? String(v).slice(0, 10) : '') + '">';
+      input = '<input type="date" name="' + esc(f.k) + '" value="' + esc(v ? String(v).slice(0, 10) : '') + '">';
     } else if (f.type === 'color') {
-      input = '<input type="color" name="' + f.k + '" value="' + esc(v || '#1f3a5f') + '" style="height:42px;padding:4px">';
+      input = '<input type="color" name="' + esc(f.k) + '" value="' + esc(v || '#1f3a5f') + '" style="height:42px;padding:4px">';
     } else {
-      input = '<input name="' + f.k + '"' + (f.type === 'number' ? ' type="number" step="any"' : '') + (f.req ? ' required' : '') + lock + ' value="' + esc(v) + '">';
+      input = '<input name="' + esc(f.k) + '"' + (f.type === 'number' ? ' type="number" step="any"' : '') + (f.req ? ' required' : '') + lock + ' value="' + esc(v) + '">';
     }
     return '<label class="f"' + style + '><span>' + f.label + (f.req ? ' *' : '') + '</span>' + input + '</label>';
   }
   function previewHTML(list, k) {
-    return list.map(function (src, i) { return '<div class="it"><img src="' + esc(src) + '" alt=""><button type="button" data-adm="rmImg" data-k="' + k + '" data-i="' + i + '" aria-label="ลบรูป">×</button></div>'; }).join('');
+    return list.map(function (src, i) { return '<div class="it"><img src="' + esc(imgUrl(src)) + '" alt=""><button type="button" data-adm="rmImg" data-k="' + esc(k) + '" data-i="' + i + '" aria-label="ลบรูป">×</button></div>'; }).join('');
   }
 
   function openForm(tab, id) {
     var ent = ENT[tab];
     var rec = id != null ? (A.data[ent.sheet] || []).find(function (r) { return String(r[ent.key]) === String(id); }) : null;
     var isEdit = !!rec;
-    rec = rec || (tab === 'coupons' ? { type: 'fixed', active: true } : { active: true });
+    rec = rec || (tab === 'coupons' ? { type: 'fixed', active: true } : tab === 'products' ? { Unit: 'เครื่อง' } : { active: true });
     A.edit = { tab: tab, id: isEdit ? rec[ent.key] : null };
     var body = '<form id="admForm" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">' + ent.fields().map(function (f) { return fieldHTML(f, rec, isEdit); }).join('') + '</form>';
     openModal((isEdit ? 'แก้ไข' : 'เพิ่ม') + ent.single, body,
-      (isEdit ? '<button class="btn light" style="margin-right:auto;color:var(--bad)" data-adm="del">ลบ</button>' : '') +
+      (isEdit && !ent.noDelete ? '<button class="btn light" style="margin-right:auto;color:var(--bad)" data-adm="del">ลบ</button>' : '') +
       '<button class="btn light" data-act="closeModal">ยกเลิก</button><button class="btn" data-adm="save">บันทึก</button>', true);
   }
 
@@ -335,7 +365,7 @@ var Admin = (function () {
     ent.fields().forEach(function (f) {
       var input = form.elements[f.k];
       if (!input) return;
-      if (f.type === 'bool') rec[f.k] = input.checked;
+      if (f.type === 'bool') rec[f.k] = f.on !== undefined ? (input.checked ? f.on : f.off) : input.checked;
       else if (f.type === 'number') rec[f.k] = input.value === '' ? '' : Number(input.value);
       else if (f.type === 'images' || f.type === 'image') rec[f.k] = input.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, f.type === 'image' ? 1 : 20).join('\n');
       else rec[f.k] = input.value.trim();
@@ -364,13 +394,14 @@ var Admin = (function () {
     var entName = input.getAttribute('data-ent');
     var ent = ENT[entName];
     var id = input.getAttribute('data-id');
+    var a = actOf(entName);
     var rec = {};
     rec[ent.key] = id;
-    rec.active = input.checked;
+    rec[a.k] = input.checked ? a.on : a.off;
     input.disabled = true;
     call('save', { sheet: ent.sheet, record: rec }).then(function () {
       var r = A.data[ent.sheet].find(function (x) { return String(x[ent.key]) === id; });
-      if (r) r.active = input.checked;
+      if (r) r[a.k] = rec[a.k];
       input.disabled = false;
       toast(input.checked ? 'เปิดแสดงแล้ว' : 'ซ่อนแล้ว');
       refreshCatalog();
@@ -414,18 +445,19 @@ var Admin = (function () {
     if (box) box.innerHTML = previewHTML(ta.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean), k);
   }
 
-  // ----- members -----
+  // ----- customers -----
   function membersView() {
-    var rows = (A.data.Members || []).filter(function (m) { return !A.q || (m.name + ' ' + m.email + ' ' + m.phone).toLowerCase().indexOf(A.q.toLowerCase()) >= 0; });
-    content('<div class="a-head"><h1>สมาชิก <span class="muted" style="font-size:15px;font-weight:400">(' + (A.data.Members || []).length + ')</span></h1></div>' +
+    var all = A.data.Customers || [];
+    var rows = all.filter(function (m) { return !A.q || (m.name + ' ' + m.email + ' ' + m.phone).toLowerCase().indexOf(A.q.toLowerCase()) >= 0; });
+    content('<div class="a-head"><h1>ลูกค้าสมาชิก <span class="muted" style="font-size:15px;font-weight:400">(' + all.length + ')</span></h1></div>' +
+      '<p class="small muted" style="margin:-6px 0 12px">ลูกค้าที่สมัครผ่านหน้าร้าน (ชีต Customers) · บัญชีพนักงานจัดการในชีต Members</p>' +
       '<div class="a-filters"><input class="input" placeholder="ค้นหาชื่อ อีเมล เบอร์โทร" data-adm-q value="' + esc(A.q) + '"></div>' +
-      '<div class="table-wrap"><table class="t"><thead><tr><th>สมาชิก</th><th>เบอร์โทร</th><th>คะแนน</th><th>สิทธิ์</th><th>สมัครเมื่อ</th><th></th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="t"><thead><tr><th>ลูกค้า</th><th>เบอร์โทร</th><th>คะแนน</th><th>สมัครเมื่อ</th><th>เข้าใช้ล่าสุด</th><th></th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (m) {
         return '<tr><td><b>' + esc(m.name) + '</b><div class="small muted">' + esc(m.email) + '</div></td><td>' + esc(m.phone) + '</td><td><b>' + (m.points || 0).toLocaleString() + '</b></td>' +
-          '<td>' + (m.role === 'admin' ? '<span class="status st-paid">แอดมิน</span>' : '<span class="status st-cancelled">สมาชิก</span>') + '</td><td class="small">' + fmtDate(m.createdAt) + '</td>' +
-          '<td style="text-align:right;white-space:nowrap"><button class="btn light sm" data-adm="points" data-id="' + esc(m.id) + '">ปรับคะแนน</button> ' +
-          (m.id === (S.me && S.me.id) ? '' : '<button class="btn light sm" data-adm="role" data-id="' + esc(m.id) + '" data-role="' + (m.role === 'admin' ? 'member' : 'admin') + '">' + (m.role === 'admin' ? 'ถอดแอดมิน' : 'ตั้งเป็นแอดมิน') + '</button>') + '</td></tr>';
-      }).join('') : '<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">ไม่พบสมาชิก</td></tr>') + '</tbody></table></div>');
+          '<td class="small">' + fmtDate(m.createdAt) + '</td><td class="small">' + fmtDate(m.lastLogin, true) + '</td>' +
+          '<td style="text-align:right;white-space:nowrap"><button class="btn light sm" data-adm="points" data-id="' + esc(m.id) + '">ปรับคะแนน</button></td></tr>';
+      }).join('') : '<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">ยังไม่มีลูกค้าสมัครสมาชิก</td></tr>') + '</tbody></table></div>');
   }
 
   // ----- settings -----
@@ -469,7 +501,7 @@ var Admin = (function () {
       refreshPreview(k);
     }
     else if (act === 'points') {
-      var m = A.data.Members.find(function (x) { return x.id === id; });
+      var m = A.data.Customers.find(function (x) { return x.id === id; });
       openModal('ปรับคะแนน ' + m.name, '<p class="muted" style="margin-top:0">คะแนนปัจจุบัน <b>' + m.points + '</b></p><form id="ptsForm" data-id="' + esc(id) + '"><label class="f"><span>เพิ่ม/ลด (ใส่ค่าติดลบเพื่อหักคะแนน)</span><input name="change" type="number" required></label><label class="f"><span>เหตุผล</span><input name="reason" required></label></form>',
         '<button class="btn light" data-act="closeModal">ยกเลิก</button><button class="btn" data-adm="savePoints">บันทึก</button>');
     }
@@ -478,16 +510,8 @@ var Admin = (function () {
       if (!f.reportValidity()) return;
       el.disabled = true;
       call('adjustPoints', { memberId: f.getAttribute('data-id'), change: Number(f.change.value), reason: f.reason.value }).then(function (upd) {
-        var mm = A.data.Members.find(function (x) { return x.id === upd.id; });
+        var mm = A.data.Customers.find(function (x) { return x.id === upd.id; });
         mm.points = upd.points; closeModal(); toast('ปรับคะแนนแล้ว'); membersView();
-      }).catch(function (err) { el.disabled = false; toast(err.message, true); });
-    }
-    else if (act === 'role') {
-      if (!el.dataset.confirm) { el.dataset.confirm = '1'; el.textContent = 'ยืนยัน?'; return; }
-      el.disabled = true;
-      call('setRole', { memberId: id, role: el.getAttribute('data-role') }).then(function () {
-        var mm = A.data.Members.find(function (x) { return x.id === id; });
-        mm.role = el.getAttribute('data-role'); toast('เปลี่ยนสิทธิ์แล้ว'); membersView();
       }).catch(function (err) { el.disabled = false; toast(err.message, true); });
     }
   }, true);
@@ -502,7 +526,7 @@ var Admin = (function () {
     if (t.getAttribute('data-adm') === 'toggleActive') return toggleActive(t);
     if (t.hasAttribute('data-upload')) return uploadFiles(t);
     if (t.hasAttribute('data-adm-status')) { A.status = t.value; ordersView(); }
-    if (t.form && t.form.id === 'admForm' && (t.name === 'images' || t.name === 'image' || t.name === 'logo')) refreshPreview(t.name);
+    if (t.form && t.form.id === 'admForm' && t.tagName === 'TEXTAREA' && $('[data-preview="' + t.name + '"]')) refreshPreview(t.name);
   });
   document.addEventListener('input', function (e) {
     var t = e.target;

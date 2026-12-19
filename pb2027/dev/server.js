@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const SRC = path.join(__dirname, '..', 'src');
 const PORT = Number(process.argv[2]) || 8787;
 const OWNER = 'owner@example.com';
+// Back office test login: admin.test / local-test-admin-01 (see the Members seed below)
 
 // ---------- fake Google services ----------
 function coerce(v) {
@@ -96,6 +97,45 @@ const sandbox = {
     createFolder: () => ({ createFile: blob => { const id = 'f' + uploads.size; uploads.set(id, blob); return { getId: () => id, setSharing() {} }; } })
   }
 };
+// The live script is bound to the "Pre booking2027" spreadsheet, which already has these
+// three sheets. Same headers here, with a few of its product rows, so the store is tested
+// against the real column layout.
+function seedSheet(name, rows) {
+  const sh = book.insertSheet(name);
+  rows.forEach(r => sh.rows.push(r.map(coerce)));
+}
+seedSheet('Products', [
+  ['SKU', 'Product Name', 'Model', 'Memory', 'Color', 'Price', 'Original Price', 'Stock', 'Unit', 'Category', 'Image URL', 'Status'],
+  ['0T3P1001TG1A1', 'TG LUGGAGE 20 INCH (WHITE)', 'TG LUGGAGE 20 INCH', 'LUGGAGE 20', 'WHITE', "'1,599", '', '9981', 'ชิ้น', 'ของแถมช่องทาง', '', 'เปิด'],
+  ['Coupon1', 'Coupon แลกซื้ออุปกรณ์ในร้าน 500', 'Coupon แลกซื้ออุปกรณ์ในร้าน 500', 'Coupon 500', '-', '500', '', '9973', 'ชิ้น', 'ของแถมช่องทาง', '', 'เปิด'],
+  ['8806099363789', 'SAMSUNG GALAXY Z FOLD 8 12/256GB GRAPHITE', 'GALAXY Z FOLD 8', '12/256GB', 'GRAPHITE', '61900', '', '82', 'เครื่อง', 'โมบาย', 'https://drive.google.com/uc?export=view&id=1KtvI08bOXt9PuGmgFwXuSxL74_Z5ob9B', 'เปิด'],
+  ['8806099363727', 'SAMSUNG GALAXY Z FOLD 8 12/256GB CREAM', 'GALAXY Z FOLD 8', '12/256GB', 'CREAM', '61900', '', '94', 'เครื่อง', 'โมบาย', '', 'เปิด'],
+  ['8806099363765', 'SAMSUNG GALAXY Z FOLD 8 12/512GB GRAPHITE', 'GALAXY Z FOLD 8', '12/512GB', 'GRAPHITE', '69900', '', '2', 'เครื่อง', 'โมบาย', '', 'เปิด'],
+  ['8806099363741', 'SAMSUNG GALAXY Z FOLD 8 16/1TB GRAPHITE', 'GALAXY Z FOLD 8', '16/1TB', 'GRAPHITE', '80900', '85900', '88', 'เครื่อง', 'โมบาย', '', 'เปิด'],
+  ['8806099363796', 'SAMSUNG GALAXY Z FOLD 8 16/1TB CREAM', 'GALAXY Z FOLD 8', '16/1TB', 'CREAM', '80900', '85900', '0', 'เครื่อง', 'โมบาย', '', 'เปิด'],
+  ['8806099235895', 'SAMSUNG GALAXY Z FLIP 8 12/256GB GRAPHITE', 'GALAXY Z FLIP 8', '12/256GB', 'GRAPHITE', '42900', '', '93', 'เครื่อง', 'โมบาย', '', 'เปิด'],
+  ['8806099235970', 'SAMSUNG GALAXY Z FLIP 8 12/256GB PINK', 'GALAXY Z FLIP 8', '12/256GB', 'PINK', '42900', '', '92', 'เครื่อง', 'โมบาย', '', 'ปิด'],
+  ['8806099332921', 'SAMSUNG GALAXY WATCH9 40MM CREAM', 'GALAXY WATCH9 40MM', '40MM', 'CREAM', '12900', '', '9995', 'เครื่อง', 'สมาร์ทวอทช์', '', 'เปิด'],
+  ['8806097997931', 'SAMSUNG GALAXY BUDS4 BLACK', 'SAMSUNG GALAXY BUDS4', 'BUDS4', 'BLACK', '5990', '', '95', 'ชิ้น', 'หูฟัง', 'https://lh3.googleusercontent.com/d/1zklzprSl_jryD9jkJ9qI0ICLssb_Hdn-?dwd=123', 'เปิด'],
+  ['8806095056340', 'SAMSUNG ADAPTER 25W WHITE', 'SAMSUNG ADAPTER 25W', '25W', 'WHITE', '690', '', '10002', 'ชิ้น', 'ของแถมแบรนด์', '', 'เปิด']
+]);
+seedSheet('Orders', [
+  ['OrderID', 'Timestamp', 'Branch Code', 'Customer Name', 'Contact Number', 'Email', 'ID Card_Passport', 'Code Handraiser', 'SKU',
+    'Product Name', 'Qty', 'Unit Price', 'Promo', 'Reservation Status', 'Staff', 'Booking Phone', 'Customer Interests', 'Remark',
+    'Row Total', 'Receipt No', 'Deposit', 'Client Request ID', 'Pre Order No', 'Pickup Date', 'Campaign', 'Order Status'],
+  // a branch pre-booking that the web store must leave alone
+  ['PB-0001', new Date(), 'BC001', 'ลูกค้าสาขา', "'0899999999", '', '', '', '8806099363789', 'SAMSUNG GALAXY Z FOLD 8 12/256GB GRAPHITE', 1,
+    61900, '', 'จอง', 'BC001', '', '', '', 61900, '', 1000, '', '', '', 'PRE BOOKING', 'จอง']
+]);
+// test-only accounts (local preview): one that can open the back office, one whose password
+// is too short for it, one Sales account that never can
+seedSheet('Members', [
+  ['Username', 'Password', 'Role', 'Name', 'Branch Code'],
+  ['admin.test', 'local-test-admin-01', 'Admin', 'ผู้ดูแลทดสอบ', 'ALL'],
+  ['manager.short', '123', 'Manager', 'ผู้จัดการรหัสสั้น', 'ALL'],
+  ['BC001', '123', 'Sales', 'Consignment Big C : สาขาทดสอบ', 'BC001']
+]);
+
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(SRC, 'Code.js'), 'utf8'), sandbox, { filename: 'Code.js' });
 vm.runInContext('setup()', sandbox);

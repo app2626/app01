@@ -1,35 +1,60 @@
 // PB Mobile store - Google Apps Script backend.
-// Data lives in the bound/linked spreadsheet; every sheet is read by header name,
-// so columns can be reordered or added in the sheet without breaking the code.
+// Uses the spreadsheet this script is bound to ("Pre booking2027"); no sheet id needed.
+// Existing sheets (Products, Orders, Members) are read and written in their own column
+// format. The store adds its own sheets beside them and never adds columns to Products
+// or Members. Every sheet is read by header name, so columns can be reordered.
 
 const SPREADSHEET_ID_PROP = 'SPREADSHEET_ID';
 const SESSION_DAYS = 30;
-const CATALOG_CACHE_KEY = 'catalog_v1';
+const CATALOG_CACHE_KEY = 'catalog_v2';
+const WEB_BRANCH = 'ONLINE';
+const STAFF_ROLES = ['admin', 'manager'];
+const MIN_STAFF_PASSWORD = 8;
 
+// Sheets that belong to the store; created if missing.
 const SHEETS = {
   Settings: ['key', 'value', 'note'],
   Categories: ['id', 'name', 'icon', 'sort', 'active'],
   Brands: ['id', 'name', 'logo', 'sort', 'active'],
-  Products: ['id', 'sku', 'name', 'brand', 'category', 'price', 'compareAt', 'stock', 'images', 'colors',
-    'specs', 'description', 'tags', 'isNew', 'isBestSeller', 'active', 'sold', 'createdAt', 'updatedAt'],
+  ProductInfo: ['model', 'brand', 'displayName', 'description', 'specs', 'isNew', 'isBestSeller', 'sort'],
   Banners: ['id', 'title', 'subtitle', 'image', 'link', 'color', 'sort', 'active'],
   Coupons: ['code', 'name', 'description', 'type', 'value', 'minSpend', 'maxDiscount', 'startAt', 'endAt',
     'usageLimit', 'perMember', 'used', 'active'],
-  Members: ['id', 'email', 'name', 'phone', 'passHash', 'salt', 'points', 'role', 'address', 'createdAt',
+  Customers: ['id', 'email', 'name', 'phone', 'passHash', 'salt', 'points', 'address', 'createdAt',
     'lastLogin', 'active'],
   Sessions: ['token', 'memberId', 'createdAt', 'expiresAt'],
-  Orders: ['orderId', 'createdAt', 'memberId', 'email', 'name', 'phone', 'address', 'items', 'subtotal',
-    'discount', 'couponCode', 'pointsUsed', 'shipping', 'total', 'payment', 'status', 'pointsEarned',
-    'trackingNo', 'note', 'updatedAt'],
   PointsLog: ['at', 'memberId', 'change', 'balance', 'reason', 'orderId'],
   Subscribers: ['email', 'createdAt']
 };
 
+// Existing sheets: column names as they are in the spreadsheet.
+const P = { sku: 'SKU', name: 'Product Name', model: 'Model', memory: 'Memory', color: 'Color', price: 'Price',
+  compareAt: 'Original Price', stock: 'Stock', unit: 'Unit', category: 'Category', image: 'Image URL',
+  status: 'Status' };
+const PRODUCT_COLUMNS = Object.keys(P).map(k => P[k]);
+const PRODUCT_ON = 'เปิด';
+
+const O = { id: 'OrderID', at: 'Timestamp', branch: 'Branch Code', name: 'Customer Name', phone: 'Contact Number',
+  email: 'Email', sku: 'SKU', product: 'Product Name', qty: 'Qty', price: 'Unit Price', promo: 'Promo',
+  remark: 'Remark', rowTotal: 'Row Total', requestId: 'Client Request ID', campaign: 'Campaign',
+  status: 'Order Status',
+  // added once, at the end of the Orders header, for web orders
+  customerId: 'Customer ID', address: 'Address', payment: 'Payment', discount: 'Discount',
+  pointsUsed: 'Points Used', shipping: 'Shipping', total: 'Order Total', pointsEarned: 'Points Earned',
+  tracking: 'Tracking No', updatedAt: 'Updated At' };
+const ORDER_EXTRA_COLUMNS = ['Customer ID', 'Address', 'Payment', 'Discount', 'Points Used', 'Shipping',
+  'Order Total', 'Points Earned', 'Tracking No', 'Updated At'];
+
+const M = { user: 'Username', password: 'Password', role: 'Role', name: 'Name', branch: 'Branch Code' };
+
 const ORDER_STATUSES = ['pending', 'paid', 'packing', 'shipped', 'completed', 'cancelled'];
+const STATUS_LABELS = { pending: 'รอชำระเงิน', paid: 'ชำระเงินแล้ว', packing: 'กำลังเตรียมสินค้า',
+  shipped: 'จัดส่งแล้ว', completed: 'สำเร็จ', cancelled: 'ยกเลิก' };
+const PAYMENT_LABELS = { transfer: 'โอนเงิน', cod: 'เก็บเงินปลายทาง', card: 'บัตรเครดิต/ผ่อน' };
 
 const DEFAULT_SETTINGS = {
   storeName: 'PB Mobile',
-  tagline: 'มือถือ แท็บเล็ต และแกดเจ็ต ของแท้ ส่งไว ผ่อนได้',
+  tagline: 'มือถือ สมาร์ทวอทช์ และหูฟัง ของแท้ ส่งไว ผ่อนได้',
   phone: '02-000-0000',
   email: 'support@example.com',
   lineId: '@pbmobile',
@@ -67,7 +92,7 @@ function api(action, payload, token) {
     const adminFn = ADMIN_ACTIONS[action];
     if (adminFn) {
       const me = requireMember_(token);
-      if (me.role !== 'admin') throw new Error('ไม่มีสิทธิ์เข้าถึง');
+      if (!me.staff) throw new Error('ไม่มีสิทธิ์เข้าถึง');
       return { ok: true, data: adminFn(payload || {}, me) };
     }
     throw new Error('Unknown action');
@@ -82,24 +107,23 @@ const PUBLIC_ACTIONS = {
   login: p => login_(p),
   logout: (p, token) => logout_(token),
   me: (p, token) => publicMember_(requireMember_(token)),
-  updateProfile: (p, token) => updateProfile_(requireMember_(token), p),
-  changePassword: (p, token) => changePassword_(requireMember_(token), p),
+  updateProfile: (p, token) => updateProfile_(requireCustomer_(token), p),
+  changePassword: (p, token) => changePassword_(requireCustomer_(token), p),
   checkCoupon: (p, token) => checkCouponPublic_(p, token),
   placeOrder: (p, token) => placeOrder_(p, token),
-  myOrders: (p, token) => myOrders_(requireMember_(token)),
+  myOrders: (p, token) => myOrders_(requireCustomer_(token)),
   trackOrder: p => trackOrder_(p),
-  myPoints: (p, token) => myPoints_(requireMember_(token)),
+  myPoints: (p, token) => myPoints_(requireCustomer_(token)),
   subscribe: p => subscribe_(p)
 };
 
 const ADMIN_ACTIONS = {
-  dashboard: p => adminDashboard_(p),
+  dashboard: () => adminDashboard_(),
   list: p => adminList_(p.sheet),
   save: p => adminSave_(p.sheet, p.record),
   remove: p => adminRemove_(p.sheet, p.id),
   setOrderStatus: (p, me) => setOrderStatus_(p.orderId, p.status, p.trackingNo, me),
   adjustPoints: (p, me) => adjustPoints_(p.memberId, Number(p.change), p.reason || 'ปรับโดยแอดมิน', me),
-  setRole: p => setRole_(p.memberId, p.role),
   uploadImage: p => uploadImage_(p.data, p.name, p.mimeType),
   saveSettings: p => saveSettings_(p.settings)
 };
@@ -107,25 +131,25 @@ const ADMIN_ACTIONS = {
 // ---------- spreadsheet helpers ----------
 
 function ss_() {
-  const props = PropertiesService.getScriptProperties();
-  const id = props.getProperty(SPREADSHEET_ID_PROP);
+  const id = PropertiesService.getScriptProperties().getProperty(SPREADSHEET_ID_PROP);
   if (id) return SpreadsheetApp.openById(id);
   const active = SpreadsheetApp.getActiveSpreadsheet();
   if (active) return active;
-  throw new Error('ยังไม่ได้ตั้งค่าฐานข้อมูล: เปิด Apps Script แล้วรันฟังก์ชัน setup ก่อน');
+  throw new Error('สคริปต์นี้ไม่ได้ผูกกับ Google Sheet');
 }
 
+// Store-owned sheet: created when missing, missing headers appended.
 function sheet_(name) {
   const book = ss_();
-  let sh = book.getSheetByName(name);
   const headers = SHEETS[name];
+  if (!headers) return existingSheet_(name);
+  let sh = book.getSheetByName(name);
   if (!sh) {
     sh = book.insertSheet(name);
     sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
     sh.setFrozenRows(1);
     return sh;
   }
-  // add any header the code expects but the sheet lacks
   const lastCol = Math.max(sh.getLastColumn(), 1);
   const current = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
   const missing = headers.filter(h => current.indexOf(h) < 0);
@@ -136,10 +160,24 @@ function sheet_(name) {
   return sh;
 }
 
+// Sheet that already exists in the spreadsheet; never created or restructured here.
+function existingSheet_(name) {
+  const sh = ss_().getSheetByName(name);
+  if (!sh) throw new Error('ไม่พบชีต "' + name + '" ใน Google Sheet');
+  return sh;
+}
+
+function ensureColumns_(sh, names) {
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const current = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
+  const missing = names.filter(h => current.indexOf(h) < 0);
+  if (missing.length) sh.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]);
+}
+
 function headerMap_(sh) {
-  const row = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const row = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0];
   const map = {};
-  row.forEach((h, i) => { if (h !== '') map[String(h)] = i; });
+  row.forEach((h, i) => { const k = String(h).trim(); if (k !== '' && !(k in map)) map[k] = i; });
   return map;
 }
 
@@ -160,18 +198,20 @@ function readAll_(name) {
 }
 
 // Columns that must stay text even when they look like numbers
-// (Sheets would turn "0812345678" into 812345678).
-const TEXT_KEYS = ['id', 'sku', 'code', 'orderId', 'memberId', 'phone', 'salt', 'passHash', 'token', 'trackingNo', 'value'];
+// (Sheets would turn "0812345678" into 812345678 and "12/256" into a date).
+const TEXT_KEYS = ['id', 'code', 'phone', 'salt', 'passHash', 'token', 'memberId', 'orderId', 'value',
+  'SKU', 'OrderID', 'Contact Number', 'Customer ID', 'Tracking No', 'Model', 'Memory', 'model'];
 
 function safeCell_(v, key) {
   if (v === null || v === undefined) return '';
   if (v instanceof Date || typeof v === 'boolean') return v;
-  if (typeof v === 'number') return key && TEXT_KEYS.indexOf(key) >= 0 && key !== 'value' ? "'" + v : v;
+  const isText = key && TEXT_KEYS.indexOf(key) >= 0 && key !== 'value';
+  if (typeof v === 'number') return isText ? "'" + v : v;
   const s = String(v);
   if (s === '') return s;
   // stop user text from being read as a formula, and keep number-like text as text
   if (/^[=+\-@]/.test(s)) return "'" + s;
-  if (key && TEXT_KEYS.indexOf(key) >= 0 && /^[\d.\-\s]+$|^\d+e\d+$/i.test(s)) return "'" + s;
+  if (key && TEXT_KEYS.indexOf(key) >= 0 && /^[\d.\-\s\/]+$|^\d+e\d+$/i.test(s)) return "'" + s;
   return s;
 }
 
@@ -183,10 +223,10 @@ function appendRow_(name, obj) {
   sh.appendRow(row);
 }
 
+// Writes only the changed cells, so formulas and other columns are left alone.
 function updateRow_(name, rowNum, patch) {
   const sh = sheet_(name);
   const map = headerMap_(sh);
-  // write only the changed cells, so untouched cells (formulas, text numbers) stay as they are
   Object.keys(patch).forEach(k => {
     if (k in map) sh.getRange(rowNum, map[k] + 1).setValues([[safeCell_(patch[k], k)]]);
   });
@@ -197,11 +237,12 @@ function deleteRow_(name, rowNum) {
 }
 
 function bool_(v) {
-  return v === true || String(v).toLowerCase() === 'true' || v === 1 || v === '1' || v === 'yes';
+  return v === true || /^(true|yes|1|y)$/i.test(String(v).trim());
 }
 
 function num_(v) {
-  const n = Number(v);
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  const n = Number(String(v === undefined || v === null ? '' : v).replace(/[,\s฿]/g, ''));
   return isFinite(n) ? n : 0;
 }
 
@@ -215,6 +256,10 @@ function lines_(v) {
   return String(v || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 }
 
+function str_(v) {
+  return v === null || v === undefined ? '' : String(v).trim();
+}
+
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -225,11 +270,27 @@ function clearCatalogCache_() {
   CacheService.getScriptCache().remove(CATALOG_CACHE_KEY);
 }
 
+// Drive share links do not display as <img>; turn them into a direct image link.
+function imageUrl_(u) {
+  const s = str_(u);
+  const m = s.match(/drive\.google\.com\/.*?(?:\/d\/|[?&]id=)([\w-]{20,})/) ||
+    s.match(/googleusercontent\.com\/d\/([\w-]{20,})/);
+  return m ? 'https://lh3.googleusercontent.com/d/' + m[1] : s;
+}
+
+function slug_(s) {
+  return str_(s).toLowerCase().replace(/[^a-z0-9ก-๙]+/g, '-').replace(/^-+|-+$/g, '') || 'item';
+}
+
+function titleCase_(s) {
+  return str_(s).toLowerCase().replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+}
+
 // ---------- settings ----------
 
 function getSettings_() {
   const s = Object.assign({}, DEFAULT_SETTINGS);
-  readAll_('Settings').forEach(r => { if (r.key) s[String(r.key)] = String(r.value); });
+  readAll_('Settings').forEach(r => { if (r.key) s[String(r.key)] = str_(r.value); });
   return s;
 }
 
@@ -251,19 +312,97 @@ function saveSettings_(settings) {
 
 // ---------- catalog ----------
 
-function productOut_(p) {
-  return {
-    id: String(p.id), sku: String(p.sku || ''), name: String(p.name || ''), brand: String(p.brand || ''),
-    category: String(p.category || ''), price: num_(p.price), compareAt: num_(p.compareAt),
-    stock: num_(p.stock), images: lines_(p.images), colors: lines_(p.colors),
-    specs: lines_(p.specs).map(l => {
-      const i = l.indexOf(':');
-      return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : [l, ''];
-    }),
-    description: String(p.description || ''), tags: String(p.tags || ''),
-    isNew: bool_(p.isNew), isBestSeller: bool_(p.isBestSeller), sold: num_(p.sold),
-    createdAt: iso_(p.createdAt)
-  };
+const BRAND_WORDS = { SAMSUNG: 'Samsung', APPLE: 'Apple', IPHONE: 'Apple', IPAD: 'Apple', OPPO: 'OPPO', VIVO: 'vivo',
+  XIAOMI: 'Xiaomi', REDMI: 'Xiaomi', HUAWEI: 'HUAWEI', HONOR: 'HONOR', REALME: 'realme', TG: 'TG', UKIKI: 'UKIKI',
+  DAHUA: 'Dahua' };
+
+function guessBrand_(productName, model) {
+  const first = str_(productName || model).split(/\s+/)[0].toUpperCase();
+  if (BRAND_WORDS[first]) return BRAND_WORDS[first];
+  if (/^GALAXY/i.test(str_(model))) return 'Samsung';
+  return titleCase_(first);
+}
+
+function productRows_() {
+  return readAll_('Products').filter(r => str_(r[P.sku]));
+}
+
+// A category is shown when its Categories row is active; one with no row yet is shown
+// unless it is a freebie category (ของแถม...).
+function categoryHidden_(categories) {
+  const byId = {};
+  categories.forEach(c => { byId[str_(c.id)] = c; });
+  return cat => (byId[cat] ? !bool_(byId[cat].active) : /ของแถม/.test(cat));
+}
+
+// Products are rows per SKU; the store shows one product per Model with its memory/colour options.
+function buildProducts_(rows, info, categories, soldBySku) {
+  const isHidden = categoryHidden_(categories);
+  const infoBy = {};
+  info.forEach(i => { infoBy[str_(i.model).toUpperCase()] = i; });
+  const groups = {};
+  const order = [];
+  rows.forEach((r, idx) => {
+    if (str_(r[P.status]) !== PRODUCT_ON) return;
+    const cat = str_(r[P.category]);
+    if (!cat || isHidden(cat)) return;
+    const price = num_(r[P.price]);
+    if (price <= 0) return;
+    const model = str_(r[P.model]) || str_(r[P.name]);
+    const key = model.toUpperCase();
+    if (!groups[key]) {
+      const inf = infoBy[key] || {};
+      const brand = str_(inf.brand) || guessBrand_(r[P.name], model);
+      let display = str_(inf.displayName);
+      if (!display) {
+        display = titleCase_(model).replace(/\b(\d+)(gb|tb|mm|w)\b/gi, (m, a, b) => a + b.toUpperCase());
+        if (display.toUpperCase().indexOf(brand.toUpperCase()) !== 0) display = brand + ' ' + display;
+      }
+      groups[key] = {
+        id: slug_(model), model: model, name: display, brand: slug_(brand), brandName: brand, category: cat,
+        description: str_(inf.description), specs: lines_(inf.specs).map(l => {
+          const i = l.indexOf(':');
+          return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : [l, ''];
+        }),
+        isNew: inf.model ? bool_(inf.isNew) : true, isBestSeller: inf.model ? bool_(inf.isBestSeller) : true,
+        sort: num_(inf.sort) || 0,
+        variants: [], order: idx
+      };
+      order.push(key);
+    }
+    groups[key].variants.push({
+      sku: str_(r[P.sku]), name: str_(r[P.name]), memory: str_(r[P.memory]), color: str_(r[P.color]),
+      price: price, compareAt: num_(r[P.compareAt]), stock: Math.max(0, Math.floor(num_(r[P.stock]))),
+      unit: str_(r[P.unit]), image: imageUrl_(r[P.image])
+    });
+  });
+  return order.map(key => {
+    const g = groups[key];
+    const v = g.variants;
+    const cheapest = v.reduce((a, b) => (b.price < a.price ? b : a), v[0]);
+    const uniq = arr => arr.filter((x, i) => x && x !== '-' && arr.indexOf(x) === i);
+    g.price = cheapest.price;
+    g.compareAt = cheapest.compareAt;
+    g.stock = v.reduce((s, x) => s + x.stock, 0);
+    g.images = uniq(v.map(x => x.image));
+    g.colors = uniq(v.map(x => x.color));
+    g.memories = uniq(v.map(x => x.memory));
+    g.sold = v.reduce((s, x) => s + (soldBySku[x.sku] || 0), 0);
+    g.tags = v.map(x => x.sku + ' ' + x.name).join(' ');
+    return g;
+  });
+}
+
+function soldBySku_() {
+  const sold = {};
+  try {
+    readAll_('Orders').forEach(r => {
+      if (str_(r[O.status]) === STATUS_LABELS.cancelled) return;
+      const sku = str_(r[O.sku]);
+      if (sku) sold[sku] = (sold[sku] || 0) + num_(r[O.qty]);
+    });
+  } catch (e) { /* no Orders sheet yet */ }
+  return sold;
 }
 
 function buildCatalog_() {
@@ -273,21 +412,37 @@ function buildCatalog_() {
     'freeShippingMin', 'pointsPerBaht', 'pointValue', 'maxInstallmentMonths', 'bankInfo', 'announcement']
     .forEach(k => { pub[k] = settings[k]; });
   const now = new Date();
+  syncCatalogSheets_();
+  const categories = readAll_('Categories');
+  const products = buildProducts_(productRows_(), readAll_('ProductInfo'), categories, soldBySku_());
+  const usedCats = products.map(p => p.category);
+  const usedBrands = products.map(p => p.brand);
+  const brandRows = readAll_('Brands');
+  const brands = brandRows.filter(b => bool_(b.active) && usedBrands.indexOf(str_(b.id)) >= 0)
+    .sort((a, b) => num_(a.sort) - num_(b.sort))
+    .map(b => ({ id: str_(b.id), name: str_(b.name), logo: imageUrl_(b.logo) }));
+  // brands found in Products but not yet listed in the Brands sheet
+  products.forEach(p => {
+    if (!brands.some(b => b.id === p.brand) && !brandRows.some(b => str_(b.id) === p.brand)) {
+      brands.push({ id: p.brand, name: p.brandName, logo: '' });
+    }
+  });
+  const catList = categories.filter(c => bool_(c.active) && usedCats.indexOf(str_(c.id)) >= 0)
+    .sort((a, b) => num_(a.sort) - num_(b.sort))
+    .map(c => ({ id: str_(c.id), name: str_(c.name) || str_(c.id), icon: str_(c.icon) }));
+  usedCats.forEach(id => {
+    if (!catList.some(c => c.id === id) && !categories.some(c => str_(c.id) === id)) catList.push({ id: id, name: id, icon: '' });
+  });
   return {
     settings: pub,
-    categories: readAll_('Categories').filter(c => bool_(c.active))
-      .sort((a, b) => num_(a.sort) - num_(b.sort))
-      .map(c => ({ id: String(c.id), name: String(c.name), icon: String(c.icon || '') })),
-    brands: readAll_('Brands').filter(b => bool_(b.active))
-      .sort((a, b) => num_(a.sort) - num_(b.sort))
-      .map(b => ({ id: String(b.id), name: String(b.name), logo: String(b.logo || '') })),
+    categories: catList,
+    brands: brands,
     banners: readAll_('Banners').filter(b => bool_(b.active))
       .sort((a, b) => num_(a.sort) - num_(b.sort))
-      .map(b => ({ id: String(b.id), title: String(b.title || ''), subtitle: String(b.subtitle || ''),
-        image: String(b.image || ''), link: String(b.link || ''), color: String(b.color || '') })),
-    coupons: readAll_('Coupons').filter(c => bool_(c.active) && couponInDate_(c, now))
-      .map(couponOut_),
-    products: readAll_('Products').filter(p => bool_(p.active)).map(productOut_)
+      .map(b => ({ id: str_(b.id), title: str_(b.title), subtitle: str_(b.subtitle), image: imageUrl_(b.image),
+        link: str_(b.link), color: str_(b.color) })),
+    coupons: readAll_('Coupons').filter(c => bool_(c.active) && couponInDate_(c, now)).map(couponOut_),
+    products: products.sort((a, b) => (a.sort || 9999) - (b.sort || 9999) || a.order - b.order)
   };
 }
 
@@ -309,9 +464,7 @@ function couponInDate_(c, now) {
   if (start && !isNaN(start) && now < start) return false;
   if (end && !isNaN(end)) {
     const endOfDay = new Date(end);
-    if (!(c.endAt instanceof Date) || (endOfDay.getHours() === 0 && endOfDay.getMinutes() === 0)) {
-      endOfDay.setHours(23, 59, 59, 999);
-    }
+    if (endOfDay.getHours() === 0 && endOfDay.getMinutes() === 0) endOfDay.setHours(23, 59, 59, 999);
     if (now > endOfDay) return false;
   }
   return true;
@@ -319,8 +472,8 @@ function couponInDate_(c, now) {
 
 function couponOut_(c) {
   return {
-    code: String(c.code).toUpperCase(), name: String(c.name || ''), description: String(c.description || ''),
-    type: String(c.type || 'fixed'), value: num_(c.value), minSpend: num_(c.minSpend),
+    code: str_(c.code).toUpperCase(), name: str_(c.name), description: str_(c.description),
+    type: str_(c.type) || 'fixed', value: num_(c.value), minSpend: num_(c.minSpend),
     maxDiscount: num_(c.maxDiscount), endAt: iso_(c.endAt),
     remaining: num_(c.usageLimit) > 0 ? Math.max(0, num_(c.usageLimit) - num_(c.used)) : null
   };
@@ -328,18 +481,19 @@ function couponOut_(c) {
 
 // Returns { coupon, discount } or throws with a message the customer can read.
 function evaluateCoupon_(code, subtotal, member) {
-  const c = readAll_('Coupons').find(x => String(x.code).toUpperCase() === String(code).trim().toUpperCase());
+  const c = readAll_('Coupons').find(x => str_(x.code).toUpperCase() === str_(code).toUpperCase());
   if (!c || !bool_(c.active)) throw new Error('ไม่พบคูปองนี้');
   if (!couponInDate_(c, new Date())) throw new Error('คูปองนี้หมดอายุหรือยังไม่เริ่มใช้งาน');
   if (num_(c.usageLimit) > 0 && num_(c.used) >= num_(c.usageLimit)) throw new Error('คูปองนี้ถูกใช้ครบจำนวนแล้ว');
   if (subtotal < num_(c.minSpend)) throw new Error('ยอดซื้อขั้นต่ำ ' + num_(c.minSpend).toLocaleString() + ' บาท');
   if (num_(c.perMember) > 0) {
-    if (!member) throw new Error('คูปองนี้สำหรับสมาชิก กรุณาเข้าสู่ระบบ');
-    const usedByMe = readAll_('Orders').filter(o => String(o.memberId) === member.id &&
-      String(o.couponCode).toUpperCase() === String(c.code).toUpperCase() && o.status !== 'cancelled').length;
+    if (!member || member.staff) throw new Error('คูปองนี้สำหรับสมาชิก กรุณาเข้าสู่ระบบ');
+    const code0 = str_(c.code).toUpperCase();
+    const usedByMe = webOrders_().filter(o => o.memberId === member.id && o.couponCode === code0 &&
+      o.status !== 'cancelled').length;
     if (usedByMe >= num_(c.perMember)) throw new Error('คุณใช้คูปองนี้ครบสิทธิ์แล้ว');
   }
-  let discount = String(c.type) === 'percent' ? subtotal * num_(c.value) / 100 : num_(c.value);
+  let discount = str_(c.type) === 'percent' ? subtotal * num_(c.value) / 100 : num_(c.value);
   if (num_(c.maxDiscount) > 0) discount = Math.min(discount, num_(c.maxDiscount));
   discount = Math.floor(Math.min(discount, subtotal));
   return { coupon: c, discount: discount };
@@ -349,10 +503,10 @@ function checkCouponPublic_(p, token) {
   const member = token ? findSessionMember_(token) : null;
   const priced = priceItems_(p.items || []);
   const r = evaluateCoupon_(p.code || '', priced.subtotal, member);
-  return { code: String(r.coupon.code).toUpperCase(), discount: r.discount, name: String(r.coupon.name || '') };
+  return { code: str_(r.coupon.code).toUpperCase(), discount: r.discount, name: str_(r.coupon.name) };
 }
 
-// ---------- members & sessions ----------
+// ---------- customers, staff & sessions ----------
 
 function hash_(password, salt) {
   let h = salt + ':' + password;
@@ -368,7 +522,7 @@ function newToken_() {
 }
 
 function normEmail_(e) {
-  return String(e || '').trim().toLowerCase();
+  return str_(e).toLowerCase();
 }
 
 function validEmail_(e) {
@@ -377,30 +531,43 @@ function validEmail_(e) {
 
 function publicMember_(m) {
   if (!m) return null;
-  return { id: m.id, email: m.email, name: String(m.name || ''), phone: String(m.phone || ''),
-    address: String(m.address || ''), points: num_(m.points), role: String(m.role || 'member') };
+  if (m.staff) return { id: m.id, staff: true, username: m.username, name: m.name, role: m.role, email: '', phone: '', address: '', points: 0 };
+  return { id: m.id, email: m.email, name: str_(m.name), phone: str_(m.phone), address: str_(m.address),
+    points: num_(m.points), role: 'customer' };
 }
 
-function memberRecord_(r) {
-  return Object.assign({}, r, { id: String(r.id), email: normEmail_(r.email), role: String(r.role || 'member') });
+function customerRecord_(r) {
+  return Object.assign({}, r, { id: str_(r.id), email: normEmail_(r.email) });
 }
 
-function findMemberByEmail_(email) {
-  const r = readAll_('Members').find(m => normEmail_(m.email) === email);
-  return r ? memberRecord_(r) : null;
+function findCustomerByEmail_(email) {
+  const r = readAll_('Customers').find(m => normEmail_(m.email) === email);
+  return r ? customerRecord_(r) : null;
 }
 
-function findMemberById_(id) {
-  const r = readAll_('Members').find(m => String(m.id) === String(id));
-  return r ? memberRecord_(r) : null;
+function findCustomerById_(id) {
+  const r = readAll_('Customers').find(m => str_(m.id) === str_(id));
+  return r ? customerRecord_(r) : null;
 }
 
-function startSession_(member) {
+function staffRows_() {
+  return readAll_('Members').filter(r => str_(r[M.user]));
+}
+
+function findStaff_(username) {
+  const u = str_(username).toLowerCase();
+  const r = staffRows_().find(x => str_(x[M.user]).toLowerCase() === u);
+  if (!r) return null;
+  return { id: 'staff:' + str_(r[M.user]), staff: true, username: str_(r[M.user]), name: str_(r[M.name]) || str_(r[M.user]),
+    role: str_(r[M.role]).toLowerCase(), _password: str_(r[M.password]) };
+}
+
+function startSession_(memberId) {
   const token = newToken_();
   const now = new Date();
-  appendRow_('Sessions', { token: token, memberId: member.id, createdAt: now,
+  appendRow_('Sessions', { token: token, memberId: memberId, createdAt: now,
     expiresAt: new Date(now.getTime() + SESSION_DAYS * 86400000) });
-  CacheService.getScriptCache().put('s_' + token, member.id, 21600);
+  CacheService.getScriptCache().put('s_' + token, memberId, 21600);
   return token;
 }
 
@@ -411,11 +578,17 @@ function findSessionMember_(token) {
   if (!memberId) {
     const s = readAll_('Sessions').find(x => x.token === token);
     if (!s || new Date(s.expiresAt) < new Date()) return null;
-    memberId = String(s.memberId);
+    memberId = str_(s.memberId);
     cache.put('s_' + token, memberId, 21600);
   }
-  const m = findMemberById_(memberId);
-  if (!m || m.active === false || String(m.active).toLowerCase() === 'false') return null;
+  if (memberId.indexOf('staff:') === 0) {
+    const st = findStaff_(memberId.slice(6));
+    // role or password changed in the sheet ends the session
+    if (!st || STAFF_ROLES.indexOf(st.role) < 0 || st._password.length < MIN_STAFF_PASSWORD) return null;
+    return st;
+  }
+  const m = findCustomerById_(memberId);
+  if (!m || String(m.active).toLowerCase() === 'false') return null;
   return m;
 }
 
@@ -425,42 +598,61 @@ function requireMember_(token) {
   return m;
 }
 
+function requireCustomer_(token) {
+  const m = requireMember_(token);
+  if (m.staff) throw new Error('บัญชีพนักงานใช้ส่วนนี้ไม่ได้ กรุณาใช้บัญชีลูกค้า');
+  return m;
+}
+
 function checkPassword_(pw) {
   if (String(pw || '').length < 8) throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
 }
 
 function register_(p) {
   const email = normEmail_(p.email);
-  const name = String(p.name || '').trim().slice(0, 100);
+  const name = str_(p.name).slice(0, 100);
   if (!validEmail_(email)) throw new Error('อีเมลไม่ถูกต้อง');
   if (!name) throw new Error('กรุณากรอกชื่อ');
   checkPassword_(p.password);
   return withLock_(() => {
-    if (findMemberByEmail_(email)) throw new Error('อีเมลนี้สมัครสมาชิกแล้ว');
+    if (findCustomerByEmail_(email)) throw new Error('อีเมลนี้สมัครสมาชิกแล้ว');
     const salt = newToken_().slice(0, 16);
-    const member = { id: 'M' + Date.now().toString(36).toUpperCase(), email: email, name: name,
-      phone: String(p.phone || '').slice(0, 30), passHash: hash_(p.password, salt), salt: salt, points: 0,
-      role: 'member', address: '', createdAt: new Date(), lastLogin: new Date(), active: true };
-    appendRow_('Members', member);
-    return { token: startSession_(member), me: publicMember_(member) };
+    const member = { id: 'C' + Date.now().toString(36).toUpperCase(), email: email, name: name,
+      phone: str_(p.phone).slice(0, 30), passHash: hash_(p.password, salt), salt: salt, points: 0, address: '',
+      createdAt: new Date(), lastLogin: new Date(), active: true };
+    appendRow_('Customers', member);
+    return { token: startSession_(member.id), me: publicMember_(member) };
   });
 }
 
+// Customers log in with email; staff (Members sheet) with Username.
 function login_(p) {
-  const email = normEmail_(p.email);
+  const id = str_(p.email);
   const cache = CacheService.getScriptCache();
-  const failKey = 'fail_' + email;
+  const failKey = 'fail_' + id.toLowerCase();
   const fails = num_(cache.get(failKey));
   if (fails >= 5) throw new Error('ลองเข้าสู่ระบบผิดหลายครั้ง กรุณารอ 15 นาที');
-  const m = findMemberByEmail_(email);
-  if (!m || hash_(String(p.password || ''), String(m.salt)) !== String(m.passHash)) {
-    cache.put(failKey, String(fails + 1), 900);
-    throw new Error('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
+  const fail = () => { cache.put(failKey, String(fails + 1), 900); return new Error('ชื่อผู้ใช้/อีเมล หรือรหัสผ่านไม่ถูกต้อง'); };
+  const password = String(p.password || '');
+
+  if (id.indexOf('@') < 0) {
+    const st = findStaff_(id);
+    if (!st || !st._password || st._password !== password) throw fail();
+    if (STAFF_ROLES.indexOf(st.role) < 0) throw new Error('หลังร้านใช้ได้เฉพาะ Role Admin หรือ Manager');
+    if (st._password.length < MIN_STAFF_PASSWORD) {
+      throw new Error('รหัสผ่านของ ' + st.username + ' สั้นเกินไปสำหรับหลังร้านที่เปิดบนอินเทอร์เน็ต ' +
+        'กรุณาตั้งรหัสใหม่อย่างน้อย ' + MIN_STAFF_PASSWORD + ' ตัวอักษร ในชีต Members ช่อง Password');
+    }
+    cache.remove(failKey);
+    return { token: startSession_(st.id), me: publicMember_(st) };
   }
+
+  const m = findCustomerByEmail_(normEmail_(id));
+  if (!m || hash_(password, str_(m.salt)) !== str_(m.passHash)) throw fail();
   if (String(m.active).toLowerCase() === 'false') throw new Error('บัญชีนี้ถูกระงับ');
   cache.remove(failKey);
-  updateRow_('Members', m._row, { lastLogin: new Date() });
-  return { token: startSession_(m), me: publicMember_(m) };
+  updateRow_('Customers', m._row, { lastLogin: new Date() });
+  return { token: startSession_(m.id), me: publicMember_(m) };
 }
 
 function logout_(token) {
@@ -473,38 +665,38 @@ function logout_(token) {
 
 function updateProfile_(m, p) {
   const patch = {
-    name: String(p.name || m.name).trim().slice(0, 100),
-    phone: String(p.phone || '').slice(0, 30),
-    address: String(p.address || '').slice(0, 500)
+    name: (str_(p.name) || m.name).slice(0, 100),
+    phone: str_(p.phone).slice(0, 30),
+    address: str_(p.address).slice(0, 500)
   };
-  updateRow_('Members', m._row, patch);
+  updateRow_('Customers', m._row, patch);
   return publicMember_(Object.assign(m, patch));
 }
 
 function changePassword_(m, p) {
-  if (hash_(String(p.current || ''), String(m.salt)) !== String(m.passHash)) throw new Error('รหัสผ่านเดิมไม่ถูกต้อง');
+  if (hash_(String(p.current || ''), str_(m.salt)) !== str_(m.passHash)) throw new Error('รหัสผ่านเดิมไม่ถูกต้อง');
   checkPassword_(p.next);
   const salt = newToken_().slice(0, 16);
-  updateRow_('Members', m._row, { salt: salt, passHash: hash_(p.next, salt) });
+  updateRow_('Customers', m._row, { salt: salt, passHash: hash_(p.next, salt) });
   return true;
 }
 
 function myPoints_(m) {
   return {
     balance: num_(m.points),
-    log: readAll_('PointsLog').filter(r => String(r.memberId) === m.id)
-      .map(r => ({ at: iso_(r.at), change: num_(r.change), balance: num_(r.balance), reason: String(r.reason),
-        orderId: String(r.orderId || '') }))
+    log: readAll_('PointsLog').filter(r => str_(r.memberId) === m.id)
+      .map(r => ({ at: iso_(r.at), change: num_(r.change), balance: num_(r.balance), reason: str_(r.reason),
+        orderId: str_(r.orderId) }))
       .reverse().slice(0, 100)
   };
 }
 
 function addPoints_(memberId, change, reason, orderId) {
   if (!change) return;
-  const m = findMemberById_(memberId);
+  const m = findCustomerById_(memberId);
   if (!m) return;
   const balance = Math.max(0, num_(m.points) + change);
-  updateRow_('Members', m._row, { points: balance });
+  updateRow_('Customers', m._row, { points: balance });
   appendRow_('PointsLog', { at: new Date(), memberId: memberId, change: change, balance: balance,
     reason: reason, orderId: orderId || '' });
 }
@@ -518,29 +710,28 @@ function subscribe_(p) {
   return true;
 }
 
-// ---------- orders ----------
+// ---------- orders (existing Orders sheet, one row per SKU) ----------
 
-// Prices always come from the sheet, never from the client.
+// Prices and stock always come from the Products sheet, never from the client.
 function priceItems_(items) {
   if (!Array.isArray(items) || !items.length) throw new Error('ตะกร้าสินค้าว่าง');
-  const products = readAll_('Products');
+  const rows = productRows_();
+  const isHidden = categoryHidden_(readAll_('Categories'));
   let subtotal = 0;
   const lines = items.slice(0, 50).map(it => {
-    const p = products.find(x => String(x.id) === String(it.id));
-    if (!p || !bool_(p.active)) throw new Error('มีสินค้าที่ไม่พร้อมขายในตะกร้า');
+    const r = rows.find(x => str_(x[P.sku]) === str_(it.sku));
+    if (!r || str_(r[P.status]) !== PRODUCT_ON || isHidden(str_(r[P.category])) || num_(r[P.price]) <= 0) {
+      throw new Error('มีสินค้าที่ไม่พร้อมขายในตะกร้า');
+    }
     const qty = Math.floor(num_(it.qty));
     if (qty < 1 || qty > 10) throw new Error('จำนวนสินค้าไม่ถูกต้อง');
-    const colors = lines_(p.colors);
-    const color = colors.indexOf(String(it.color || '')) >= 0 ? String(it.color) : (colors[0] || '');
-    const price = num_(p.price);
+    const price = num_(r[P.price]);
     subtotal += price * qty;
-    return { id: String(p.id), sku: String(p.sku || ''), name: String(p.name), color: color, qty: qty,
-      price: price, image: lines_(p.images)[0] || '', _p: p };
+    return { sku: str_(r[P.sku]), name: str_(r[P.name]), qty: qty, price: price, _r: r };
   });
   return { lines: lines, subtotal: subtotal };
 }
 
-// fee 0 = always free; otherwise free once the amount reaches freeShippingMin (if set)
 function shippingFor_(amount, settings) {
   const fee = num_(settings.shippingFee);
   const freeMin = num_(settings.freeShippingMin);
@@ -548,46 +739,99 @@ function shippingFor_(amount, settings) {
   return freeMin > 0 && amount >= freeMin ? 0 : fee;
 }
 
-function newOrderId_() {
+function ordersSheet_() {
+  const sh = existingSheet_('Orders');
+  ensureColumns_(sh, ORDER_EXTRA_COLUMNS);
+  return sh;
+}
+
+function statusKey_(label) {
+  const s = str_(label);
+  const k = Object.keys(STATUS_LABELS).find(x => STATUS_LABELS[x] === s || x === s);
+  return k || 'pending';
+}
+
+// Web orders grouped by OrderID (rows with Branch Code = ONLINE)
+function webOrders_() {
+  let rows;
+  try { rows = readAll_('Orders'); } catch (e) { return []; }
+  const by = {};
+  const list = [];
+  rows.forEach(r => {
+    if (str_(r[O.branch]) !== WEB_BRANCH) return;
+    const id = str_(r[O.id]);
+    if (!id) return;
+    if (!by[id]) {
+      by[id] = {
+        orderId: id, createdAt: iso_(r[O.at]), memberId: str_(r[O.customerId]), email: str_(r[O.email]),
+        name: str_(r[O.name]), phone: str_(r[O.phone]), address: str_(r[O.address]), items: [],
+        subtotal: 0, discount: num_(r[O.discount]), couponCode: str_(r[O.promo]).toUpperCase(),
+        pointsUsed: num_(r[O.pointsUsed]), shipping: num_(r[O.shipping]), total: num_(r[O.total]),
+        payment: Object.keys(PAYMENT_LABELS).find(k => PAYMENT_LABELS[k] === str_(r[O.payment])) || str_(r[O.payment]),
+        status: statusKey_(r[O.status]), pointsEarned: num_(r[O.pointsEarned]), trackingNo: str_(r[O.tracking]),
+        note: str_(r[O.remark]), requestId: str_(r[O.requestId]), updatedAt: iso_(r[O.updatedAt]), _rows: []
+      };
+      list.push(by[id]);
+    }
+    const o = by[id];
+    o.items.push({ sku: str_(r[O.sku]), name: str_(r[O.product]), qty: num_(r[O.qty]), price: num_(r[O.price]) });
+    o.subtotal += num_(r[O.rowTotal]) || num_(r[O.qty]) * num_(r[O.price]);
+    o._rows.push(r._row);
+  });
+  return list;
+}
+
+function orderOut_(o) {
+  const out = Object.assign({}, o);
+  delete out._rows;
+  delete out.requestId;
+  return out;
+}
+
+function newOrderId_(existing) {
   const d = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyMMdd');
-  const existing = readAll_('Orders').map(o => String(o.orderId));
   let id;
   do {
-    id = 'PB' + d + String(Math.floor(Math.random() * 9000) + 1000);
-  } while (existing.indexOf(id) >= 0);
+    id = 'WEB' + d + String(Math.floor(Math.random() * 9000) + 1000);
+  } while (existing.some(o => o.orderId === id));
   return id;
 }
 
 function placeOrder_(p, token) {
-  const member = token ? findSessionMember_(token) : null;
-  const name = String(p.name || '').trim().slice(0, 100);
+  const member0 = token ? findSessionMember_(token) : null;
+  const member = member0 && !member0.staff ? member0 : null;
+  const name = str_(p.name).slice(0, 100);
   const phone = String(p.phone || '').replace(/[^\d+]/g, '').slice(0, 20);
-  const address = String(p.address || '').trim().slice(0, 500);
+  const address = str_(p.address).slice(0, 500);
   const email = normEmail_(p.email || (member && member.email));
+  const requestId = str_(p.requestId).slice(0, 64);
   if (!name || phone.length < 9 || !address) throw new Error('กรุณากรอกชื่อ เบอร์โทร และที่อยู่จัดส่งให้ครบ');
   if (email && !validEmail_(email)) throw new Error('อีเมลไม่ถูกต้อง');
-  const payment = ['transfer', 'cod', 'card'].indexOf(p.payment) >= 0 ? p.payment : 'transfer';
+  const payment = PAYMENT_LABELS[p.payment] ? p.payment : 'transfer';
 
   return withLock_(() => {
     const settings = getSettings_();
+    const existing = webOrders_();
+    // the same checkout sent twice (double click, retry) returns the first order
+    if (requestId) {
+      const dup = existing.find(o => o.requestId === requestId);
+      if (dup) return { orderId: dup.orderId, total: dup.total, payment: dup.payment, bankInfo: settings.bankInfo };
+    }
     const priced = priceItems_(p.items);
-    // stock check: sum quantities per product
     const need = {};
-    priced.lines.forEach(l => { need[l.id] = (need[l.id] || 0) + l.qty; });
+    priced.lines.forEach(l => { need[l.sku] = (need[l.sku] || 0) + l.qty; });
     priced.lines.forEach(l => {
-      if (num_(l._p.stock) < need[l.id]) throw new Error('สินค้า "' + l.name + '" เหลือ ' + num_(l._p.stock) + ' ชิ้น');
+      const stock = Math.floor(num_(l._r[P.stock]));
+      if (stock < need[l.sku]) throw new Error('สินค้า "' + l.name + '" เหลือ ' + Math.max(0, stock) + ' ชิ้น');
     });
 
     let discount = 0;
-    let couponCode = '';
     let coupon = null;
     if (p.couponCode) {
       const r = evaluateCoupon_(p.couponCode, priced.subtotal, member);
       discount = r.discount;
       coupon = r.coupon;
-      couponCode = String(coupon.code).toUpperCase();
     }
-
     const pointValue = num_(settings.pointValue) || 1;
     let pointsUsed = 0;
     if (member && num_(p.pointsUsed) > 0) {
@@ -597,29 +841,38 @@ function placeOrder_(p, token) {
     const afterDiscount = priced.subtotal - discount - pointsUsed * pointValue;
     const shipping = shippingFor_(afterDiscount, settings);
     const total = Math.max(0, afterDiscount) + shipping;
-    const perPoint = num_(settings.pointsPerBaht) || 100;
-    const pointsEarned = member ? Math.floor(total / perPoint) : 0;
+    const pointsEarned = member ? Math.floor(total / (num_(settings.pointsPerBaht) || 100)) : 0;
 
-    const orderId = newOrderId_();
+    const orderId = newOrderId_(existing);
     const now = new Date();
-    const items = priced.lines.map(l => ({ id: l.id, sku: l.sku, name: l.name, color: l.color, qty: l.qty,
-      price: l.price, image: l.image }));
-    appendRow_('Orders', {
-      orderId: orderId, createdAt: now, memberId: member ? member.id : '', email: email, name: name,
-      phone: phone, address: address, items: JSON.stringify(items), subtotal: priced.subtotal,
-      discount: discount, couponCode: couponCode, pointsUsed: pointsUsed, shipping: shipping, total: total,
-      payment: payment, status: 'pending', pointsEarned: pointsEarned, trackingNo: '',
-      note: String(p.note || '').slice(0, 500), updatedAt: now
+    const sh = ordersSheet_();
+    const map = headerMap_(sh);
+    const width = sh.getLastColumn();
+    const couponCode = coupon ? str_(coupon.code).toUpperCase() : '';
+    const rows = priced.lines.map(l => {
+      const rec = {};
+      rec[O.id] = orderId; rec[O.at] = now; rec[O.branch] = WEB_BRANCH; rec[O.name] = name; rec[O.phone] = phone;
+      rec[O.email] = email; rec[O.sku] = l.sku; rec[O.product] = l.name; rec[O.qty] = l.qty; rec[O.price] = l.price;
+      rec[O.promo] = couponCode; rec[O.remark] = str_(p.note).slice(0, 500); rec[O.rowTotal] = l.price * l.qty;
+      rec[O.requestId] = requestId; rec[O.campaign] = 'ONLINE STORE'; rec[O.status] = STATUS_LABELS.pending;
+      rec[O.customerId] = member ? member.id : ''; rec[O.address] = address; rec[O.payment] = PAYMENT_LABELS[payment];
+      rec[O.discount] = discount; rec[O.pointsUsed] = pointsUsed; rec[O.shipping] = shipping; rec[O.total] = total;
+      rec[O.pointsEarned] = pointsEarned; rec[O.tracking] = ''; rec[O.updatedAt] = now;
+      const row = new Array(width).fill('');
+      Object.keys(rec).forEach(k => { if (k in map) row[map[k]] = safeCell_(rec[k], k); });
+      return row;
     });
+    const start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, rows.length, width).setValues(rows);
 
-    // stock and sold counters
-    Object.keys(need).forEach(id => {
-      const prod = priced.lines.find(l => l.id === id)._p;
-      updateRow_('Products', prod._row, { stock: num_(prod.stock) - need[id], sold: num_(prod.sold) + need[id] });
+    // take the sold quantity out of Products.Stock
+    Object.keys(need).forEach(sku => {
+      const r = priced.lines.find(l => l.sku === sku)._r;
+      updateRow_('Products', r._row, { [P.stock]: Math.floor(num_(r[P.stock])) - need[sku] });
     });
     if (coupon) updateRow_('Coupons', coupon._row, { used: num_(coupon.used) + 1 });
     if (pointsUsed) addPoints_(member.id, -pointsUsed, 'ใช้คะแนนเป็นส่วนลด', orderId);
-    if (member && address && !member.address) updateRow_('Members', member._row, { address: address });
+    if (member && !member.address) updateRow_('Customers', member._row, { address: address });
     clearCatalogCache_();
 
     notifyOrder_(orderId, name, total, settings);
@@ -639,29 +892,15 @@ function notifyOrder_(orderId, name, total, settings) {
   }
 }
 
-function orderOut_(o) {
-  let items = [];
-  try { items = JSON.parse(o.items || '[]'); } catch (e) { items = []; }
-  return {
-    orderId: String(o.orderId), createdAt: iso_(o.createdAt), memberId: String(o.memberId || ''),
-    email: String(o.email || ''), name: String(o.name || ''), phone: String(o.phone || ''),
-    address: String(o.address || ''), items: items, subtotal: num_(o.subtotal), discount: num_(o.discount),
-    couponCode: String(o.couponCode || ''), pointsUsed: num_(o.pointsUsed), shipping: num_(o.shipping),
-    total: num_(o.total), payment: String(o.payment || ''), status: String(o.status || 'pending'),
-    pointsEarned: num_(o.pointsEarned), trackingNo: String(o.trackingNo || ''), note: String(o.note || ''),
-    updatedAt: iso_(o.updatedAt)
-  };
-}
-
 function myOrders_(m) {
-  return readAll_('Orders').filter(o => String(o.memberId) === m.id).map(orderOut_).reverse();
+  return webOrders_().filter(o => o.memberId === m.id).map(orderOut_).reverse();
 }
 
 function trackOrder_(p) {
-  const id = String(p.orderId || '').trim().toUpperCase();
+  const id = str_(p.orderId).toUpperCase();
   const phone = String(p.phone || '').replace(/[^\d+]/g, '');
-  const o = readAll_('Orders').find(x => String(x.orderId).toUpperCase() === id);
-  if (!o || String(o.phone).replace(/[^\d+]/g, '') !== phone || !phone) {
+  const o = webOrders_().find(x => x.orderId.toUpperCase() === id);
+  if (!o || !phone || o.phone.replace(/[^\d+]/g, '') !== phone) {
     throw new Error('ไม่พบคำสั่งซื้อ ตรวจสอบเลขคำสั่งซื้อและเบอร์โทรอีกครั้ง');
   }
   const out = orderOut_(o);
@@ -669,88 +908,98 @@ function trackOrder_(p) {
   return out;
 }
 
-function setOrderStatus_(orderId, status, trackingNo, me) {
+function setOrderStatus_(orderId, status, trackingNo) {
   if (ORDER_STATUSES.indexOf(status) < 0) throw new Error('สถานะไม่ถูกต้อง');
   return withLock_(() => {
-    const o = readAll_('Orders').find(x => String(x.orderId) === String(orderId));
+    const o = webOrders_().find(x => x.orderId === str_(orderId));
     if (!o) throw new Error('ไม่พบคำสั่งซื้อ');
-    const prev = String(o.status);
+    const prev = o.status;
     if (prev === 'cancelled' && status !== 'cancelled') throw new Error('คำสั่งซื้อที่ยกเลิกแล้วเปลี่ยนสถานะไม่ได้');
-    const patch = { status: status, updatedAt: new Date() };
-    if (trackingNo !== undefined) patch.trackingNo = String(trackingNo || '').slice(0, 60);
+    const now = new Date();
+    const patch = { [O.status]: STATUS_LABELS[status], [O.updatedAt]: now };
+    if (trackingNo !== undefined) patch[O.tracking] = str_(trackingNo).slice(0, 60);
+    ordersSheet_();
 
     if (status === 'cancelled' && prev !== 'cancelled') {
-      // put stock back, release coupon, refund points, take back earned points
-      const out = orderOut_(o);
-      const products = readAll_('Products');
-      out.items.forEach(it => {
-        const p = products.find(x => String(x.id) === String(it.id));
-        if (p) {
-          p.stock = num_(p.stock) + num_(it.qty);
-          p.sold = Math.max(0, num_(p.sold) - num_(it.qty));
-          updateRow_('Products', p._row, { stock: p.stock, sold: p.sold });
+      const rows = productRows_();
+      o.items.forEach(it => {
+        const r = rows.find(x => str_(x[P.sku]) === it.sku);
+        if (r) {
+          r[P.stock] = Math.floor(num_(r[P.stock])) + it.qty;
+          updateRow_('Products', r._row, { [P.stock]: r[P.stock] });
         }
       });
-      if (out.couponCode) {
-        const c = readAll_('Coupons').find(x => String(x.code).toUpperCase() === out.couponCode);
+      if (o.couponCode) {
+        const c = readAll_('Coupons').find(x => str_(x.code).toUpperCase() === o.couponCode);
         if (c) updateRow_('Coupons', c._row, { used: Math.max(0, num_(c.used) - 1) });
       }
-      if (out.memberId && out.pointsUsed) addPoints_(out.memberId, out.pointsUsed, 'คืนคะแนน (ยกเลิกคำสั่งซื้อ)', out.orderId);
-      if (out.memberId && prev === 'completed' && out.pointsEarned) {
-        addPoints_(out.memberId, -out.pointsEarned, 'หักคะแนนที่ได้รับ (ยกเลิกคำสั่งซื้อ)', out.orderId);
+      if (o.memberId && o.pointsUsed) addPoints_(o.memberId, o.pointsUsed, 'คืนคะแนน (ยกเลิกคำสั่งซื้อ)', o.orderId);
+      if (o.memberId && prev === 'completed' && o.pointsEarned) {
+        addPoints_(o.memberId, -o.pointsEarned, 'หักคะแนนที่ได้รับ (ยกเลิกคำสั่งซื้อ)', o.orderId);
       }
-      clearCatalogCache_();
     }
     // points are credited once, when the order is completed
-    if (status === 'completed' && prev !== 'completed' && o.memberId && num_(o.pointsEarned)) {
-      addPoints_(String(o.memberId), num_(o.pointsEarned), 'คะแนนจากคำสั่งซื้อ', String(o.orderId));
+    if (status === 'completed' && prev !== 'completed' && o.memberId && o.pointsEarned) {
+      addPoints_(o.memberId, o.pointsEarned, 'คะแนนจากคำสั่งซื้อ', o.orderId);
     }
-    updateRow_('Orders', o._row, patch);
-    return orderOut_(Object.assign(o, patch));
+    o._rows.forEach(rowNum => updateRow_('Orders', rowNum, patch));
+    clearCatalogCache_();
+    o.status = status;
+    if (trackingNo !== undefined) o.trackingNo = patch[O.tracking];
+    o.updatedAt = iso_(now);
+    return orderOut_(o);
   });
 }
 
 // ---------- admin ----------
 
+// key: column that identifies a row; fields: columns the back office may write.
 const ADMIN_SHEETS = {
-  Products: 'id', Categories: 'id', Brands: 'id', Banners: 'id', Coupons: 'code', Orders: 'orderId', Members: 'id'
+  Products: { key: P.sku, fields: PRODUCT_COLUMNS },
+  ProductInfo: { key: 'model', fields: SHEETS.ProductInfo },
+  Categories: { key: 'id', fields: SHEETS.Categories },
+  Brands: { key: 'id', fields: SHEETS.Brands },
+  Banners: { key: 'id', fields: SHEETS.Banners },
+  Coupons: { key: 'code', fields: SHEETS.Coupons }
 };
 
 function adminList_(name) {
-  if (!(name in ADMIN_SHEETS)) throw new Error('Unknown sheet');
-  const rows = readAll_(name);
-  if (name === 'Orders') return rows.map(orderOut_).reverse();
-  if (name === 'Members') return rows.map(r => Object.assign(publicMember_(memberRecord_(r)), {
-    createdAt: iso_(r.createdAt), lastLogin: iso_(r.lastLogin), active: r.active === '' ? true : bool_(r.active) }));
-  return rows.map(r => {
+  if (name === 'Orders') return webOrders_().map(orderOut_).reverse();
+  if (name === 'Customers') {
+    return readAll_('Customers').map(r => Object.assign(publicMember_(customerRecord_(r)), {
+      createdAt: iso_(r.createdAt), lastLogin: iso_(r.lastLogin), active: r.active === '' ? true : bool_(r.active) }));
+  }
+  const cfg = ADMIN_SHEETS[name];
+  if (!cfg) throw new Error('Unknown sheet');
+  return readAll_(name).filter(r => str_(r[cfg.key])).map(r => {
     const o = {};
-    SHEETS[name].forEach(k => { o[k] = r[k] instanceof Date ? iso_(r[k]) : r[k]; });
+    cfg.fields.forEach(k => { o[k] = r[k] instanceof Date ? iso_(r[k]) : (r[k] === undefined ? '' : r[k]); });
     return o;
   });
 }
 
 function adminSave_(name, record) {
-  if (['Products', 'Categories', 'Brands', 'Banners', 'Coupons'].indexOf(name) < 0) throw new Error('Unknown sheet');
-  const key = ADMIN_SHEETS[name];
+  const cfg = ADMIN_SHEETS[name];
+  if (!cfg) throw new Error('Unknown sheet');
+  const key = cfg.key;
   const rec = {};
-  SHEETS[name].forEach(k => { if (record && k in record) rec[k] = record[k]; });
-  if (name === 'Coupons') rec.code = String(rec.code || '').trim().toUpperCase();
+  cfg.fields.forEach(k => { if (record && k in record) rec[k] = record[k]; });
+  if (name === 'Coupons') rec.code = str_(rec.code).toUpperCase();
   ['startAt', 'endAt'].forEach(k => { if (rec[k]) rec[k] = new Date(rec[k]); });
+  if (rec[key] !== undefined) rec[key] = str_(rec[key]);
   return withLock_(() => {
     const rows = readAll_(name);
-    let existing = rec[key] ? rows.find(r => String(r[key]) === String(rec[key])) : null;
-    if (name === 'Coupons' && !rec.code) throw new Error('กรุณาใส่รหัสคูปอง');
+    const existing = rec[key] ? rows.find(r => str_(r[key]) === rec[key]) : null;
     if (!existing) {
       if (!rec[key]) {
-        const prefix = { Products: 'P', Categories: 'cat', Brands: 'b', Banners: 'bn' }[name];
-        rec[key] = prefix + Date.now().toString(36);
+        if (name === 'Banners') rec[key] = 'bn' + Date.now().toString(36);
+        else throw new Error('กรุณากรอก ' + key);
       }
-      if (name === 'Products') { rec.createdAt = new Date(); rec.sold = rec.sold || 0; }
-      if (name === 'Coupons') rec.used = rec.used || 0;
-      if (rec.active === undefined) rec.active = true;
+      if (name === 'Products' && !rec[P.status]) rec[P.status] = PRODUCT_ON;
+      if (name === 'Coupons') rec.used = 0;
+      if (rec.active === undefined && SHEETS[name] && SHEETS[name].indexOf('active') >= 0) rec.active = true;
       appendRow_(name, rec);
     } else {
-      if (name === 'Products') rec.updatedAt = new Date();
       if (name === 'Coupons') delete rec.used;
       updateRow_(name, existing._row, rec);
     }
@@ -760,10 +1009,10 @@ function adminSave_(name, record) {
 }
 
 function adminRemove_(name, id) {
-  if (['Products', 'Categories', 'Brands', 'Banners', 'Coupons'].indexOf(name) < 0) throw new Error('Unknown sheet');
-  const key = ADMIN_SHEETS[name];
+  const cfg = ADMIN_SHEETS[name];
+  if (!cfg || name === 'Products') throw new Error('ลบสินค้าไม่ได้จากหลังร้าน ให้ตั้ง Status เป็นปิดแทน');
   return withLock_(() => {
-    const r = readAll_(name).find(x => String(x[key]) === String(id));
+    const r = readAll_(name).find(x => str_(x[cfg.key]) === str_(id));
     if (!r) throw new Error('ไม่พบรายการ');
     deleteRow_(name, r._row);
     clearCatalogCache_();
@@ -773,24 +1022,13 @@ function adminRemove_(name, id) {
 
 function adjustPoints_(memberId, change, reason, me) {
   if (!isFinite(change) || !change) throw new Error('จำนวนคะแนนไม่ถูกต้อง');
-  addPoints_(String(memberId), Math.round(change), reason + ' (' + me.email + ')', '');
-  return publicMember_(findMemberById_(memberId));
-}
-
-function setRole_(memberId, role) {
-  if (['member', 'admin'].indexOf(role) < 0) throw new Error('สิทธิ์ไม่ถูกต้อง');
-  const m = findMemberById_(memberId);
-  if (!m) throw new Error('ไม่พบสมาชิก');
-  if (role === 'member' && m.role === 'admin' &&
-    readAll_('Members').filter(x => String(x.role) === 'admin').length <= 1) {
-    throw new Error('ต้องมีแอดมินอย่างน้อย 1 คน');
-  }
-  updateRow_('Members', m._row, { role: role });
-  return true;
+  if (!findCustomerById_(memberId)) throw new Error('ไม่พบลูกค้า');
+  addPoints_(str_(memberId), Math.round(change), reason + ' (' + me.username + ')', '');
+  return publicMember_(findCustomerById_(memberId));
 }
 
 function adminDashboard_() {
-  const orders = readAll_('Orders').map(orderOut_);
+  const orders = webOrders_();
   const valid = orders.filter(o => o.status !== 'cancelled');
   const tz = 'Asia/Bangkok';
   const days = [];
@@ -804,23 +1042,26 @@ function adminDashboard_() {
     const day = days.find(d => d.day === key);
     if (day) { day.total += o.total; day.orders += 1; }
     o.items.forEach(it => {
-      top[it.id] = top[it.id] || { id: it.id, name: it.name, qty: 0, revenue: 0 };
-      top[it.id].qty += num_(it.qty);
-      top[it.id].revenue += num_(it.qty) * num_(it.price);
+      top[it.sku] = top[it.sku] || { id: it.sku, name: it.name, qty: 0, revenue: 0 };
+      top[it.sku].qty += it.qty;
+      top[it.sku].revenue += it.qty * it.price;
     });
   });
   const statusCount = {};
   ORDER_STATUSES.forEach(s => { statusCount[s] = 0; });
   orders.forEach(o => { statusCount[o.status] = (statusCount[o.status] || 0) + 1; });
   const revenue = valid.reduce((s, o) => s + o.total, 0);
-  const products = readAll_('Products');
+  const shown = getCatalog_().products;
+  const lowStock = [];
+  shown.forEach(p => p.variants.forEach(v => {
+    if (v.stock <= 3) lowStock.push({ id: v.sku, name: v.name, stock: v.stock });
+  }));
   return {
     revenue: revenue, orders: valid.length, avg: valid.length ? revenue / valid.length : 0,
-    members: readAll_('Members').length, statusCount: statusCount, days: days,
+    members: readAll_('Customers').length, statusCount: statusCount, days: days,
     top: Object.keys(top).map(k => top[k]).sort((a, b) => b.qty - a.qty).slice(0, 5),
-    lowStock: products.filter(p => bool_(p.active) && num_(p.stock) <= 3)
-      .map(p => ({ id: String(p.id), name: String(p.name), stock: num_(p.stock) })).slice(0, 10),
-    recent: orders.slice(-8).reverse()
+    lowStock: lowStock.slice(0, 10),
+    recent: orders.slice(-8).reverse().map(orderOut_)
   };
 }
 
@@ -836,120 +1077,84 @@ function uploadImage_(base64, name, mimeType) {
   return 'https://lh3.googleusercontent.com/d/' + file.getId();
 }
 
-// ---------- setup (run from the Apps Script editor) ----------
+// ---------- catalog sheets sync ----------
 
-// Creates the spreadsheet (if the script is standalone), all sheets, sample data,
-// and an admin account for the script owner. The admin password is printed in the log.
-function setup() {
+// Adds a Categories, Brands and ProductInfo row for anything new in Products, and the
+// first banners and coupon once. Runs with every catalog rebuild (at most every 5 minutes),
+// so products added to the Products sheet show up without running setup again.
+function syncCatalogSheets_() {
+  const rows = productRows_();
+  const ICON = { 'โมบาย': 'phone', 'มือถือ': 'phone', 'แท็บเล็ต': 'tablet', 'สมาร์ทวอทช์': 'watch', 'หูฟัง': 'audio' };
+  const NAME = { 'โมบาย': 'มือถือ' };
+  const cats = readAll_('Categories');
+  rows.forEach(r => {
+    const c = str_(r[P.category]);
+    if (!c || cats.some(x => str_(x.id) === c)) return;
+    const freebie = /ของแถม/.test(c);
+    const rec = { id: c, name: NAME[c] || c, icon: ICON[c] || (freebie ? 'tag' : 'gadget'), sort: cats.length + 1,
+      active: !freebie };
+    appendRow_('Categories', rec);
+    cats.push(rec);
+  });
+
+  const brands = readAll_('Brands');
+  const info = readAll_('ProductInfo');
+  rows.forEach(r => {
+    const model = str_(r[P.model]) || str_(r[P.name]);
+    if (!model) return;
+    const brand = guessBrand_(r[P.name], model);
+    if (!brands.some(b => str_(b.id) === slug_(brand))) {
+      const rec = { id: slug_(brand), name: brand, logo: '', sort: brands.length + 1, active: true };
+      appendRow_('Brands', rec);
+      brands.push(rec);
+    }
+    if (!info.some(i => str_(i.model).toUpperCase() === model.toUpperCase())) {
+      const isPhone = ICON[str_(r[P.category])] === 'phone';
+      const rec = { model: model, brand: brand, displayName: '', description: '', specs: '',
+        isNew: true, isBestSeller: isPhone, sort: '' };
+      appendRow_('ProductInfo', rec);
+      info.push(rec);
+    }
+  });
+
   const props = PropertiesService.getScriptProperties();
-  let book = null;
-  try { book = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { book = null; }
-  if (!book && !props.getProperty(SPREADSHEET_ID_PROP)) {
-    book = SpreadsheetApp.create('PB Mobile - ฐานข้อมูลร้านค้า');
-    props.setProperty(SPREADSHEET_ID_PROP, book.getId());
-  }
-  Object.keys(SHEETS).forEach(sheet_);
-  const first = ss_().getSheetByName('Sheet1') || ss_().getSheetByName('ชีต1');
-  if (first && first.getLastRow() === 0 && ss_().getSheets().length > 1) ss_().deleteSheet(first);
-
+  if (props.getProperty('STORE_SEEDED') === '1') return;
   if (!readAll_('Settings').length) {
     Object.keys(DEFAULT_SETTINGS).forEach(k => appendRow_('Settings', { key: k, value: DEFAULT_SETTINGS[k] }));
   }
-  if (!readAll_('Products').length) seedSampleData_();
-
-  const ownerEmail = normEmail_(Session.getEffectiveUser().getEmail());
-  if (ownerEmail && !findMemberByEmail_(ownerEmail)) {
-    const password = newToken_().slice(0, 12);
-    const salt = newToken_().slice(0, 16);
-    appendRow_('Members', { id: 'M' + Date.now().toString(36).toUpperCase(), email: ownerEmail, name: 'Admin',
-      phone: '', passHash: hash_(password, salt), salt: salt, points: 0, role: 'admin', address: '',
-      createdAt: new Date(), lastLogin: '', active: true });
-    console.log('สร้างบัญชีแอดมินแล้ว อีเมล: ' + ownerEmail + '  รหัสผ่าน: ' + password +
-      '  (เข้าสู่ระบบแล้วเปลี่ยนรหัสผ่านที่หน้า บัญชีของฉัน)');
+  if (!readAll_('Banners').length) {
+    [
+      ['Galaxy Z Fold8 | Z Flip8 พร้อมส่งแล้ว', 'ผ่อน 0% นาน 10 เดือน ส่งฟรีทั่วประเทศ', 'โมบาย', '#1f3a5f'],
+      ['Galaxy Watch9 สมาร์ทวอทช์รุ่นใหม่', 'ดูแลสุขภาพได้ทุกวัน', 'สมาร์ทวอทช์', '#3d2c5c'],
+      ['Galaxy Buds4 | Buds4 Pro', 'เสียงคมชัด ตัดเสียงรบกวน', 'หูฟัง', '#5c3a1f']
+    ].forEach((b, i) => appendRow_('Banners', { id: 'bn' + (i + 1), title: b[0], subtitle: b[1], image: '',
+      link: '#/c/' + encodeURIComponent(b[2]), color: b[3], sort: i + 1, active: true }));
   }
+  if (!readAll_('Coupons').length) {
+    appendRow_('Coupons', { code: 'WELCOME500', name: 'ส่วนลดสมาชิกใหม่', description: 'ลด 500 บาท เมื่อช้อปครบ 10,000 บาท',
+      type: 'fixed', value: 500, minSpend: 10000, maxDiscount: 0, startAt: '', endAt: new Date(Date.now() + 90 * 86400000),
+      usageLimit: 0, perMember: 1, used: 0, active: true });
+  }
+  props.setProperty('STORE_SEEDED', '1');
+}
+
+// ---------- setup (optional, run from the Apps Script editor) ----------
+
+// Checks the existing sheets, creates the store's own sheets and fills them from Products.
+// Safe to run again: it only adds what is missing and never changes Products, Orders or Members rows.
+function setup() {
+  ['Products', 'Orders', 'Members'].forEach(existingSheet_);
+  Object.keys(SHEETS).forEach(sheet_);
+  ordersSheet_();
+  syncCatalogSheets_();
   clearCatalogCache_();
-  console.log('ฐานข้อมูล: ' + ss_().getUrl());
-}
 
-// Resets the admin password for an email (run from the editor if you lose it).
-function resetAdminPassword() {
-  const email = normEmail_(Session.getEffectiveUser().getEmail());
-  const m = findMemberByEmail_(email);
-  if (!m) throw new Error('ไม่พบบัญชี ' + email + ' ให้รัน setup ก่อน');
-  const password = newToken_().slice(0, 12);
-  const salt = newToken_().slice(0, 16);
-  updateRow_('Members', m._row, { salt: salt, passHash: hash_(password, salt), role: 'admin', active: true });
-  console.log('รหัสผ่านใหม่ของ ' + email + ': ' + password);
-}
-
-function seedSampleData_() {
-  const cats = [
-    ['phone', 'มือถือ', 'phone'], ['tablet', 'แท็บเล็ต', 'tablet'], ['watch', 'สมาร์ทวอทช์', 'watch'],
-    ['audio', 'หูฟังและลำโพง', 'audio'], ['accessory', 'อุปกรณ์เสริม', 'accessory'], ['gadget', 'IT และแกดเจ็ต', 'gadget']
-  ];
-  cats.forEach((c, i) => appendRow_('Categories', { id: c[0], name: c[1], icon: c[2], sort: i + 1, active: true }));
-
-  const brands = ['Apple', 'Samsung', 'OPPO', 'vivo', 'Xiaomi', 'HUAWEI', 'realme', 'HONOR'];
-  brands.forEach((b, i) => appendRow_('Brands', { id: b.toLowerCase(), name: b, logo: '', sort: i + 1, active: true }));
-
-  const banners = [
-    ['มือถือรุ่นใหม่ ผ่อน 0% นาน 10 เดือน', 'รับเครื่องเร็ว ส่งฟรีทั่วประเทศ', '#/c/phone', '#1f3a5f'],
-    ['แท็บเล็ตเพื่อการเรียนและทำงาน', 'ลดสูงสุด 3,000 บาท', '#/c/tablet', '#3d2c5c'],
-    ['หูฟังและลำโพง ลดทั้งหมวด', 'เริ่มต้นเพียง 590 บาท', '#/c/audio', '#5c3a1f'],
-    ['ใช้โค้ด WELCOME100 ลดทันที 100 บาท', 'สำหรับสมาชิกใหม่ เมื่อช้อปครบ 1,000 บาท', '#/coupons', '#1f5c4a']
-  ];
-  banners.forEach((b, i) => appendRow_('Banners', { id: 'bn' + (i + 1), title: b[0], subtitle: b[1], image: '',
-    link: b[2], color: b[3], sort: i + 1, active: true }));
-
-  const next30 = new Date(Date.now() + 30 * 86400000);
-  const next90 = new Date(Date.now() + 90 * 86400000);
-  [
-    ['WELCOME100', 'ส่วนลดสมาชิกใหม่', 'ลด 100 บาท เมื่อช้อปครบ 1,000 บาท', 'fixed', 100, 1000, 0, next90, 0, 1],
-    ['SAVE5', 'ลด 5%', 'ลด 5% สูงสุด 1,000 บาท เมื่อช้อปครบ 5,000 บาท', 'percent', 5, 5000, 1000, next30, 200, 0],
-    ['AUDIO300', 'ลดหูฟัง 300', 'ลด 300 บาท เมื่อช้อปครบ 3,000 บาท', 'fixed', 300, 3000, 0, next30, 100, 0]
-  ].forEach(c => appendRow_('Coupons', { code: c[0], name: c[1], description: c[2], type: c[3], value: c[4],
-    minSpend: c[5], maxDiscount: c[6], startAt: '', endAt: c[7], usageLimit: c[8], perMember: c[9], used: 0,
-    active: true }));
-
-  // id, name, brand, category, price, compareAt, stock, colors, specs, isNew, isBestSeller
-  const P = [
-    ['iPhone 17 128GB', 'apple', 'phone', 32900, 0, 15, 'ดำ\nขาว\nน้ำเงิน', 'หน้าจอ: 6.3 นิ้ว\nความจุ: 128GB\nกล้องหลัง: 48MP', 1, 1],
-    ['iPhone 17 Pro 256GB', 'apple', 'phone', 45900, 0, 8, 'ไทเทเนียมดำ\nไทเทเนียมเงิน', 'หน้าจอ: 6.3 นิ้ว\nความจุ: 256GB\nกล้องหลัง: 48MP x3', 1, 1],
-    ['Galaxy S26 Ultra 256GB', 'samsung', 'phone', 46900, 49900, 10, 'ดำ\nเทา\nม่วง', 'หน้าจอ: 6.9 นิ้ว\nความจุ: 256GB\nแบตเตอรี่: 5000mAh', 1, 1],
-    ['Galaxy A57 5G 8/256GB', 'samsung', 'phone', 13999, 15999, 25, 'ดำ\nฟ้า\nเขียว', 'หน้าจอ: 6.7 นิ้ว\nแรม: 8GB\nความจุ: 256GB', 0, 1],
-    ['OPPO Reno15 5G 12/256GB', 'oppo', 'phone', 16990, 17990, 20, 'ทอง\nดำ', 'หน้าจอ: 6.7 นิ้ว\nแรม: 12GB\nชาร์จไว: 80W', 1, 0],
-    ['OPPO A6 Pro 8/256GB', 'oppo', 'phone', 8999, 9999, 30, 'ดำ\nม่วง', 'หน้าจอ: 6.7 นิ้ว\nแบตเตอรี่: 6000mAh', 0, 1],
-    ['vivo V60 5G 12/256GB', 'vivo', 'phone', 15999, 0, 18, 'เทา\nชมพู', 'หน้าจอ: 6.77 นิ้ว\nกล้องหน้า: 50MP', 1, 0],
-    ['vivo Y39 5G 8/128GB', 'vivo', 'phone', 6999, 7499, 40, 'ดำ\nฟ้า', 'หน้าจอ: 6.68 นิ้ว\nแบตเตอรี่: 6500mAh', 0, 1],
-    ['Xiaomi 17 12/512GB', 'xiaomi', 'phone', 27990, 29990, 12, 'ดำ\nขาว', 'หน้าจอ: 6.36 นิ้ว\nความจุ: 512GB', 1, 0],
-    ['Redmi Note 15 Pro 8/256GB', 'xiaomi', 'phone', 9990, 10990, 35, 'ดำ\nฟ้า\nม่วง', 'หน้าจอ: 6.67 นิ้ว\nกล้องหลัง: 200MP', 0, 1],
-    ['HUAWEI nova 14 12/512GB', 'huawei', 'phone', 15999, 0, 10, 'ดำ\nขาว', 'หน้าจอ: 6.7 นิ้ว\nความจุ: 512GB', 1, 0],
-    ['realme 15 5G 12/256GB', 'realme', 'phone', 11999, 12999, 15, 'เงิน\nเขียว', 'หน้าจอ: 6.8 นิ้ว\nแบตเตอรี่: 7000mAh', 0, 0],
-    ['iPad Air 11 นิ้ว Wi-Fi 128GB', 'apple', 'tablet', 23900, 0, 10, 'เทา\nฟ้า\nม่วง', 'หน้าจอ: 11 นิ้ว\nชิป: M-series', 1, 1],
-    ['Galaxy Tab S11 128GB', 'samsung', 'tablet', 27900, 29900, 8, 'เทา\nเงิน', 'หน้าจอ: 11 นิ้ว\nปากกา: S Pen ในกล่อง', 1, 0],
-    ['Xiaomi Pad 8 8/256GB', 'xiaomi', 'tablet', 12990, 13990, 14, 'เทา\nฟ้า', 'หน้าจอ: 11.2 นิ้ว\nแบตเตอรี่: 9000mAh', 0, 1],
-    ['Apple Watch Series 11 GPS 42mm', 'apple', 'watch', 14900, 0, 12, 'ดำ\nเงิน\nชมพู', 'หน้าจอ: 42mm\nกันน้ำ: 50m', 1, 0],
-    ['Galaxy Watch8 44mm', 'samsung', 'watch', 11900, 12900, 15, 'ดำ\nเงิน', 'หน้าจอ: 44mm\nแบตเตอรี่: 40 ชม.', 0, 1],
-    ['HUAWEI WATCH GT 6 46mm', 'huawei', 'watch', 7990, 8990, 20, 'ดำ\nน้ำตาล', 'แบตเตอรี่: 14 วัน\nGPS: มี', 0, 1],
-    ['AirPods Pro 3', 'apple', 'audio', 8990, 0, 25, 'ขาว', 'ตัดเสียงรบกวน: มี\nแบตเตอรี่: 6 ชม.', 1, 1],
-    ['Galaxy Buds4 Pro', 'samsung', 'audio', 7490, 7990, 20, 'ขาว\nเทา', 'ตัดเสียงรบกวน: มี', 1, 0],
-    ['HUAWEI FreeClip 2', 'huawei', 'audio', 5999, 6499, 15, 'ดำ\nขาว\nม่วง', 'รูปแบบ: แบบหนีบหู\nแบตเตอรี่: 9 ชม.', 1, 0],
-    ['Redmi Buds 7 Pro', 'xiaomi', 'audio', 1990, 2290, 50, 'ดำ\nขาว', 'ตัดเสียงรบกวน: มี\nแบตเตอรี่: 10 ชม.', 0, 1],
-    ['สายชาร์จ USB-C 1 เมตร 60W', 'xiaomi', 'accessory', 290, 390, 100, 'ขาว\nดำ', 'ความยาว: 1 เมตร\nกำลังไฟ: 60W', 0, 1],
-    ['หัวชาร์จเร็ว 45W USB-C', 'samsung', 'accessory', 1290, 1490, 60, 'ดำ\nขาว', 'กำลังไฟ: 45W\nพอร์ต: USB-C', 0, 1],
-    ['พาวเวอร์แบงก์ 20000mAh 33W', 'xiaomi', 'accessory', 1290, 1590, 40, 'ดำ', 'ความจุ: 20000mAh\nกำลังไฟ: 33W', 0, 0],
-    ['เคสใส iPhone 17 MagSafe', 'apple', 'accessory', 1790, 0, 30, 'ใส', 'รองรับ: MagSafe', 1, 0],
-    ['ลำโพงบลูทูธพกพา กันน้ำ IP67', 'xiaomi', 'gadget', 1490, 1990, 25, 'ดำ\nฟ้า', 'กันน้ำ: IP67\nแบตเตอรี่: 12 ชม.', 0, 1],
-    ['กล้องวงจรปิด Wi-Fi 2K', 'xiaomi', 'gadget', 1190, 1490, 30, 'ขาว', 'ความละเอียด: 2K\nมุมมอง: 360 องศา', 1, 0]
-  ];
-  const now = new Date();
-  P.forEach((r, i) => {
-    appendRow_('Products', {
-      id: 'P' + String(i + 1).padStart(3, '0'), sku: 'SKU' + String(1001 + i), name: r[0], brand: r[1],
-      category: r[2], price: r[3], compareAt: r[4], stock: r[5], images: '', colors: r[6], specs: r[7],
-      description: 'สินค้าของแท้ ประกันศูนย์ไทย พร้อมส่ง (ข้อมูลตัวอย่าง แก้ไขได้ในหลังร้าน)', tags: '',
-      isNew: !!r[8], isBestSeller: !!r[9], active: true, sold: r[9] ? 20 + i : i, createdAt: new Date(now.getTime() - i * 3600000),
-      updatedAt: now
-    });
-  });
+  const models = getCatalog_().products.length;
+  const staff = staffRows_().filter(r => STAFF_ROLES.indexOf(str_(r[M.role]).toLowerCase()) >= 0);
+  const ready = staff.filter(r => str_(r[M.password]).length >= MIN_STAFF_PASSWORD).map(r => str_(r[M.user]));
+  console.log('พร้อมขาย: ' + models + ' รุ่น จาก ' + productRows_().length + ' SKU ในชีต Products');
+  console.log(ready.length
+    ? 'บัญชีที่เข้าหลังร้านได้: ' + ready.join(', ')
+    : 'ยังไม่มีบัญชี Admin/Manager ที่รหัสผ่านยาว ' + MIN_STAFF_PASSWORD + ' ตัวขึ้นไป ' +
+      'ให้ตั้งรหัสใหม่ในชีต Members ช่อง Password ก่อนเข้าหลังร้าน');
 }
