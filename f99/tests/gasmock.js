@@ -47,7 +47,7 @@ const toBytes = s => Array.from(Buffer.from(s, 'utf8')).map(b => (b > 127 ? b - 
 const ctx = {
   console, Date, Math, JSON, parseInt, parseFloat, isNaN, Number, String, Array, Object, RegExp, Error, Set, Map, Promise,
   SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {} },
-  CacheService: { getScriptCache: () => ({ get: cache.get, put: (k, v) => cache.put(k, v), remove: cache.remove, removeAll() {} }) },
+  CacheService: { getScriptCache: () => ({ get: cache.get, put: (k, v) => cache.put(k, v), remove: cache.remove, removeAll(keys) { (keys || []).forEach(k => cache.remove(k)); } }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in propsM ? propsM[k] : null), setProperty: (k, v) => { propsM[k] = String(v); }, deleteProperty: k => { delete propsM[k]; } }) },
   Session: { getActiveUser: () => ({ getEmail: () => 'tester@example.com' }) },

@@ -649,6 +649,13 @@ function doLogin_(username, password, ss) {
   if (failCount >= 5) {
     return { status: 'error', message: 'พยายามเข้าสู่ระบบผิดพลาดเกินกำหนด กรุณารอ 5 นาทีแล้วลองใหม่' };
   }
+  // ตัวนับรวมทั้งระบบ (owner 2026-12-19): การเดารหัสไล่หลาย username ไม่ติดตัวนับรายคน —
+  // ผิดรวม LOGIN_GLOBAL_MAX_ ครั้งภายใน LOGIN_GLOBAL_TTL_ วินาที (นับจากครั้งที่ผิดล่าสุด) = พักการล็อกอินใหม่ทุกบัญชี
+  // คนที่ล็อกอินค้างอยู่ใช้งานต่อได้ (token ไม่ถูกตรวจที่นี่) และ Admin ที่ล็อกอินอยู่ปลดได้ด้วยปุ่มล้างแคช (clearAllCaches_)
+  const globalFails = parseInt(rlCache.get(LOGIN_GLOBAL_KEY_) || '0', 10);
+  if (globalFails >= LOGIN_GLOBAL_MAX_) {
+    return { status: 'error', message: 'ระบบพักการเข้าสู่ระบบชั่วคราว เนื่องจากมีการใส่รหัสผ่านผิดจำนวนมาก กรุณาลองใหม่ในอีก 10 นาที หรือติดต่อผู้ดูแลระบบ' };
+  }
 
   const data = getTableDataAsJson_(sheet);
   let user = null, legacyFormat = false;
@@ -701,8 +708,13 @@ function doLogin_(username, password, ss) {
     return { status: 'success', user: user };
   }
   rlCache.put(rlKey, String(failCount + 1), 300); // นับ fail — หมดอายุเอง 5 นาที
+  rlCache.put(LOGIN_GLOBAL_KEY_, String(globalFails + 1), LOGIN_GLOBAL_TTL_);
   return { status: 'error', message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' };
 }
+
+var LOGIN_GLOBAL_KEY_ = 'LOGIN_FAIL_ALL';
+var LOGIN_GLOBAL_MAX_ = 30;
+var LOGIN_GLOBAL_TTL_ = 600;
 
 function changePassword_(payload, secureUser, ss) {
   const lock = LockService.getScriptLock();

@@ -23,6 +23,30 @@ t('login ok returns token', () => { const r = api('LOGIN', { username: 'admin', 
 t('no token => Unauthorized', () => { const r = api('GET_ALL_DATA', {}, null); ok(r && r.status === 'error' && /Unauthorized/.test(r.message), JSON.stringify(r)); });
 t('forged token rejected', () => { const r = api('GET_ALL_DATA', {}, { Token: admin.Token.slice(0, -3) + 'abc' }); ok(r.status === 'error', JSON.stringify(r)); });
 t('verifyToken_(valid) username', () => eq(ctx.verifyToken_(admin.Token).Username, 'admin'));
+t('login: system-wide limit pauses every login after 30 wrong tries spread over many usernames; Admin clear-cache lifts it', () => {
+  cache.remove('LOGIN_FAIL_ALL');
+  const users = [];
+  try {
+    for (let i = 0; i < 30; i++) { const u = 'spray' + i; users.push(u); const r = api('LOGIN', { username: u, password: '123' }); ok(/ไม่ถูกต้อง/.test(r.message), 'try ' + i + ': ' + JSON.stringify(r)); }
+    ok(users.every(u => Number(cache.get('LOGIN_FAIL_' + u)) === 1), 'each username got only 1 try, so the per-user limit never fired');
+    const blocked = api('LOGIN', { username: 'admin', password: adminPw });
+    ok(blocked.status === 'error' && /พักการเข้าสู่ระบบ/.test(blocked.message), 'right password refused while paused: ' + JSON.stringify(blocked));
+    ok(!blocked.user && !blocked.Token, 'no token while paused');
+    eq(api('GET_ALL_DATA', {}, admin).status !== 'error', true, 'an existing session keeps working');
+    eq(api('CLEAR_CACHE', {}, admin).status, 'success');
+    eq(cache.get('LOGIN_FAIL_ALL'), null, 'clear-cache lifts the pause');
+    const r = api('LOGIN', { username: 'admin', password: adminPw });
+    ok(r.user && r.user.Token, 'login works again: ' + JSON.stringify(r).slice(0, 120));
+  } finally { users.forEach(u => cache.remove('LOGIN_FAIL_' + u)); cache.remove('LOGIN_FAIL_ALL'); }
+});
+t('login: a right password does not raise the system-wide count, a wrong one does', () => {
+  cache.remove('LOGIN_FAIL_ALL');
+  api('LOGIN', { username: 'admin', password: adminPw });
+  eq(cache.get('LOGIN_FAIL_ALL'), null, 'success leaves it alone');
+  api('LOGIN', { username: 'nobody-x', password: 'x' });
+  eq(String(cache.get('LOGIN_FAIL_ALL')), '1');
+  cache.remove('LOGIN_FAIL_ALL'); cache.remove('LOGIN_FAIL_nobody-x');
+});
 t('login rate-limit after 5 fails', () => { for (let i = 0; i < 6; i++) api('LOGIN', { username: 'ghost', password: 'x' }); const r = api('LOGIN', { username: 'ghost', password: 'x' }); ok(/พยายาม|หลาย|ล็อก|lock|many/i.test(JSON.stringify(r)), JSON.stringify(r)); });
 
 console.log('== OPTIONAL SHEETS (created on first use)');
