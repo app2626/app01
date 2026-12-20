@@ -844,12 +844,13 @@ function mkHero(c){
  const PAL={great:{hair:0x1e1618,cloth:0x231a22,metal:0xb9c2d2,plate:0x3a3f52,shoe:0x2a2230},twin:{hair:0xdcdcec,cloth:0x121e2a,metal:0x9fb4c4,plate:0x1f3446,shoe:0x15222e},staff:{hair:0x2a2350,cloth:0x1e1638,metal:0xe6d7a8,plate:0x3a2c66,shoe:0x2a1d46},bow:{hair:0xc9803a,cloth:0x18271f,metal:0xb8d8c0,plate:0x2c4a38,shoe:0x24301f}}[kind]||{hair:0x2a1f3d,cloth:0x262036,metal:0xc9cfdb,plate:0x3a3448,shoe:0x3a2a4a};
  const HC=c.hair??PAL.hair,main=S(c.color,{roughness:.45,metalness:.25}),cloth=S(PAL.cloth,{roughness:.8}),skin=S(0xffd6bc,{roughness:.5,emissive:0x8a4a34,emissiveIntensity:.26}),hairM=S(HC,{roughness:.45,emissive:HC,emissiveIntensity:.1,flatShading:true}),
   trim=S(0xe8c86a,{metalness:.6,roughness:.3,emissive:0x3a2a08,emissiveIntensity:.25}),metal=S(PAL.metal,{metalness:.7,roughness:.28,emissive:0x1a1e2a,emissiveIntensity:.2}),plate=S(PAL.plate,{metalness:.55,roughness:.35}),shoeM=S(PAL.shoe,{metalness:.3,roughness:.5}),
-  glow=S(c.accent,{emissive:c.accent,emissiveIntensity:1.4,roughness:.3}),white=S(0xffffff,{roughness:.35}),leather=S(0x3a2a22,{roughness:.8}),dark=S(0x141220,{roughness:.6});
+  glow=S(c.accent,{emissive:c.accent,emissiveIntensity:1.8,roughness:.3}),glowA=new THREE.MeshBasicMaterial({color:c.accent,transparent:true,opacity:.32,blending:THREE.AdditiveBlending,depthWrite:false}),white=S(0xffffff,{roughness:.35}),leather=S(0x3a2a22,{roughness:.8}),dark=S(0x141220,{roughness:.6});
  const add=(geo,m,x,y,z,p=b)=>put(geo,m,x,y,z,p);
  const rot=(o,x,y,z)=>{o.rotation.set(x||0,y||0,z||0);return o};
  const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
  const cyl=(rt,rb,h,s=12)=>new THREE.CylinderGeometry(rt,rb,h,s),sph=(r,w=16,h=12,ps=0,pl=TAU,ts=0,tl=Math.PI)=>new THREE.SphereGeometry(r,w,h,ps,pl,ts,tl);
  const line=(w,h,d,x,y,z,rx,ry,rz,p=b)=>rot(add(box(w,h,d),glow,x,y,z,p),rx,ry,rz);
+ const halo=(geo,x,y,z,p=b)=>{const o=add(geo,glowA,x,y,z,p);o.userData.ns=1;return o};
  /* legs: long and slim, armored greaves with energy lines */
  const legL=new THREE.Group(),legR=new THREE.Group();legL.position.set(-.11,1,0);legR.position.set(.11,1,0);b.add(legL,legR);
  for(const l of[legL,legR]){add(cyl(.085,.066,.48,10),cloth,0,-.24,0,l);
@@ -869,6 +870,8 @@ function mkHero(c){
  rot(add(box(.34,.3,.05),plate,0,1.46,-.12),.08,0,0);line(.012,.24,.012,0,1.46,-.15,.08,0,0);
  add(cyl(.045,.055,.12,10),skin,0,1.66,0);
  rot(add(box(.24,.1,.05),main,0,1.66,-.07),-.2,0,0);for(const s of[-1,1])rot(add(box(.05,.1,.1),main,s*.1,1.66,-.02),0,s*.3,0);
+ for(const s of[-1,1]){rot(add(box(.04,.14,.12),metal,s*.1,1.72,-.03),0,s*.35,s*-.18);line(.01,.12,.01,s*.12,1.73,.03,0,s*.35,s*-.18)}
+ if(!robe&&!smith)for(const s of[-1,1]){const t=rot(add(box(.15,.24,.03),plate,s*.15,.97,.05),-.12,s*.25,s*.12);line(.012,.2,.012,s*.15,.97,.07,-.12,s*.25,s*.12);add(box(.15,.025,.035),trim,s*.15,1.09,.04)}
  /* front coat flaps and robe */
  if(robe){add(new THREE.CylinderGeometry(.16,.34,.82,16,1,true),S(PAL.cloth,{roughness:.8,side:THREE.DoubleSide}),0,.66,0);add(new THREE.TorusGeometry(.33,.018,6,24),trim,0,.27,0).rotation.x=Math.PI/2;
   for(const s of[-1,1])line(.014,.7,.014,s*.12,.68,.24,-.21,0,0);line(.6,.016,.016,0,.28,.33,0,0,0)}
@@ -915,21 +918,23 @@ function mkHero(c){
   const hat=new THREE.Group();hat.position.set(0,.13,-.01);hat.rotation.x=-.1;head.add(hat);
   add(cyl(.27,.28,.03,18),cloth,0,0,0,hat);add(cyl(.02,.16,.3,14),cloth,0,.16,0,hat);
   add(new THREE.TorusGeometry(.16,.014,6,20),trim,0,.03,0,hat).rotation.x=Math.PI/2;add(new THREE.OctahedronGeometry(.035),glow,0,.07,.15,hat)}
- /* layered shoulder armor */
- for(const s of[-1,1]){const p=new THREE.Group();p.position.set(s*.29,1.62,0);p.rotation.z=s*-.3;b.add(p);
-  const big=heavy?1.35:smith?1.15:twin?(s>0?1.1:.75):bow?(s<0?1:.6):robe?.9:1;p.scale.setScalar(big);
-  for(let i=0;i<3;i++){const L=add(sph(.13-i*.012,14,8,0,TAU,0,Math.PI/2),i%2?plate:metal,s*i*.03,-i*.055,0,p);L.scale.set(1.15,.62,1.08)}
+ /* asymmetrical layered shoulder armor: big lead pauldron on the left, light guard on the right */
+ for(const s of[-1,1]){const lead=s<0,p=new THREE.Group();p.position.set(s*.29,1.62,0);p.rotation.z=s*-.3;b.add(p);
+  p.scale.setScalar((lead?1.3:.82)*(heavy?1.15:smith?1.05:robe?.88:1));
+  const n=lead?4:2;for(let i=0;i<n;i++){const L=add(sph(.13-i*.01,14,8,0,TAU,0,Math.PI/2),i%2?plate:metal,s*i*.028,-i*.05,0,p);L.scale.set(1.15,.62,1.08)}
   add(new THREE.TorusGeometry(.148,.012,6,20),trim,0,0,0,p).rotation.x=Math.PI/2;
   line(.012,.012,.22,s*.04,.075,0,0,0,0,p);
-  if(heavy)rot(add(new THREE.ConeGeometry(.035,.16,5),metal,s*.02,.12,-.02,p),0,0,-s*.5);
+  if(lead){for(let i=0;i<2;i++){rot(add(box(.02,.15-i*.04,.07),metal,s*(.09+i*.05),.07-i*.03,-.03,p),-.25,0,s*-(.8+i*.3));line(.006,.13-i*.04,.01,s*(.1+i*.05),.07-i*.03,-.03,-.25,0,s*-(.8+i*.3),p)}
+   add(new THREE.OctahedronGeometry(.032),glow,s*.02,.05,.12,p);
+   for(let i=0;i<3;i++)rot(add(box(.11,.025,.09),i%2?metal:plate,s*.06,-.17-i*.045,0,p),0,0,s*.12)}
   if(robe){const fr=add(new THREE.TorusGeometry(.17,.008,6,24,Math.PI),glow,0,.06,0,p);fr.rotation.set(Math.PI/2,0,0)}}
  if(twin)for(const s of[0,1])rot(add(box(.08,.5,.02),S(c.accent,{roughness:.7}),-.07+s*.12,1.3,-.16),.25,0,.08-s*.1);
  /* cape / coat tails */
  const capeM=S(c.cape,{roughness:.85,side:THREE.DoubleSide}),capeG=new THREE.Group();b.add(capeG);
  if(heavy||robe){capeG.position.set(0,1.6,-.15);for(let i=-1;i<=1;i++)rot(add(new THREE.PlaneGeometry(.22,1.42),capeM,i*.17,-.7,-Math.abs(i)*.03,capeG),.04,i*.2,0);
   line(.6,.016,.01,0,-1.4,-.01,0,0,0,capeG);add(box(.5,.05,.04),trim,0,0,0,capeG)}
- else{capeG.position.set(0,1.1,-.12);for(const s of[-1,1]){rot(add(new THREE.PlaneGeometry(.17,.88),capeM,s*.085,-.44,0,capeG),.03,s*.16,0);line(.012,.84,.012,s*.17,-.44,.01,0,s*.16,0,capeG)}
-  line(.32,.012,.012,0,-.88,0,0,0,0,capeG)}
+ else{capeG.position.set(0,1.1,-.12);for(const s of[-1,1]){rot(add(new THREE.PlaneGeometry(.17,1.02),capeM,s*.085,-.51,0,capeG),.03,s*.16,0);line(.012,.98,.012,s*.17,-.51,.01,0,s*.16,0,capeG)}
+  line(.32,.012,.012,0,-1.02,0,0,0,0,capeG);add(box(.36,.04,.04),trim,0,0,0,capeG)}
  /* arms: slim with armored gauntlets */
  const arm=x=>{const a=new THREE.Group();a.position.set(x,1.57,0);b.add(a);
   add(cyl(.056,.05,.32,10),robe?main:cloth,0,-.17,0,a);
@@ -943,16 +948,17 @@ function mkHero(c){
  const grip=S(0x2b201c,{roughness:.8});
  if(heavy){const wg=new THREE.Group();wg.rotation.x=-.55;hR.add(wg);add(cyl(.045,.045,.42,8),grip,0,0,.05,wg).rotation.x=Math.PI/2;add(sph(.065,8,6),trim,0,0,-.2,wg);
   add(box(.56,.1,.14),trim,0,0,.28,wg);for(const s of[-1,1])rot(add(new THREE.ConeGeometry(.05,.16,4),trim,s*.31,0,.3,wg),0,0,-s*Math.PI/2);add(new THREE.OctahedronGeometry(.07),glow,0,.08,.3,wg);
-  add(box(.09,.3,1.65),wmat,0,0,1.16,wg);rot(add(box(.09,.21,.21),wmat,0,0,2,wg),Math.PI/4,0,0);add(box(.02,.07,1.45),glow,.05,0,1.12,wg);add(box(.02,.07,1.45),glow,-.05,0,1.12,wg)}
+  add(box(.09,.3,1.65),wmat,0,0,1.16,wg);rot(add(box(.09,.21,.21),wmat,0,0,2,wg),Math.PI/4,0,0);add(box(.02,.07,1.45),glow,.05,0,1.12,wg);add(box(.02,.07,1.45),glow,-.05,0,1.12,wg);add(box(.012,.33,1.6),glow,0,0,1.15,wg);halo(box(.16,.42,1.8),0,0,1.16,wg)}
  if(twin){for(const h of[hR,hL]){add(box(.24,.06,.07),trim,0,0,.12,h);
-  const bl=add(box(.045,.11,.86),wmat,0,0,.6,h);bl.rotation.x=-.06;rot(add(new THREE.ConeGeometry(.055,.2,4),wmat,0,0,1.12,h),Math.PI/2,Math.PI/4,0);add(box(.012,.035,.72),glow,.027,0,.58,h);add(box(.012,.035,.72),glow,-.027,0,.58,h)}}
+  const bl=add(box(.045,.11,.86),wmat,0,0,.6,h);bl.rotation.x=-.06;rot(add(new THREE.ConeGeometry(.055,.2,4),wmat,0,0,1.12,h),Math.PI/2,Math.PI/4,0);add(box(.012,.035,.72),glow,.027,0,.58,h);add(box(.012,.035,.72),glow,-.027,0,.58,h);add(box(.008,.12,.8),glow,0,-.002,.6,h);halo(box(.09,.17,.95),0,0,.62,h)}}
  if(mage){add(cyl(.035,.045,2.1,8),grip,0,.32,0,hR);for(const y of[-.35,.35,.9])add(new THREE.TorusGeometry(.045,.012,6,12),trim,0,y,0,hR).rotation.x=Math.PI/2;
   add(sph(.15,14,12),wmat,0,1.5,0,hR);const t=add(new THREE.TorusGeometry(.28,.022,6,24),trim,0,1.5,0,hR);t.rotation.x=Math.PI/2;const t2=add(new THREE.TorusGeometry(.22,.014,6,24),glow,0,1.5,0,hR);t2.rotation.y=Math.PI/2;
-  for(const s of[-1,1])rot(add(new THREE.ConeGeometry(.045,.3,5),trim,s*.23,1.43,0,hR),0,0,-s*.5)}
+  for(const s of[-1,1])rot(add(new THREE.ConeGeometry(.045,.3,5),trim,s*.23,1.43,0,hR),0,0,-s*.5);
+  halo(sph(.27,14,10),0,1.5,0,hR);const t3=add(new THREE.TorusGeometry(.36,.008,6,28),glow,0,1.5,0,hR);t3.rotation.set(Math.PI/2-.5,.4,0);for(let i=0;i<4;i++)add(new THREE.OctahedronGeometry(.03),glow,Math.cos(i*TAU/4)*.36,1.5+Math.sin(i*2)*.06,Math.sin(i*TAU/4)*.36,hR)}
  if(bow){const bw=new THREE.Group();bw.position.set(0,.2,.08);hR.add(bw);
   const arc=add(new THREE.TorusGeometry(.78,.035,6,28,Math.PI),wmat,-.78,0,0,bw);arc.rotation.z=-Math.PI/2;
   add(cyl(.05,.05,.26,8),grip,0,0,0,bw);for(const y of[-.78,.78]){add(new THREE.OctahedronGeometry(.07),glow,-.78,y,0,bw)}
-  add(box(.012,1.56,.012),S(0xeafff0,{emissive:c.accent,emissiveIntensity:.8}),-.78,0,0,bw);
+  add(box(.012,1.56,.012),S(0xeafff0,{emissive:c.accent,emissiveIntensity:.8}),-.78,0,0,bw);const ga=halo(new THREE.TorusGeometry(.78,.08,6,28,Math.PI),-.78,0,0,bw);ga.rotation.z=-Math.PI/2;line(.016,1.2,.016,-.78+.82,0,0,0,0,0,bw);
   const q=add(cyl(.08,.065,.62,10),leather,.12,1.4,-.2);q.rotation.z=.35;add(new THREE.TorusGeometry(.075,.012,6,14),trim,.06,1.55,-.2).rotation.x=Math.PI/2;for(let i=0;i<3;i++){const f=add(new THREE.ConeGeometry(.035,.14,4),glow,.24+i*.035-.035,1.76,-.2+(i-1)*.045);f.rotation.z=.35}
   rot(add(box(.04,.62,.02),leather,0,1.36,.14),0,0,.62)}
  if(smith){add(cyl(.05,.05,1.15,7),grip,0,.15,.32,hR).rotation.x=Math.PI/2;add(sph(.08,8,6),trim,0,0,.5,hR);
@@ -964,7 +970,9 @@ function mkHero(c){
  /* floating motes around mage */
  const orb=new THREE.Group();orb.position.y=1.3;g.add(orb);
  if(mage)for(let i=0;i<3;i++){const o=new THREE.Mesh(new THREE.OctahedronGeometry(.06),glow);o.position.set(Math.cos(i*TAU/3)*.7,Math.sin(i)*.25,Math.sin(i*TAU/3)*.7);orb.add(o)}
- b.traverse(o=>{if(o.isMesh){o.castShadow=true}});
+ if(!smith&&!elder){for(let i=0;i<6;i++){const o=new THREE.Mesh(new THREE.OctahedronGeometry(.022),glow);const a=i*TAU/6+.3;o.position.set(Math.cos(a)*.5,-.9+((i*.37)%1)*1.5,Math.sin(a)*.5);orb.add(o)}
+  const fr=new THREE.Mesh(new THREE.RingGeometry(.42,.5,40),glowA);fr.rotation.x=-Math.PI/2;fr.position.y=-1.24;fr.userData.ns=1;orb.add(fr)}
+ b.traverse(o=>{if(o.isMesh){o.castShadow=!o.userData.ns}});
  const aura=new THREE.Mesh(new THREE.RingGeometry(.72,1,40),new THREE.MeshBasicMaterial({color:c.accent,transparent:true,opacity:.7,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
  aura.rotation.x=-Math.PI/2;aura.position.y=.06;aura.visible=false;g.add(aura);
  return{g,b,legL,legR,armR,armL,wmat,aura,head,capeG,orb};
