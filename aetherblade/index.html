@@ -252,7 +252,7 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
 </div>
 
 <div id="char" class="modal" hidden><div class="card wide">
- <div class="tabs" id="tabs"><button data-t="gear">อุปกรณ์ (I)</button><button data-t="stat">สถานะ (C)<span class="badge" id="ptsT" hidden></span></button><button data-t="skill">สกิล (K)<span class="badge" id="spT" hidden></span></button><button data-t="ach">ความสำเร็จ</button><button class="x" id="charX">ปิด (Esc)</button></div>
+ <div class="tabs" id="tabs"><button data-t="gear">อุปกรณ์ (I)</button><button data-t="stat">สถานะ (C)<span class="badge" id="ptsT" hidden></span></button><button data-t="skill">สกิล (K)<span class="badge" id="spT" hidden></span></button><button data-t="pet">ภูตพิทักษ์ (P)</button><button data-t="ach">ความสำเร็จ</button><button class="x" id="charX">ปิด (Esc)</button></div>
  <div id="charBody"></div>
 </div></div>
 
@@ -316,6 +316,12 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
  <h3>กิจกรรมในหุบเขา</h3>
  <p>กระดานค่าหัวข้างผลึกมีงานล่าที่ทำซ้ำได้ไม่จำกัด · ทุกไม่กี่นาทีจะเกิดศึกป้องกันหมู่บ้าน ทหารเงาบุกเข้ามาโจมตีผลึก ต้องปราบให้หมดก่อนผลึกแตก · ช่างโอรันหลอมอุปกรณ์ระดับเดียวกัน 3 ชิ้นเป็นชิ้นระดับสูงขึ้นได้ · ความสำเร็จแต่ละอย่างให้โบนัสค่าสถานะถาวรและฉายา</p>
  <p>ตั้งแต่เลเวล 12 ใช้ประตูวาร์ปเงาจันทร์ข้างหมู่บ้านไปธารน้ำแข็งเงาจันทร์ได้ เป็นโซนมอนสเตอร์ Lv.13–20 มีค่ายนักสำรวจให้พัก และราชินีหิมะนิรันดร์เป็นบอสอยู่ทางเหนือ ถ้าล้มในโซนนี้จะฟื้นที่ค่าย</p>
+ <h3>บึงพรายนิล (Lv.20–28)</h3>
+ <p>เมื่อถึงเลเวล 20 ประตูวาร์ปเงาจันทร์จะเปิดทางไปยังบึงพรายนิล ป่าบึงหมอกม่วงที่มีเห็ดเรืองแสงและพรายแสงลอยอยู่ทั่ว มีค่ายพรายแสงให้พักฟื้นและคลังลูมาราอีกจุด ศัตรูที่นี่ดรอปอุปกรณ์ระดับ <b>ดาราอีเธอร์ (T6)</b> และที่แท่นบูชากลางบึงคือ <b>มารดาแห่งบึงนิล</b> บอสประจำโซน เควสต์บทที่ 3 รับได้จากผู้ใหญ่บ้านเมราหลังจบบทที่ 2</p>
+ <h3>คลังลูมารา</h3>
+ <p>หีบคลังเรืองแสงข้างลานหมู่บ้าน และอีกใบที่ค่ายนักสำรวจในโซนหิมะ ใช้ร่วมกันทุกตัวละครในเครื่องเดียวกัน ฝากอุปกรณ์ได้ 48 ชิ้นและฝากทองได้ไม่จำกัด เหมาะสำหรับส่งของให้ตัวละครอื่น (ตัวละครโหมดทดสอบใช้คลังไม่ได้)</p>
+ <h3>ภูตพิทักษ์ (P)</h3>
+ <p>ตั้งแต่เลเวล 5 เลือกภูตอีเธอร์ 1 ธาตุมาเป็นเพื่อนร่วมทางได้ในแท็บภูตพิทักษ์ของหน้าสถานะ: <b>ภูตอัคคี</b> ยิงลูกไฟใส่ศัตรู · <b>ภูตวารี</b> ฟื้น HP เมื่อเลือดต่ำกว่า 80% · <b>ภูตศิลา</b> เพิ่มป้องกันและสร้างโล่ดูดซับดาเมจ ภูตได้ความผูกพันเมื่อเจ้าปราบมอนสเตอร์ เลเวลสูงสุด 10 เปลี่ยนธาตุได้ทุกเมื่อโดยเลเวลไม่หาย กด P เพื่อเรียกหรือให้ภูตพัก</p>
  <h3>ตีบวกขั้นสูง (+7 ถึง +15)</h3>
  <p>ตีบวกได้สูงสุด +15 ที่โรงตีเหล็กของโอรัน ตั้งแต่ +7 ขึ้นไป ถ้าล้มเหลวอุปกรณ์อาจลดขั้น: +7 ถึง +9 มีโอกาส 50% ลด 1 ขั้น และ +10 ขึ้นไปลด 1 ขั้นทุกครั้ง ติ๊ก "ใช้หินผนึกกำบัง" ก่อนกดตีบวกเพื่อกันลดขั้น (ใช้ 1 ก้อนต่อครั้ง ไม่ว่าจะสำเร็จหรือไม่) หินผนึกกำบังซื้อได้ที่ร้านของโอรัน 600 ทอง และได้จากหีบดันเจี้ยนระดับยาก (1 ก้อน) และนรก (2 ก้อน) อาวุธตั้งแต่ +7 จะเรืองแสงฟ้า +10 เรืองเป็นสีประจำอาชีพ และ +13 เรืองทอง</p>
  <h3>โพรงเถ้าอัคคี (ดันเจี้ยน)</h3>
@@ -356,6 +362,8 @@ const angDiff=(a,b)=>{let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;r
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const coarse=matchMedia('(pointer:coarse)').matches;
 const LAIR={x:0,z:-80},FORGE={x:-8.5,z:3.5},ELDER={x:4.2,z:-3.6},PORTAL={x:-23,z:-3},DG={x:400,z:0,r:27},Z2={x:0,z:600,r:88},WARP={x:9,z:-12};
+const Z3={x:0,z:-600,r:88},Z3SP={x:Z3.x,z:Z3.z+5},Z3GATE={x:Z3.x,z:Z3.z+10},Z3LAIR={x:Z3.x,z:Z3.z-62};
+const ZN=()=>P.zone===2?{c:Z3,sp:Z3SP,gate:Z3GATE,lair:Z3LAIR}:{c:Z2,sp:Z2SP,gate:Z2GATE,lair:Z2LAIR};
 const Z2SP={x:Z2.x,z:Z2.z+5};const Z2GATE={x:Z2.x,z:Z2.z+10},Z2LAIR={x:Z2.x,z:Z2.z-62};
 const SP={x:Math.cos(5.84)*11,z:Math.sin(5.84)*11};SP.f=Math.atan2(SP.x,SP.z);
 
@@ -431,6 +439,10 @@ const MOBS={
  fhound:{name:'หมาป่าเงาจันทร์',model:'hound',lv:15,hp:1500,atk:58,spd:6.4,range:2.2,r:1.05,aggro:12,xp:380,gold:[40,60],stone:.25,drop:.2,tier:5,size:1.2,tint:0x7fc4ff,z:1},
  fgolem:{name:'ยักษ์ผลึกน้ำแข็ง',model:'golem',lv:17,hp:3200,atk:80,spd:3.2,range:3,r:1.5,aggro:11,xp:720,gold:[60,90],stone:.45,drop:.28,tier:5,size:1.3,tint:0xbfe6ff,z:1},
  fboss:{name:'ราชินีหิมะนิรันดร์',model:'boss',lv:20,hp:30000,atk:105,spd:4,range:4.2,r:2.6,aggro:15,xp:9000,gold:[1400,1700],stone:6,drop:3,minR:2,tier:5,size:1.9,boss:true,tint:0x8fd8ff,z:1},
+ swisp:{name:'พรายบึงนิล',model:'moss',lv:20,hp:2400,atk:125,spd:3.4,range:2,r:.95,aggro:9,xp:620,gold:[70,100],stone:.3,drop:.2,tier:6,size:1.3,tint:0x9a5cff,tk:.72,z:2},
+ sfang:{name:'หมาป่าหมอกนิล',model:'hound',lv:23,hp:3600,atk:150,spd:6.6,range:2.3,r:1.1,aggro:12,xp:900,gold:[90,130],stone:.35,drop:.24,tier:6,size:1.3,tint:0x5a4a9a,tk:.6,z:2},
+ sgolem:{name:'ยักษ์รากไม้บึง',model:'golem',lv:25,hp:6500,atk:190,spd:3.2,range:3.1,r:1.6,aggro:11,xp:1500,gold:[120,170],stone:.55,drop:.32,tier:6,size:1.4,tint:0x4f8a5a,tk:.6,z:2},
+ sboss:{name:'มารดาแห่งบึงนิล',model:'boss',lv:28,hp:60000,atk:230,spd:4,range:4.4,r:2.8,aggro:15,xp:20000,gold:[3000,3600],stone:10,drop:3,minR:2,tier:6,size:2.1,boss:true,tint:0x8a50e0,tk:.6,z:2},
  emid:{name:'ผู้คุมประตูลาวา',model:'mid',lv:12,hp:5200,atk:60,spd:3.6,range:3.2,r:1.9,aggro:60,xp:1400,gold:[260,340],stone:2,drop:1,minR:1,tier:5,size:1.75,tint:0xff8a1a,dg:1,mid:1},
  eboss:{name:'จ้าวเพลิงนิทรา',model:'boss',lv:14,hp:12000,atk:72,spd:3.9,range:4.2,r:2.5,aggro:60,xp:3500,gold:[600,700],stone:4,drop:2,minR:2,tier:5,size:1.85,boss:true,tint:0xff3a10,dg:1}
 };
@@ -439,10 +451,10 @@ const DIFF=[{n:'ปกติ',lv:8,key:0,hp:1,atk:1,rew:1,lvA:0,minR:2,gt:[240,3
 const RATES=[100,95,90,80,70,60,50,40,32,25,20,16,12,9,6],MAXP=15,WARD_P=600;
 const SLOTS=['weapon','helm','armor','gloves','boots','ring','amulet'];
 const SLOTN={weapon:'อาวุธ',helm:'หมวก',armor:'เกราะ',gloves:'ถุงมือ',boots:'รองเท้า',ring:'แหวน',amulet:'สร้อยคอ'};
-const TIERN=['','สำริด','นิลเหล็ก','ผลึกฟ้า','เถ้าเพลิง','ราชันอัคคี'];
-const TIERLV=[0,1,4,8,11,14];
+const TIERN=['','สำริด','นิลเหล็ก','ผลึกฟ้า','เถ้าเพลิง','ราชันอัคคี','ดาราอีเธอร์'];
+const TIERLV=[0,1,4,8,11,14,20];
 const RAR=[{n:'ธรรมดา',c:'#e8e4f0',m:1},{n:'เวทมนตร์',c:'#6fb7ff',m:1.2},{n:'หายาก',c:'#ffd166',m:1.45},{n:'ตำนาน',c:'#d29bff',m:1.8}];
-const BASE={weapon:{atk:[8,18,32,50,72]},helm:{def:[3,6,10,16,23],hp:[15,35,60,95,140]},armor:{def:[6,13,22,34,48]},gloves:{def:[2,4,7,11,15],crit:[.01,.015,.02,.03,.04]},boots:{def:[3,6,10,15,21],hp:[10,25,45,70,100]},ring:{atk:[3,6,10,16,23],crit:[.01,.015,.02,.03,.04]},amulet:{hp:[25,55,95,150,220],mp:[15,30,50,80,110]}};
+const BASE={weapon:{atk:[8,18,32,50,72,100]},helm:{def:[3,6,10,16,23,32],hp:[15,35,60,95,140,200]},armor:{def:[6,13,22,34,48,66]},gloves:{def:[2,4,7,11,15,21],crit:[.01,.015,.02,.03,.04,.05]},boots:{def:[3,6,10,15,21,29],hp:[10,25,45,70,100,140]},ring:{atk:[3,6,10,16,23,32],crit:[.01,.015,.02,.03,.04,.05]},amulet:{hp:[25,55,95,150,220,310],mp:[15,30,50,80,110,150]}};
 const STATN={atk:'พลังโจมตี',def:'ป้องกัน',hp:'HP',mp:'MP',crit:'คริติคอล',steal:'ดูดกลืนชีวิต'};
 const CORE={
  sword:{n:'ผลึกคมดาบ',ic:'slash'},
@@ -469,7 +481,11 @@ const QUESTS=[
  {t:'ลมหนาวจากทางเหนือ',d:'ประตูวาร์ปข้างหมู่บ้านเริ่มส่งลมหนาวออกมา เจ้าต้องเลเวล 12 จึงผ่านไปได้ ไปที่ธารน้ำแข็งเงาจันทร์แล้วสลายลูกเห็บพเนจรที่ล้อมค่ายนักสำรวจอยู่',k:'fmote',n:12,xp:6000,gold:1200,stones:4,pot:8},
  {t:'เสียงหอนใต้แสงจันทร์',d:'ฝูงหมาป่าเงาจันทร์ซุ่มโจมตีนักสำรวจที่ออกไปเก็บผลึก ลดจำนวนพวกมันลงให้ค่ายปลอดภัย',k:'fhound',n:12,xp:9000,gold:1600,stones:5,item:[5,null,2]},
  {t:'ยักษ์ที่ตื่นจากน้ำแข็ง',d:'ยักษ์ผลึกน้ำแข็งเดินลงมาจากหน้าผา มันกำลังปกป้องอะไรบางอย่างทางเหนือ ทำลายพวกมันให้ได้',k:'fgolem',n:8,xp:13000,gold:2200,stones:6,item:[5,null,2]},
- {t:'ราชินีแห่งหิมะนิรันดร์',d:'ที่ลานน้ำแข็งเหนือสุดมีราชินีหิมะนิรันดร์หลับอยู่ ถ้านางตื่นเต็มที่ ลูมาราจะกลายเป็นน้ำแข็ง จงหยุดนางก่อน',k:'fboss',n:1,xp:25000,gold:5000,stones:8,item:[5,'weapon',3]}
+ {t:'ราชินีแห่งหิมะนิรันดร์',d:'ที่ลานน้ำแข็งเหนือสุดมีราชินีหิมะนิรันดร์หลับอยู่ ถ้านางตื่นเต็มที่ ลูมาราจะกลายเป็นน้ำแข็ง จงหยุดนางก่อน',k:'fboss',n:1,xp:25000,gold:5000,stones:8,item:[5,'weapon',3]},
+ {t:'แสงม่วงในหมอก',d:'นักสำรวจที่ค่ายพรายแสงรายงานว่าพรายบึงนิลรวมฝูงกันหนาแน่นผิดปกติ จงไปที่ประตูวาร์ปเงาจันทร์ (ต้อง Lv.20) แล้วลดจำนวนพวกมันลง',k:'swisp',n:15,xp:30000,gold:4000,stones:8,item:[6,null,1]},
+ {t:'เขี้ยวในม่านหมอก',d:'หมาป่าหมอกนิลซุ่มโจมตีนักเดินทางในป่ารากไม้จมน้ำ จงกำจัดพวกมันเพื่อเปิดทางไปยังใจกลางบึง',k:'sfang',n:12,xp:42000,gold:5500,stones:10,item:[6,null,2]},
+ {t:'รากที่ตื่นขึ้น',d:'ยักษ์รากไม้บึงลุกขึ้นจากน้ำทุกคืนจันทร์ดับ มันกำลังเฝ้าทางเข้าแท่นบูชาหมอกนิล',k:'sgolem',n:8,xp:56000,gold:7000,stones:12,item:[6,null,2]},
+ {t:'มารดาแห่งบึงนิล',d:'ที่แท่นบูชาใจกลางบึงคือต้นกำเนิดของหมอกพิษ มารดาแห่งบึงนิลกำลังดูดพลังอีเธอร์จากทั้งหุบเขา จงยุติมันเสีย',k:'sboss',n:1,xp:90000,gold:15000,stones:20,item:[6,'weapon',3]},
 ];
 
 const BOARD={x:6.5,z:3};
@@ -486,6 +502,7 @@ const ACH=[
  {id:'b10',n:'นักล่าค่าหัว',d:'ส่งงานค่าหัวครบ 10 ครั้ง',t:'นักล่าค่าหัว',b:{atk:5,hp:50},ok:()=>P.btyDone>=10},
  {id:'ms3',n:'ผู้เชี่ยวชาญอาวุธ',d:'ความชำนาญอาวุธถึงขั้นเชี่ยวชาญ',t:'ผู้เชี่ยวชาญ',b:{crit:.03},ok:()=>msRank()>=3},
  {id:'fin',n:'ทลายฟ้า',d:'ใช้ท่าปิดฉากในร่างทลายฟ้า',t:'ผู้ทลายฟ้า',b:{atk:6,mp:40},ok:()=>P.finUsed>=1},
+ {id:'murk',n:'ผู้ส่องแสงกลางบึงนิล',d:'ปราบมารดาแห่งบึงนิล',t:'ผู้ขจัดหมอกนิล',b:{hp:300,def:30},ok:()=>P.murk>=1},
  {id:'frost',n:'ผู้หลอมละลายนิรันดร์',d:'ปราบราชินีหิมะนิรันดร์',t:'ผู้ทลายน้ำแข็ง',b:{hp:200,def:20},ok:()=>P.frost>=1},
  {id:'dgS',n:'พิชิตไร้ที่ติ',d:'พิชิตโพรงเถ้าอัคคีได้เกรด S',t:'เพลิงไร้เทียมทาน',b:{atk:12},ok:()=>P.dgBest==='S'},
  {id:'dgA',n:'ผู้ฝ่ากำแพงเพลิง',d:'พิชิตโพรงเถ้าอัคคีระดับยาก',t:'ผู้ฝ่ากำแพงเพลิง',b:{atk:8,def:8},ok:()=>P.dgTop>=2},
@@ -499,7 +516,7 @@ const SET=Object.assign({vol:70,sens:100,gfx:coarse?'mid':'high',num:true},(()=>
 const saveSet=()=>{try{localStorage.setItem('aetherblade.settings',JSON.stringify(SET))}catch(e){}};
 
 /* ---------- state ---------- */
-const P={slot:'',name:'',cls:null,lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,zone:0,
+const P={slot:'',name:'',cls:null,lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,murk:0,zone:0,
  maxCombo:0,dgClear:0,gotEpic:false,evWins:0,btyDone:0,ach:[],title:'',bty:[],mount:false,chase:null,
  x:0,z:6,y:0,vx:0,vz:0,face:Math.PI,faceT:Math.PI,hp:1,mp:1,cd:[0,0,0,0,0,0,0],busy:0,anim:null,dash:null,dead:false,lastHit:-99,wt:0,stepT:0,tgt:null,potCd:0,m:null,time:0,sg:0,su:0,su2:false,fin:false,ifr:0,dodgeCd:0,dg:null,bm:false,cores:[]};
 const KS={n:0,t:-9};
@@ -512,12 +529,12 @@ function gear(){const g={atk:0,def:0,hp:0,mp:0,crit:0,steal:0};for(const s of SL
 function st(){const c=CL[P.cls],L=P.lv,g=gear(),a=P.al,sur=P.su>0,bm=P.bm;
  return{STR:c.str+a.str,DEX:c.dex+a.dex,INT:c.int+a.int,
   hpMax:Math.round(c.hp+L*c.hpL+a.str*6+a.dex*2+g.hp),mpMax:Math.round(c.mp+L*c.mpL+a.int*6+g.mp),
-  atk:(c.atk+L*c.atkL+a[c.main]*1.1+g.atk)*(sur?(P.su2?1.6:1.35):1)*(bm?1.25:1),def:Math.round((c.def+L*3+a.dex*.6+g.def)*(bm?1.25:1)),spd:c.spd*(P.mount?1.8:1)*(bm?1.08:1),crit:Math.min(.75,c.crit+a.dex*.003+g.crit+(bm?.06:0)),steal:Math.min(.3,g.steal||0)}}
+  atk:(c.atk+L*c.atkL+a[c.main]*1.1+g.atk)*(sur?(P.su2?1.6:1.35):1)*(bm?1.25:1),def:Math.round((c.def+L*3+a.dex*.6+g.def)*(bm?1.25:1)*(petOn('terra')?1.04+.012*P.pet.lv:1)),spd:c.spd*(P.mount?1.8:1)*(bm?1.08:1),crit:Math.min(.75,c.crit+a.dex*.003+g.crit+(bm?.06:0)),steal:Math.min(.3,g.steal||0)}}
 function skl(i){const c=CL[P.cls];if(i===0)return c.basic;const s=c.sk[i-1],r=P.sr[i-1]||1;return Object.assign({},s,{mult:s.mult*(1+.15*(r-1)),mp:Math.round(s.mp*(1+.1*(r-1))),rank:r})}
 const unlocked=i=>i===0||P.lv>=CL[P.cls].unlock[i-1];
 
 /* ---------- items ---------- */
-function genItem(tier,slot,minR=0){slot=slot||SLOTS[Math.floor(Math.random()*SLOTS.length)];tier=clamp(tier,1,5);
+function genItem(tier,slot,minR=0){slot=slot||SLOTS[Math.floor(Math.random()*SLOTS.length)];tier=clamp(tier,1,6);
  const r=Math.random();let rar=r<.03?3:r<.13?2:r<.42?1:0;rar=Math.max(rar,minR);const m=RAR[rar].m*rr(.92,1.08);
  const sr=Math.random();let sock=0;if(rar===3)sock=sr<.5?2:1;else if(rar===2)sock=sr<.22?2:sr<.62?1:0;else if(rar===1)sock=sr<.12?2:sr<.4?1:0;else sock=sr<.14?1:0;
  const it={id:++P.iid,slot,tier,rar,plus:0,lv:TIERLV[tier],sock,cores:[]};
@@ -533,7 +550,7 @@ function addItem(it,quiet){if(P.inv.length>=24){const g=iprice(it);P.gold+=g;msg
 function starter(){P.eq={};P.inv=[];const w=genItem(1,'weapon');w.rar=0;w.atk=8;delete w.hp;delete w.crit;w.sock=1;w.cores=[];P.eq.weapon=w;const a=genItem(1,'armor');a.rar=0;a.def=6;delete a.hp;delete a.crit;a.sock=0;a.cores=[];P.eq.armor=a}
 
 const SAVE_KEY='aetherblade.v1';
-function saveObj(){return{ver:2,slot:P.slot,name:P.name,cls:P.cls,lv:P.lv,xp:P.xp,gold:P.gold,hpPot:P.hpPot,mpPot:P.mpPot,stones:P.stones,kills:P.kills,boss:P.boss,al:P.al,pts:P.pts,sp:P.sp,sr:P.sr,inv:P.inv,eq:P.eq,q:P.q,iid:P.iid,maxCombo:P.maxCombo,dgClear:P.dgClear,gotEpic:P.gotEpic,evWins:P.evWins,btyDone:P.btyDone,ms:P.ms,finUsed:P.finUsed,dgBest:P.dgBest,frost:P.frost,ach:P.ach,title:P.title,bty:P.bty,cores:P.cores,test:!!P.test,keys:P.keys,dgTop:P.dgTop|0,wards:P.wards|0,playing:state==='play'}}
+function saveObj(){return{ver:2,slot:P.slot,name:P.name,cls:P.cls,lv:P.lv,xp:P.xp,gold:P.gold,hpPot:P.hpPot,mpPot:P.mpPot,stones:P.stones,kills:P.kills,boss:P.boss,al:P.al,pts:P.pts,sp:P.sp,sr:P.sr,inv:P.inv,eq:P.eq,q:P.q,iid:P.iid,maxCombo:P.maxCombo,dgClear:P.dgClear,gotEpic:P.gotEpic,evWins:P.evWins,btyDone:P.btyDone,ms:P.ms,finUsed:P.finUsed,dgBest:P.dgBest,frost:P.frost,murk:P.murk|0,ach:P.ach,title:P.title,bty:P.bty,cores:P.cores,test:!!P.test,keys:P.keys,dgTop:P.dgTop|0,wards:P.wards|0,pet:P.pet,playing:state==='play'}}
 const ROSTER_KEY='aetherblade.roster',SLOT_KEY=id=>'aetherblade.slot.'+id,MAX_CHARS=6;
 function getRoster(){let r;try{r=JSON.parse(localStorage.getItem(ROSTER_KEY)||'null')}catch(e){r=null}
  if(!Array.isArray(r)){r=[];try{const old=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(old&&CL[old.cls]){const id='c'+Date.now().toString(36);old.slot=id;old.name=old.name||'ผู้กล้า';localStorage.setItem(SLOT_KEY(id),JSON.stringify(old));r=[{id,name:old.name,cls:old.cls,lv:old.lv|0||1,t:Date.now()}];localStorage.setItem(ROSTER_KEY,JSON.stringify(r));localStorage.removeItem(SAVE_KEY)}}catch(e){}}
@@ -593,9 +610,13 @@ const CLOUDS=new THREE.Group();
 function hgt2(x,z){const d=Math.hypot(x,z),dl=Math.hypot(x-(Z2LAIR.x-Z2.x),z-(Z2LAIR.z-Z2.z));
  let h=Math.sin(x*.05+1)*2.6+Math.cos(z*.043)*2.2+Math.sin((x-z)*.09)*.9+Math.abs(Math.sin(x*.21+z*.17))*.6;
  h*=clamp((d-12)/12,0,1)*clamp((dl-13)/9,0,1);if(d>84)h+=Math.min(46,(d-84)**1.45*.7);return h}
+function hgt3(x,z){const d=Math.hypot(x,z),dl=Math.hypot(x-(Z3LAIR.x-Z3.x),z-(Z3LAIR.z-Z3.z));
+ let h=Math.sin(x*.07+2)*1.5+Math.cos(z*.06)*1.3+Math.sin((x+z)*.11)*.6;
+ h*=clamp((d-12)/12,0,1)*clamp((dl-13)/9,0,1);if(d>84)h+=Math.min(46,(d-84)**1.45*.7);return h}
 function hgt(x,z){
  if(x>300)return 0;
  if(z>400)return hgt2(x-Z2.x,z-Z2.z);
+ if(z<-400)return hgt3(x-Z3.x,z-Z3.z);
  const d=Math.hypot(x,z),dl=Math.hypot(x-LAIR.x,z-LAIR.z);
  let h=Math.sin(x*.045)*2.2+Math.cos(z*.05)*2+Math.sin((x+z)*.11)*.7+Math.cos(x*.13-z*.07)*.5;
  h*=clamp((d-17)/14,0,1)*clamp((dl-11)/10,0,1)*clamp((Math.hypot(x-PORTAL.x,z-PORTAL.z)-4)/6,0,1);
@@ -641,7 +662,7 @@ function put(geo,mat,x,y,z,parent,shadow=true){const o=new THREE.Mesh(geo,mat);o
 
 // ---- zone 2: ธารน้ำแข็งเงาจันทร์ ----
 const SNOW=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xffffff,size:.28,transparent:true,opacity:.9,depthWrite:false}));
-let warpRing=null,campGate=null;
+let warpRing=null,campGate=null,swampGate=null;
 {const G2=new THREE.PlaneGeometry(220,220,110,110);G2.rotateX(-Math.PI/2);const tp=G2.attributes.position,tc=[],C=h=>new THREE.Color(h);
  const sn=C(0xe8f1fb),sh=C(0xb9cde6),ic=C(0x8fc6e8),rk=C(0x6f7896),cp=C(0x9c8a78);
  for(let i=0;i<tp.count;i++){const x=tp.getX(i),z=tp.getZ(i),y=hgt2(x,z);tp.setY(i,y);const d=Math.hypot(x,z),n=(Math.sin(x*.23)*Math.cos(z*.31)+1)/2;
@@ -664,11 +685,36 @@ let warpRing=null,campGate=null;
  const mkGate=(x,z,rotY)=>{const g=new THREE.Group();g.position.set(x,hgt(x,z),z);g.rotation.y=rotY;scene.add(g);for(const sx of[-1.9,1.9])put(new THREE.BoxGeometry(.7,4.2,.7),gm,sx,2.1,0,g);put(new THREE.BoxGeometry(4.6,.6,.8),gm,0,4.4,0,g);
   put(new THREE.TorusGeometry(1.45,.13,8,32),gg,0,2.2,0,g,false);const disc=new THREE.Mesh(new THREE.CircleGeometry(1.35,32),new THREE.MeshBasicMaterial({color:0x7fe4ff,transparent:true,opacity:.5,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));disc.position.y=2.2;g.add(disc);g.userData.disc=disc;
   const l=new THREE.PointLight(0x6fe4ff,1.1,12);l.position.set(0,2.5,1);g.add(l);OBST.push({x:x+Math.cos(rotY)*1.9,z:z-Math.sin(rotY)*1.9,r:.6},{x:x-Math.cos(rotY)*1.9,z:z+Math.sin(rotY)*1.9,r:.6});return g};
- warpRing=mkGate(WARP.x,WARP.z,Math.atan2(-WARP.x,-WARP.z));campGate=mkGate(Z2GATE.x,Z2GATE.z,Math.PI);
+ warpRing=mkGate(WARP.x,WARP.z,Math.atan2(-WARP.x,-WARP.z));campGate=mkGate(Z2GATE.x,Z2GATE.z,Math.PI);swampGate=mkGate(Z3GATE.x,Z3GATE.z,Math.PI);
  // boss plaza: ring of ice pillars
  for(let i=0;i<10;i++){const a=i/10*TAU,x=Z2LAIR.x+Math.cos(a)*16,z=Z2LAIR.z+Math.sin(a)*16,h=4+(i%3)*1.6;put(new THREE.BoxGeometry(1.2,h,1.2),M(0x7f9cc4),x,h/2-.3,z);const c=put(crG,crM,x,h+.5,z,null,false);c.scale.set(.5,.9,.5);OBST.push({x,z,r:1})}
  const bl=new THREE.PointLight(0x7fd0ff,1.4,36);bl.position.set(Z2LAIR.x,6,Z2LAIR.z);scene.add(bl);
  const a=[];for(let i=0;i<900;i++)a.push(rr(-35,35),rr(0,22),rr(-35,35));SNOW.geometry.setAttribute('position',new THREE.Float32BufferAttribute(a,3));SNOW.visible=false;SNOW.frustumCulled=false;scene.add(SNOW)}
+// ---- zone 3: บึงพรายนิล ----
+const SPORE=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xd9a8ff,size:.3,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
+{const G3=new THREE.PlaneGeometry(220,220,110,110);G3.rotateX(-Math.PI/2);const tp=G3.attributes.position,tc=[],C=h=>new THREE.Color(h);
+ const mo=C(0x2a3f30),mo2=C(0x3c5238),mu=C(0x382a42),rk=C(0x2e2b3c),cp=C(0x5e5046);
+ for(let i=0;i<tp.count;i++){const x=tp.getX(i),z=tp.getZ(i),y=hgt3(x,z);tp.setY(i,y);const d=Math.hypot(x,z),n=(Math.sin(x*.19)*Math.cos(z*.27)+1)/2;
+  const c=mo.clone().lerp(mo2,n*.7);if(y<-.3)c.lerp(mu,.7);if(d<12)c.lerp(cp,clamp((12-d)/3,0,.7));if(d>84)c.lerp(rk,clamp((d-84)/10,0,.8));tc.push(c.r,c.g,c.b)}
+ G3.setAttribute('color',new THREE.Float32BufferAttribute(tc,3));G3.computeVertexNormals();
+ const g3=new THREE.Mesh(G3,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.95}));g3.position.set(Z3.x,0,Z3.z);g3.receiveShadow=true;scene.add(g3);
+ const wat=new THREE.Mesh(new THREE.CircleGeometry(86,48),new THREE.MeshStandardMaterial({color:0x2a4a5a,emissive:0x2a1a4a,emissiveIntensity:.5,roughness:.15,metalness:.2,transparent:true,opacity:.72}));wat.rotation.x=-Math.PI/2;wat.position.set(Z3.x,-.6,Z3.z);wat.receiveShadow=true;scene.add(wat);
+ seed=113;const bark=M(0x3a2f36),bark2=M(0x4a3a40),leaf=[M(0x3f6b4a),M(0x4f5f7a),M(0x5a4a7a)],capM=[M(0xb86cff,{emissive:0x8a3cff,emissiveIntensity:.7}),M(0x5ee6ff,{emissive:0x2ab6ff,emissiveIntensity:.7}),M(0xff8ad8,{emissive:0xd03ca0,emissiveIntensity:.6})],stem=M(0xe8dcc8),rockM=M(0x5a566a);
+ const ok=(x,z)=>Math.hypot(x,z)>14&&Math.hypot(x-(Z3LAIR.x-Z3.x),z-(Z3LAIR.z-Z3.z))>18;
+ const tG=new THREE.CylinderGeometry(.22,.4,3,6),brG=new THREE.CylinderGeometry(.08,.14,1.6,5),fol=new THREE.IcosahedronGeometry(1.3,0),stG=new THREE.CylinderGeometry(.16,.22,1,7),capG=new THREE.SphereGeometry(.7,10,6,0,TAU,0,Math.PI/2),rG=new THREE.DodecahedronGeometry(1,0);
+ for(let i=0;i<160;i++){const a=rnd()*TAU,d=14+rnd()*70,x=Math.cos(a)*d,z=Math.sin(a)*d;if(!ok(x,z))continue;const s=.8+rnd()*1,g=new THREE.Group(),wx=Z3.x+x,wz=Z3.z+z;g.position.set(wx,hgt(wx,wz),wz);g.rotation.y=rnd()*TAU;g.scale.setScalar(s);scene.add(g);g.userData.sw=rnd()*TAU;SWAY.push(g);
+  if(rnd()<.45){const c=capM[Math.floor(rnd()*3)],h=.6+rnd()*1.4;put(stG,stem,0,h/2,0,g).scale.y=h;put(capG,c,0,h,0,g);if(rnd()<.6){put(stG,stem,.6,.3,.2,g).scale.setScalar(.6);put(capG,c,.6,.6,.2,g).scale.setScalar(.5)}OBST.push({x:wx,z:wz,r:.6*s});continue}
+  put(tG,rnd()<.5?bark:bark2,0,1.5,0,g);for(const sd of[-1,1]){put(brG,bark,sd*.5,2.6,0,g).rotation.z=-sd*.8}const pm=leaf[Math.floor(rnd()*3)];put(fol,pm,0,3.6,0,g).scale.set(1.4,.8,1.4);put(fol,pm,.7,3.2,.4,g).scale.setScalar(.7);OBST.push({x:wx,z:wz,r:.55*s})}
+ for(let i=0;i<40;i++){const a=rnd()*TAU,d=14+rnd()*70,x=Z3.x+Math.cos(a)*d,z=Z3.z+Math.sin(a)*d,s=.5+rnd()*1.1;const r=put(rG,rockM,x,hgt(x,z)+s*.3,z);r.scale.set(s*1.3,s,s);r.rotation.set(rnd(),rnd()*3,rnd());if(s>.8)OBST.push({x,z,r:s*.9})}
+ const tent=M(0x6a5b8a),tent2=M(0x4f7a6a),wood=M(0x5a4038);
+ [[-6,-2,.6],[6,-3,-.6],[0,-8,0]].forEach(([x,z,r],i)=>{const g=new THREE.Group();g.position.set(Z3.x+x,0,Z3.z+z);g.rotation.y=r;scene.add(g);put(new THREE.ConeGeometry(2.3,2.8,4),i===1?tent2:tent,0,1.4,0,g).rotation.y=Math.PI/4;put(new THREE.BoxGeometry(.8,1.3,.1),wood,0,.65,1.6,g);OBST.push({x:Z3.x+x,z:Z3.z+z,r:2})});
+ put(new THREE.CylinderGeometry(.9,1.1,.3,8),M(0x4a4250),Z3.x,.15,Z3.z);put(new THREE.ConeGeometry(.5,1.1,6),M(0xc07aff,{emissive:0x9a4cff,emissiveIntensity:1.6}),Z3.x,.8,Z3.z,null,false);OBST.push({x:Z3.x,z:Z3.z,r:1.2});
+ const fire=new THREE.PointLight(0xc08aff,1.6,22);fire.position.set(Z3.x,2,Z3.z);scene.add(fire);
+ const pil=M(0x3d3850),orb=M(0xd0a0ff,{emissive:0xa060ff,emissiveIntensity:1.4,roughness:.2});
+ for(let i=0;i<10;i++){const a=i/10*TAU,x=Z3LAIR.x+Math.cos(a)*16,z=Z3LAIR.z+Math.sin(a)*16,h=3.6+(i%3)*1.4;put(new THREE.CylinderGeometry(.55,.75,h,6),pil,x,h/2-.3,z);put(new THREE.IcosahedronGeometry(.45,0),orb,x,h+.4,z,null,false);OBST.push({x,z,r:.9})}
+ const bl=new THREE.PointLight(0xb070ff,1.5,36);bl.position.set(Z3LAIR.x,6,Z3LAIR.z);scene.add(bl);
+ const a=[];for(let i=0;i<700;i++){const r=Math.sqrt(Math.random())*84,t=Math.random()*TAU,x=Math.cos(t)*r,z=Math.sin(t)*r;a.push(Z3.x+x,Math.max(hgt3(x,z),-.6)+.4+Math.random()*5,Z3.z+z)}
+ SPORE.geometry.setAttribute('position',new THREE.Float32BufferAttribute(a,3));SPORE.visible=false;scene.add(SPORE)}
 
 // flora + floating islands (instanced, cheap)
 {seed=23;const dummy=new THREE.Object3D(),col=new THREE.Color();
@@ -1030,15 +1076,16 @@ function place(el,x,y,z,show){if(!show){el.style.visibility='hidden';return}cons
 /* ---------- mobs ---------- */
 const MOB=[];
 function spawnMob(k,hx,hz,dg,od){const d=od||MOBS[k],{g,b}=mkMob(d.model);g.scale.setScalar(d.size);scene.add(g);
- const mats=[],seen=new Set(),tc=d.tint?new THREE.Color(d.tint):null;g.traverse(o=>{if(o.material&&o.material.emissive&&!seen.has(o.material)){seen.add(o.material);const m=o.material;if(tc){m.color.lerp(tc,.4);if(m.emissive.getHex()!==0)m.emissive.copy(tc)}mats.push({m,e:m.emissive.clone(),i:m.emissiveIntensity})}});
+ const mats=[],seen=new Set(),tc=d.tint?new THREE.Color(d.tint):null;g.traverse(o=>{if(o.material&&o.material.emissive&&!seen.has(o.material)){seen.add(o.material);const m=o.material;if(tc){m.color.lerp(tc,d.tk||.4);if(m.emissive.getHex()!==0)m.emissive.copy(tc)}mats.push({m,e:m.emissive.clone(),i:m.emissiveIntensity})}});
  const e={k,def:d,g,b,mats,hx,hz,x:hx,z:hz,y:0,face:rr(0,TAU),hp:d.hp,state:dg?'chase':'idle',wt:0,wx:hx,wz:hz,acd:1,wind:0,slow:0,flash:0,dead:false,respawn:0,deathT:0,sp:6,ph:rr(0,9),dg:!!dg,vx:0,vz:0,kb:0,atkT:0,enraged:false};
  g.traverse(o=>o.userData.mob=e);MOB.push(e);return e}
 function placeRing(k,n,d0,d1){seed=k.length*97+n;let made=0,tries=0;while(made<n&&tries<500){tries++;const a=rnd()*TAU,d=d0+rnd()*(d1-d0),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x-LAIR.x,z-LAIR.z)<22||Math.hypot(x-PORTAL.x,z-PORTAL.z)<9)continue;spawnMob(k,x,z);made++}}
 function placePack(k,packs,size,d0,d1,cx=0,cz=0){seed=k.length*131+packs;let made=0,tries=0;while(made<packs&&tries<700){tries++;const a=rnd()*TAU,d=d0+rnd()*(d1-d0),x=Math.cos(a)*d,z=Math.sin(a)*d;
- if(cz?Math.hypot(x-(Z2LAIR.x-cx),z-(Z2LAIR.z-cz))<24:(Math.hypot(x-LAIR.x,z-LAIR.z)<24||Math.hypot(x-PORTAL.x,z-PORTAL.z)<11))continue;const id=k+made;
+ const lr=cz<0?Z3LAIR:Z2LAIR;if(cz?Math.hypot(x-(lr.x-cx),z-(lr.z-cz))<24:(Math.hypot(x-LAIR.x,z-LAIR.z)<24||Math.hypot(x-PORTAL.x,z-PORTAL.z)<11))continue;const id=k+made;
  for(let i=0;i<size;i++){const b=i/size*TAU+rnd(),r=i?1.6+rnd()*2.2:0,e=spawnMob(k,cx+x+Math.cos(b)*r,cz+z+Math.sin(b)*r);e.pack=id}made++}}
 placePack('moss',8,4,23,44);placePack('hound',7,4,48,68);placePack('golem',5,3,73,92);
 placePack('fmote',7,4,16,40,Z2.x,Z2.z);placePack('fhound',7,4,38,62,Z2.x,Z2.z);placePack('fgolem',5,3,55,80,Z2.x,Z2.z);spawnMob('fboss',Z2LAIR.x,Z2LAIR.z);
+placePack('swisp',7,4,16,40,Z3.x,Z3.z);placePack('sfang',7,4,38,62,Z3.x,Z3.z);placePack('sgolem',5,3,55,80,Z3.x,Z3.z);spawnMob('sboss',Z3LAIR.x,Z3LAIR.z);
 spawnMob('boss',LAIR.x,LAIR.z);
 function revive(e){e.dead=false;e.hp=e.def.hp;e.state='idle';e.x=e.hx+rr(-3,3);e.z=e.hz+rr(-3,3);e.g.visible=true;e.g.scale.setScalar(e.def.size);e.g.rotation.z=0;e.wind=0;e.kb=0;e.enraged=false}
 function removeMob(e){scene.remove(e.g);e.g.traverse(o=>{if(o.material)o.material.dispose();if(o.geometry)o.geometry.dispose()});const i=MOB.indexOf(e);if(i>=0)MOB.splice(i,1)}
@@ -1057,7 +1104,7 @@ function hurtMob(e,mult,slow){
  if(!P.tgt||P.tgt.dead)P.tgt=e;
  if(e.hp<=0)killMob(e);
 }
-const inTown=()=>!P.dg&&(P.zone?Math.hypot(P.x-Z2.x,P.z-Z2.z)<12:Math.hypot(P.x,P.z)<18.5);
+const inTown=()=>!P.dg&&(P.zone?Math.hypot(P.x-ZN().c.x,P.z-ZN().c.z)<12:Math.hypot(P.x,P.z)<18.5);
 function alertMob(e){num(e.x,e.y+2.7*e.def.size+(e.def.boss?1.6:0),e.z,'!','crit')}
 function packAggro(e){if(!e.pack)return;for(const o of MOB)if(o.pack===e.pack&&!o.dead&&o.state==='idle'){alertMob(o);o.state='chase'}}
 function questProgress(k){const q=QUESTS[P.q.i];if(!q||P.q.s!=='active'||q.k!==k)return;P.q.c=Math.min(q.n,P.q.c+1);if(P.q.c>=q.n){P.q.s='done';msg(`เควสต์ "${q.t}" สำเร็จ กลับไปรายงานผู้ใหญ่บ้านเมรา`);snd(784,.3,'triangle',.05)}}
@@ -1065,7 +1112,7 @@ function killMob(e){
  const d=e.def;e.dead=true;e.deathT=0;e.respawn=(d.dg||e.ev)?Infinity:d.boss?90:10;e.wind=0;P.kills++;
  if(P.tgt===e)P.tgt=null;
  let xp=d.xp;const gap=P.lv-d.lv;if(gap>4)xp=Math.max(1,Math.round(xp*Math.max(.1,1-(gap-4)*.2)));
- gainXp(xp);const g=Math.round(rr(d.gold[0],d.gold[1]));P.gold+=g;
+ gainXp(xp);if(petOn())petXp(Math.round(d.xp*.5));const g=Math.round(rr(d.gold[0],d.gold[1]));P.gold+=g;
  const loot=[`+${g} ทอง`];
  if(Math.random()<.25){P.hpPot++;loot.push('ยา HP')}
  if(Math.random()<.15){P.mpPot++;loot.push('ยา MP')}
@@ -1081,7 +1128,7 @@ function killMob(e){
  loot.forEach((t,i)=>later(i*.18,()=>num(e.x,e.y+1.5,e.z,t,'loot')));
  msg(`ปราบ ${d.name} · ${loot.join(' · ')}`);
  questProgress(e.k==='eboss'?'_':e.k);btyProgress(e.k);
- if(d.boss){P.boss++;gainMs(20);if(e.k==='fboss')P.frost++;bigText(`ปราบ${d.name}สำเร็จ!`);[523,659,784].forEach((f,i)=>later(i*.15,()=>snd(f,.35,'triangle',.06)))}
+ if(d.boss){P.boss++;gainMs(20);if(e.k==='fboss')P.frost++;if(e.k==='sboss')P.murk++;bigText(`ปราบ${d.name}สำเร็จ!`);[523,659,784].forEach((f,i)=>later(i*.15,()=>snd(f,.35,'triangle',.06)))}
  save();
 }
 function startAttack(e,big){const d=e.def;e.big=!!big;e.wind=(big?1.3:(d.boss?.95:.7))*(e.enraged?.75:1);e.ar=big?7.5:d.range+.7;e.ax=e.x;e.az=e.z;e.acd=d.boss?(e.enraged?1.1:1.7):1.5;e.atkT=0;tele(e.ax,e.az,e.ar,e.wind)}
@@ -1151,11 +1198,11 @@ function leaveDungeon(win){for(const e of MOB.filter(e=>e.dg))removeMob(e);if(ch
  const a=Math.atan2(-PORTAL.z,-PORTAL.x);P.x=PORTAL.x+Math.cos(a)*4;P.z=PORTAL.z+Math.sin(a)*4;P.face=P.faceT=Math.atan2(-P.x,-P.z);camYaw=P.face+Math.PI;P.tgt=null;P.vx=P.vz=0;camPos=null;camLook=null;if(win)msg('กลับสู่หุบเขาลูมารา');save()}
 
 /* ---------- player ---------- */
-function hurtPlayer(a,src,hitX,hitZ){if(P.dead)return;if(P.ifr>0){num(P.x,P.y+2.3,P.z,'หลบ!','heal');return}if(P.mount)setMount(false);const dmg=Math.max(1,Math.round(a*rr(.85,1.15)*100/(100+st().def)));P.hp-=dmg;P.lastHit=P.time;num(P.x,P.y+2.3,P.z,'-'+dmg,'hurt');
+function hurtPlayer(a,src,hitX,hitZ){if(P.dead)return;if(P.ifr>0){num(P.x,P.y+2.3,P.z,'หลบ!','heal');return}if(P.mount)setMount(false);let dmg=Math.max(1,Math.round(a*rr(.85,1.15)*100/(100+st().def)));if(PET.sh>0){const ab=Math.min(PET.sh,dmg);PET.sh-=ab;dmg-=ab;num(P.x,P.y+2.7,P.z,`โล่ -${ab}`,'loot');if(PET.sh<=0)sparks(P.x,P.y+1.2,P.z,SPIRIT.terra.col,14,4,2,.5)}if(dmg<=0)return;P.hp-=dmg;P.lastHit=P.time;num(P.x,P.y+2.3,P.z,'-'+dmg,'hurt');
  if(hitX!=null){const dx=P.x-hitX,dz=P.z-hitZ,l=Math.hypot(dx,dz)||1;P.vx+=dx/l*5;P.vz+=dz/l*5}
  shakeT=Math.max(shakeT,src&&src.boss?.35:.15);flash('#ff4d6d',src&&src.boss?.16:.08);snd(110,.15,'sawtooth',.04,60);if(P.hp<=0){P.hp=0;die()}}
 function die(){P.dead=true;if(P.bm){P.bm=false;$('bmB')?.classList.remove('on')}P.chase=null;if(P.mount)setMount(false);endCombo();P.su=0;P.su2=false;P.fin=false;P.anim=null;msg('คุณล้มลง…');setTimeout(()=>{closeAll();$('dead').hidden=false},900)}
-function respawn(){$('dead').hidden=true;if(P.dg)leaveDungeon(false);const s=st();P.xp=Math.max(0,P.xp-Math.floor(xpNext(P.lv)*.1));P.dead=false;if(P.zone){P.x=Z2SP.x;P.z=Z2SP.z;P.face=P.faceT=Math.PI;camYaw=0}else{P.x=SP.x;P.z=SP.z;P.face=P.faceT=SP.f;camYaw=SP.f+Math.PI}P.hp=s.hpMax*.6;P.mp=s.mpMax*.6;P.tgt=null;P.m.g.rotation.z=0;P.vx=P.vz=0;camPos=null;camLook=null;save()}
+function respawn(){$('dead').hidden=true;if(P.dg)leaveDungeon(false);const s=st();P.xp=Math.max(0,P.xp-Math.floor(xpNext(P.lv)*.1));P.dead=false;if(P.zone){P.x=ZN().sp.x;P.z=ZN().sp.z;P.face=P.faceT=Math.PI;camYaw=0}else{P.x=SP.x;P.z=SP.z;P.face=P.faceT=SP.f;camYaw=SP.f+Math.PI}P.hp=s.hpMax*.6;P.mp=s.mpMax*.6;P.tgt=null;P.m.g.rotation.z=0;P.vx=P.vz=0;camPos=null;camLook=null;save()}
 function gainXp(n){P.xp+=n;let up=0;while(P.xp>=xpNext(P.lv)){P.xp-=xpNext(P.lv);P.lv++;up++}
  if(up){P.pts+=3*up;P.sp+=up;const s=st();P.hp=s.hpMax;P.mp=s.mpMax;pillarFx(P.x,P.y,P.z,0xffd36b);bigText(`เลเวลอัป! Lv.${P.lv}`);
   msg(`เลเวล ${P.lv} · ได้แต้มสถานะ ${3*up} แต้มสกิล ${up} (กด C / K)`);
@@ -1181,6 +1228,38 @@ function updProj(dt){for(let i=PROJ.length-1;i>=0;i--){const p=PROJ[i];p.life-=d
  if(hit||p.life<=0){if(hit){hurtMob(hit,p.mult);burstFx(p.x,p.y,p.z,p.col,1.2);sparks(p.x,p.y,p.z,p.col,12,5,2,.5)}scene.remove(p.m);p.m.material.dispose();PROJ.splice(i,1)}}}
 
 const anyModal=()=>['char','forge','talk','help','dead','setm'].some(id=>!$(id).hidden);
+/* ---------- ภูตพิทักษ์ ---------- */
+const SPIRIT={ember:{n:'ภูตอัคคี',role:'โจมตี',d:'ยิงลูกไฟใส่ศัตรูที่เจ้ากำลังสู้',col:0xff8a3d},aqua:{n:'ภูตวารี',role:'ฟื้นฟู',d:'ฟื้น HP ให้เมื่อเลือดต่ำกว่า 80% และยิงหยดน้ำเบา ๆ',col:0x5ee6ff},terra:{n:'ภูตศิลา',role:'ป้องกัน',d:'เพิ่มป้องกัน และสร้างโล่ดูดซับดาเมจระหว่างต่อสู้',col:0xd8b46a}};
+const PET_LV=5,PET_MAX=10,PET={g:null,x:0,y:0,z:0,cd:1,hc:2,sc:0,sh:0,k:null},PETP=[];
+const petNeed=l=>Math.round(250*l**1.6);
+function petOn(k){const p=P.pet;return!!(p&&p.k&&p.on&&P.lv>=PET_LV&&(!k||p.k===k))}
+function petEff(k){const l=P.pet&&P.pet.k===k?P.pet.lv:1,hp=st().hpMax;return k==='ember'?`ดาเมจ ${Math.round((.32+.035*(l-1))*100)}% ของพลังโจมตี ทุก 1.2 วิ`:k==='aqua'?`ฟื้น ${Math.round(hp*(.04+.004*l))} HP ทุก 4 วิ · ยิง ${Math.round((.14+.015*(l-1))*100)}%`:`ป้องกัน +${Math.round((.04+.012*l)*100)}% · โล่ ${Math.round(hp*(.08+.008*l))} ทุก 12 วิ`}
+function buildPet(){if(PET.g){scene.remove(PET.g);PET.g=null}PET.sh=0;const k=P.pet&&P.pet.k;if(!k)return;const v=SPIRIT[k],g=new THREE.Group();
+ const core=new THREE.Mesh(new THREE.IcosahedronGeometry(.26,1),new THREE.MeshStandardMaterial({color:v.col,emissive:v.col,emissiveIntensity:.9,roughness:.3,flatShading:true}));g.add(core);
+ const shell=new THREE.Mesh(new THREE.IcosahedronGeometry(.38,1),BM(v.col,.22));g.add(shell);
+ for(const sd of[-1,1]){const w=new THREE.Mesh(new THREE.ConeGeometry(.16,.5,4),BM(v.col,.55));w.scale.z=.25;w.position.set(sd*.34,.08,-.04);w.rotation.z=-sd*1.15;g.add(w)}
+ for(const sd of[-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),new THREE.MeshBasicMaterial({color:0x1a1030}));e.position.set(sd*.09,.05,.24);g.add(e)}
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.5,.014,6,32),BM(v.col,.7));ring.rotation.x=Math.PI/2;g.add(ring);g.userData={core,ring,shell};
+ PET.k=k;PET.x=P.x;PET.y=P.y+2;PET.z=P.z;g.position.set(PET.x,PET.y,PET.z);scene.add(g);PET.g=g}
+function togglePet(){if(state!=='play')return;if(P.lv<PET_LV){msg(`ภูตพิทักษ์ปลดล็อกที่เลเวล ${PET_LV}`);return}if(!P.pet.k){openChar('pet');return}P.pet.on=!P.pet.on;if(!P.pet.on)PET.sh=0;msg(P.pet.on?`เรียก${SPIRIT[P.pet.k].n}มาข้างกาย`:`${SPIRIT[P.pet.k].n}กลับไปพัก`);save()}
+function petXp(n){const p=P.pet;if(p.lv>=PET_MAX)return;p.xp+=n;while(p.lv<PET_MAX&&p.xp>=petNeed(p.lv)){p.xp-=petNeed(p.lv);p.lv++;bigText(`${SPIRIT[p.k].n} Lv.${p.lv}`,1.4);sparks(PET.x,PET.y,PET.z,SPIRIT[p.k].col,30,4,3,.8);snd(990,.2,'triangle',.05)}if(p.lv>=PET_MAX)p.xp=0}
+function petTarget(){const t=validTarget();if(t&&Math.hypot(t.x-P.x,t.z-P.z)<16)return t;let b=null,bd=14;for(const e of MOB)if(!e.dead&&e.state==='chase'){const d=Math.hypot(e.x-P.x,e.z-P.z);if(d<bd){bd=d;b=e}}return b}
+function petBolt(t,mult,col){const m=new THREE.Mesh(sphG,BM(col,1));m.scale.setScalar(.18);m.position.set(PET.x,PET.y,PET.z);scene.add(m);PETP.push({m,t,mult,col,life:1.6})}
+function updPet(dt){
+ if(P.lv>=PET_LV&&!P.pet.told){P.pet.told=true;msg('ปลดล็อกภูตพิทักษ์! กด P หรือเปิดแท็บภูตพิทักษ์ในหน้าสถานะเพื่อเลือกภูต')}
+ const on=petOn();if(on&&(!PET.g||PET.k!==P.pet.k))buildPet();if(PET.g)PET.g.visible=on;
+ for(let i=PETP.length-1;i>=0;i--){const b=PETP[i],t=b.t;b.life-=dt;if(!t||t.dead||b.life<=0){scene.remove(b.m);PETP.splice(i,1);continue}
+  const tx=t.x-b.m.position.x,ty=t.y+1.2*t.def.size-b.m.position.y,tz=t.z-b.m.position.z,l=Math.hypot(tx,ty,tz),sp=24*dt;
+  if(l<=sp+.3){hurtMob(t,b.mult);sparks(t.x,t.y+1,t.z,b.col,8,3,2,.4);scene.remove(b.m);PETP.splice(i,1)}else b.m.position.set(b.m.position.x+tx/l*sp,b.m.position.y+ty/l*sp,b.m.position.z+tz/l*sp)}
+ if(!on||!PET.g)return;const f=P.face,ox=P.x-Math.sin(f)*1.1+Math.cos(f)*1.1,oz=P.z-Math.cos(f)*1.1-Math.sin(f)*1.1,oy=P.y+2.2+Math.sin(T*2.4)*.15;
+ if(Math.hypot(ox-PET.x,oz-PET.z)>25){PET.x=ox;PET.z=oz;PET.y=oy}const k=Math.min(1,dt*5);PET.x+=(ox-PET.x)*k;PET.y+=(oy-PET.y)*k;PET.z+=(oz-PET.z)*k;
+ const g=PET.g,u=g.userData;g.position.set(PET.x,PET.y,PET.z);g.rotation.y=f;u.ring.rotation.z+=dt*2;u.core.rotation.y+=dt*1.5;u.shell.scale.setScalar(1+Math.sin(T*4)*.06+(PET.sh>0?.25:0));
+ if(Math.random()<dt*6)sparks(PET.x+rr(-.2,.2),PET.y-.2,PET.z+rr(-.2,.2),SPIRIT[PET.k].col,1,.3,-.6,.6,-.5);
+ if(P.dead||inTown())return;const l=P.pet.lv,s=st();PET.cd-=dt;PET.hc-=dt;PET.sc-=dt;
+ const t=petTarget();
+ if(t&&PET.cd<=0){const ember=PET.k==='ember';PET.cd=ember?1.2:1.8;petBolt(t,ember?.32+.035*(l-1):(PET.k==='aqua'?.14+.015*(l-1):.16+.015*(l-1)),SPIRIT[PET.k].col)}
+ if(PET.k==='aqua'&&PET.hc<=0&&P.hp<s.hpMax*.8){PET.hc=4;const h=Math.round(s.hpMax*(.04+.004*l));P.hp=Math.min(s.hpMax,P.hp+h);num(P.x,P.y+2.5,P.z,`+${h}`,'heal');sparks(P.x,P.y+1,P.z,SPIRIT.aqua.col,12,2,3,.6)}
+ if(PET.k==='terra'&&PET.sc<=0&&PET.sh<=0&&(t||P.time-P.lastHit<6)){PET.sc=12;PET.sh=Math.round(s.hpMax*(.08+.008*l));num(P.x,P.y+2.7,P.z,`โล่ ${PET.sh}`,'loot');ringFx(P.x,P.z,1.6,SPIRIT.terra.col,.6)}}
 function useSkill(i){
  if(state!=='play'||P.dead||anyModal())return;
  if(!unlocked(i)){msg(`ปลดล็อกที่เลเวล ${CL[P.cls].unlock[i-1]}`);return}
@@ -1212,7 +1291,7 @@ function perform(s,mult){
  else if(s.type==='proj')later(.15,()=>shoot(mult,col,s.big));
  else if(s.type==='meteor'){const t=validTarget(),cx=t?t.x:P.x+fx*8,cz=t?t.z:P.z+fz*8;meteorFx(cx,cz,col,.75);later(.75,()=>{ringFx(cx,cz,s.r,col,.6);spikesFx(cx,cz,s.r,col,18);sparks(cx,hgt(cx,cz)+.5,cz,0xffb08a,70,s.r*2,7,1);sparks(cx,hgt(cx,cz)+.5,cz,col,40,s.r,9,1.1);flash(hex(col),.42);hitStop(.08);burstFx(cx,hgt(cx,cz)+.8,cz,0xffb08a,s.r*.8);hitArea(cx,cz,s.r,mult);shakeT=.45;snd(60,.45,'sawtooth',.07,25)})}
 }
-function bound(x,z){if(P.dg){const dx=x-DG.x,dz=z-DG.z,l=Math.hypot(dx,dz);if(l>DG.r)return[DG.x+dx*DG.r/l,DG.z+dz*DG.r/l];return[x,z]}if(P.zone){const dx=x-Z2.x,dz=z-Z2.z,l=Math.hypot(dx,dz);return l>Z2.r?[Z2.x+dx*Z2.r/l,Z2.z+dz*Z2.r/l]:[x,z]}const l=Math.hypot(x,z);return l>99?[x*99/l,z*99/l]:[x,z]}
+function bound(x,z){if(P.dg){const dx=x-DG.x,dz=z-DG.z,l=Math.hypot(dx,dz);if(l>DG.r)return[DG.x+dx*DG.r/l,DG.z+dz*DG.r/l];return[x,z]}if(P.zone){const C=ZN().c,dx=x-C.x,dz=z-C.z,l=Math.hypot(dx,dz);return l>C.r?[C.x+dx*C.r/l,C.z+dz*C.r/l]:[x,z]}const l=Math.hypot(x,z);return l>99?[x*99/l,z*99/l]:[x,z]}
 function endCombo(reason){$('cbig').classList.remove('on');if(reason&&CB.on)msg(reason);CB.on=false;CB.n=0}
 function comboPop(){P.maxCombo=Math.max(P.maxCombo,CB.n);const el=$('cbig');el.innerHTML=`<b>${CB.n}</b><span>${CB.n>=20?'ไร้เทียมทาน':CB.n>=10?'สุดยอดคอมโบ':'คอมโบ'}</span>`;el.className='on t'+Math.min(3,Math.floor(CB.n/5));el.style.transform='scale(1.4)';requestAnimationFrame(()=>requestAnimationFrame(()=>el.style.transform='scale(1)'));snd(600+CB.n*40,.12,'triangle',.05)}
 function setMount(on){if(on&&(P.dead||P.busy>0||state!=='play'))return;if(on&&P.dg){msg('ใช้พาหนะในดันเจี้ยนไม่ได้');return}if(P.mount===on)return;if(on&&P.bm)setFervor(false);P.mount=on;MNT.g.visible=on;$('mtB').classList.toggle('on',on);
@@ -1286,7 +1365,7 @@ function updPlayer(dt){
  P.y=hgt(P.x,P.z);m.g.position.set(P.x,P.y+(P.mount?.72:0),P.z);m.g.rotation.y=P.face;
  if(P.mount){MNT.g.position.set(P.x,P.y,P.z);MNT.g.rotation.y=P.face;MNT.ph+=dt*(moving?clamp(Math.hypot(P.vx,P.vz)*1.1,6,15):1.2);const lw=moving?Math.sin(MNT.ph)*.6:0;MNT.legs.forEach((l,i)=>l.rotation.x=(i===0||i===3)?lw:-lw)}
  moving=moving||Math.hypot(P.vx,P.vz)>.3;
- if(moving&&Math.hypot(P.vx,P.vz)>2.5){P.stepT-=dt;if(P.stepT<=0){P.stepT=P.mount?.22:.33;const fc=P.zone?0xf2f7ff:0xd7ccb2;ringFx(P.x,P.z,.45,fc,.18);sparks(P.x,P.y+.05,P.z,fc,1,.2,.15,.25,6);snd(P.mount?90:120,.04,'triangle',.008,70)}}
+ if(moving&&Math.hypot(P.vx,P.vz)>2.5){P.stepT-=dt;if(P.stepT<=0){P.stepT=P.mount?.22:.33;const fc=P.zone===2?0x8a7aa0:P.zone?0xf2f7ff:0xd7ccb2;ringFx(P.x,P.z,.45,fc,.18);sparks(P.x,P.y+.05,P.z,fc,1,.2,.15,.25,6);snd(P.mount?90:120,.04,'triangle',.008,70)}}
  const s=st(),town=inTown(),rest=P.time-P.lastHit>5;
  P.hp=Math.min(s.hpMax,P.hp+s.hpMax*(rest?(town?.08:.025):0)*dt);
  if(!P.bm)P.mp=Math.min(s.mpMax,P.mp+s.mpMax*(rest?(town?.08:.03):.006)*dt);
@@ -1313,10 +1392,28 @@ function updCam(dt){
 }
 
 /* ---------- interactions ---------- */
+/* ---------- คลังลูมารา (ใช้ร่วมกันทุกตัวละคร) ---------- */
+const VAULT_KEY='aetherblade.vault',VAULT_MAX=48,VAULTS=[{x:-3.5,z:8.5},{x:Z2.x+7,z:Z2.z+4},{x:Z3.x+7,z:Z3.z+4}];
+for(const v of VAULTS){const g=new THREE.Group();g.position.set(v.x,hgt(v.x,v.z),v.z);{const cc=v.z>400?Z2:v.z<-400?Z3:{x:0,z:0};g.rotation.y=Math.atan2(-(v.x-cc.x),-(v.z-cc.z))}scene.add(g);
+ put(new THREE.BoxGeometry(1.9,1,1.15),M(0x4a3a5e),0,.5,0,g);put(new THREE.BoxGeometry(2,.42,1.25),M(0x5e4a78),0,1.2,0,g);
+ for(const sx of[-.8,.8])put(new THREE.BoxGeometry(.12,1.45,1.28),M(0xe8c46a,{metalness:.4,roughness:.35}),sx,.72,0,g);
+ put(new THREE.BoxGeometry(.36,.36,.08),M(0x8fd8ff,{emissive:0x5ec8ff,emissiveIntensity:1}),0,.72,.6,g,false);
+ const cr=put(new THREE.OctahedronGeometry(.26),M(0xbfe6ff,{emissive:0x7fd0ff,emissiveIntensity:1.1}),0,2,0,g,false);v.cr=cr;OBST.push({x:v.x,z:v.z,r:1.2})}
+function getVault(){try{const v=JSON.parse(localStorage.getItem(VAULT_KEY)||'null');if(v&&Array.isArray(v.items))return{items:v.items.filter(x=>x&&SLOTS.includes(x.slot)).slice(0,VAULT_MAX),gold:Math.max(0,v.gold|0)}}catch(e){}return{items:[],gold:0}}
+function setVault(v){try{localStorage.setItem(VAULT_KEY,JSON.stringify(v))}catch(e){msg('บันทึกคลังไม่สำเร็จ')}}
+function openVault(){if(P.test){talk('คลังลูมารา','<p>คลังนี้ใช้ร่วมกันทุกตัวละคร ตัวละครโหมดทดสอบจึงฝากหรือถอนของไม่ได้</p>',[{label:'ปิด',alt:1}]);return}
+ talk('คลังลูมารา','<p class="mut">ของในคลังใช้ร่วมกันทุกตัวละครในเครื่องนี้ แตะของในกระเป๋าเพื่อฝาก แตะของในคลังเพื่อถอน (ผลึกที่ฝังอยู่จะติดไปกับอุปกรณ์)</p><div id="vltL"></div>',[{label:'ปิด',alt:1}]);renderVault()}
+function renderVault(){const el=$('vltL');if(!el)return;const v=getVault(),btn=(it,a)=>`<button class="btn alt" style="color:${RAR[it.rar].c};min-height:40px;padding:6px 10px;font-size:13px" data-${a}="${it.id}">${esc(iname(it))} · Lv.${it.lv}</button>`;
+ el.innerHTML=`<p><b>ทองในคลัง ${v.gold}</b> · ทองติดตัว ${P.gold}</p><div class="btns" style="flex-wrap:wrap"><button class="btn alt" data-g="in1" ${P.gold<1000?'disabled':''}>ฝาก 1,000</button><button class="btn alt" data-g="inA" ${P.gold<1?'disabled':''}>ฝากทั้งหมด</button><button class="btn alt" data-g="out1" ${v.gold<1000?'disabled':''}>ถอน 1,000</button><button class="btn alt" data-g="outA" ${v.gold<1?'disabled':''}>ถอนทั้งหมด</button></div>
+  <h3>กระเป๋า ${P.inv.length}/24</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${P.inv.map(it=>btn(it,'dep')).join('')||'<span class="mut">ว่าง</span>'}</div>
+  <h3>คลัง ${v.items.length}/${VAULT_MAX}</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${v.items.map(it=>btn(it,'wd')).join('')||'<span class="mut">ว่าง</span>'}</div>`;
+ el.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const v=getVault(),k=b.dataset.g;let n=0;if(k==='in1')n=Math.min(1000,P.gold);else if(k==='inA')n=P.gold;else if(k==='out1')n=-Math.min(1000,v.gold);else n=-v.gold;if(!n)return;P.gold-=n;v.gold+=n;setVault(v);save();renderVault()});
+ el.querySelectorAll('[data-dep]').forEach(b=>b.onclick=()=>{const v=getVault();if(v.items.length>=VAULT_MAX){msg('คลังเต็มแล้ว');return}const i=P.inv.findIndex(x=>x.id===+b.dataset.dep);if(i<0)return;const it=P.inv.splice(i,1)[0];v.items.push(it);setVault(v);save();snd(520,.12,'triangle',.04);renderVault()});
+ el.querySelectorAll('[data-wd]').forEach(b=>b.onclick=()=>{if(P.inv.length>=24){msg('กระเป๋าเต็ม');return}const v=getVault(),i=v.items.findIndex(x=>x.id===+b.dataset.wd);if(i<0)return;const it=v.items.splice(i,1)[0];it.id=++P.iid;if(Array.isArray(it.cores))for(const c of it.cores)c.id=++P.iid;if(typeof it.sock!=='number')it.sock=0;if(!Array.isArray(it.cores))it.cores=[];P.inv.push(it);setVault(v);save();snd(700,.12,'triangle',.04);renderVault()})}
 function interactables(){
  if(P.dg){const a=[];if(P.dg.chest)a.push({x:DG.x,z:DG.z,txt:'เปิดหีบสมบัติ',fn:openChest});if(P.dg.exit)a.push({x:DG.x,z:DG.z-14,txt:'ออกจากดันเจี้ยน',fn:()=>leaveDungeon(true)});return a}
- if(P.zone)return[{x:Z2GATE.x,z:Z2GATE.z,txt:'วาร์ปกลับหมู่บ้านลูมารา',fn:()=>warpTo(0)}];
- return[{x:WARP.x,z:WARP.z,txt:'ประตูวาร์ปเงาจันทร์',fn:askWarp},{x:FORGE.x,z:FORGE.z,txt:'คุยกับโอรัน · ตีบวก/หลอมรวม/ร้านค้า',fn:openForge},{x:BOARD.x,z:BOARD.z,txt:'กระดานล่าค่าหัว',fn:openBoard},{x:ELDER.x,z:ELDER.z,txt:'คุยกับผู้ใหญ่บ้านเมรา · เควสต์',fn:openElder},{x:PORTAL.x,z:PORTAL.z,txt:'เข้าโพรงเถ้าอัคคี',fn:askDungeon}]}
+ if(P.zone){const Z=ZN(),v=VAULTS[P.zone];return[{x:Z.gate.x,z:Z.gate.z,txt:'วาร์ปกลับหมู่บ้านลูมารา',fn:()=>warpTo(0)},{x:v.x,z:v.z,txt:'เปิดคลังลูมารา',fn:openVault}]}
+ return[{x:WARP.x,z:WARP.z,txt:'ประตูวาร์ปเงาจันทร์',fn:askWarp},{x:FORGE.x,z:FORGE.z,txt:'คุยกับโอรัน · ตีบวก/หลอมรวม/ร้านค้า',fn:openForge},{x:BOARD.x,z:BOARD.z,txt:'กระดานล่าค่าหัว',fn:openBoard},{x:ELDER.x,z:ELDER.z,txt:'คุยกับผู้ใหญ่บ้านเมรา · เควสต์',fn:openElder},{x:PORTAL.x,z:PORTAL.z,txt:'เข้าโพรงเถ้าอัคคี',fn:askDungeon},{x:VAULTS[0].x,z:VAULTS[0].z,txt:'เปิดคลังลูมารา',fn:openVault}]}
 function nearInter(){let b=null,bd=4.2;for(const o of interactables()){const d=Math.hypot(P.x-o.x,P.z-o.z);if(d<bd){bd=d;b=o}}return b}
 function talk(title,html,btns){closeAll();$('talkT').textContent=title;$('talkP').innerHTML=html;$('talkB').innerHTML='';
  btns.forEach(b=>{const el=document.createElement('button');el.className='btn'+(b.alt?' alt':'');el.textContent=b.label;el.onclick=()=>{$('talk').hidden=true;b.fn&&b.fn()};$('talkB').appendChild(el)});$('talk').hidden=false}
@@ -1326,13 +1423,14 @@ function openElder(){const q=QUESTS[P.q.i];
  if(P.q.s==='avail')talk(`บทที่ ${P.q.i+1}: ${q.t}`,`<p>"${esc(q.d)}"</p><p>เป้าหมาย: ${q.k==='dungeon'?'พิชิตโพรงเถ้าอัคคี':`ปราบ ${MOBS[q.k].name} ×${q.n}`}</p><p class="mut">รางวัล: ${rewardText(q)}</p>`,[{label:'รับเควสต์',fn:()=>{P.q.s='active';P.q.c=0;msg(`รับเควสต์ "${q.t}"`);save()}},{label:'ไว้ก่อน',alt:1}]);
  else if(P.q.s==='active')talk(q.t,`<p>"ยังไม่เสร็จหรือ ข้ารอได้"</p><p>ความคืบหน้า ${P.q.c} / ${q.n}</p>`,[{label:'ตกลง',alt:1}]);
  else talk(q.t,`<p>"เจ้าทำได้จริงๆ! รับนี่ไปเถอะ"</p><p class="mut">รางวัล: ${rewardText(q)}</p>`,[{label:'รับรางวัล',fn:()=>{gainXp(q.xp);P.gold+=q.gold;P.stones+=q.stones||0;P.hpPot+=q.pot||0;if(q.item)addItem(genItem(q.item[0],q.item[1],q.item[2]));msg(`ส่งเควสต์ "${q.t}" แล้ว`);P.q={i:P.q.i+1,c:0,s:'avail'};save()}}])}
-function setZone(z){P.zone=z;if(z){scene.fog.color.setHex(0xc4d6ec);scene.fog.near=35;scene.fog.far=150;scene.background.setHex(0xa9c0dd);sky.visible=false;MOTES.visible=false;SNOW.visible=true;hemi.color.setHex(0xe6f0ff);hemi.groundColor.setHex(0x6f86a8);hemi.intensity=.85}
+function setZone(z){P.zone=z;SPORE.visible=z===2;if(z===2){scene.fog.color.setHex(0x3a2d4a);scene.fog.near=22;scene.fog.far=115;scene.background.setHex(0x2a2238);sky.visible=false;MOTES.visible=false;SNOW.visible=false;hemi.color.setHex(0xa48cf0);hemi.groundColor.setHex(0x1f3328);hemi.intensity=.62}
+ else if(z){scene.fog.color.setHex(0xc4d6ec);scene.fog.near=35;scene.fog.far=150;scene.background.setHex(0xa9c0dd);sky.visible=false;MOTES.visible=false;SNOW.visible=true;hemi.color.setHex(0xe6f0ff);hemi.groundColor.setHex(0x6f86a8);hemi.intensity=.85}
  else{scene.fog.color.setHex(FOG);scene.fog.near=45;scene.fog.far=175;scene.background.setHex(0x1a1030);sky.visible=true;MOTES.visible=true;SNOW.visible=false;hemi.color.setHex(0xd8ccff);hemi.groundColor.setHex(0x35553a);hemi.intensity=.78}}
 function warpTo(z){closeAll();endCombo();P.tgt=null;P.chase=null;P.dash=null;P.vx=P.vz=0;flash('#9ff6ff',.55);sparks(P.x,P.y+1,P.z,0x9ff6ff,50,4,7,1,2);snd(523,.5,'sine',.05,1568);
- setZone(z);const t=z?Z2SP:{x:WARP.x-2.5,z:WARP.z+3};P.x=t.x;P.z=t.z;P.face=P.faceT=z?Math.PI:Math.atan2(-P.x,-P.z);camYaw=P.face+Math.PI;camPos=null;camLook=null;
- later(.05,()=>{sparks(P.x,hgt(P.x,P.z)+1,P.z,0x9ff6ff,50,4,7,1,2);pillarFx(P.x,hgt(P.x,P.z),P.z,0x9ff6ff)});bigText(z?'ธารน้ำแข็งเงาจันทร์':'หมู่บ้านลูมารา',1.8);if(z)msg('ค่ายนักสำรวจ · ปลอดภัย · มอนสเตอร์ Lv.13–20');save()}
+ setZone(z);const t=z?ZN().sp:{x:WARP.x-2.5,z:WARP.z+3};P.x=t.x;P.z=t.z;P.face=P.faceT=z?Math.PI:Math.atan2(-P.x,-P.z);camYaw=P.face+Math.PI;camPos=null;camLook=null;
+ later(.05,()=>{sparks(P.x,hgt(P.x,P.z)+1,P.z,0x9ff6ff,50,4,7,1,2);pillarFx(P.x,hgt(P.x,P.z),P.z,0x9ff6ff)});bigText(z===2?'บึงพรายนิล':z?'ธารน้ำแข็งเงาจันทร์':'หมู่บ้านลูมารา',1.8);if(z)msg(z===2?'ค่ายพรายแสง · ปลอดภัย · มอนสเตอร์ Lv.20–28':'ค่ายนักสำรวจ · ปลอดภัย · มอนสเตอร์ Lv.13–20');save()}
 function askWarp(){if(P.lv<12){talk('ประตูวาร์ปเงาจันทร์','<p>ลมหนาวพัดออกมาจากวงแหวน แต่ประตูยังไม่ยอมรับเจ้า</p><p class="mut">ต้องการเลเวล 12 ขึ้นไป · ปลายทาง: ธารน้ำแข็งเงาจันทร์ (Lv.13–20)</p>',[{label:'ถอยออกมา',alt:1}]);return}
- talk('ประตูวาร์ปเงาจันทร์','<p>แสงสีฟ้าเย็นเยียบวนอยู่ในวงแหวน ปลายทางคือธารน้ำแข็งเงาจันทร์ทางเหนือสุด</p><p class="mut">มอนสเตอร์ Lv.13–20 · มีค่ายนักสำรวจให้พักฟื้น · บอสประจำโซนอยู่ทางเหนือ</p>',[{label:'วาร์ป',fn:()=>warpTo(1)},{label:'ไว้ก่อน',alt:1}])}
+ talk('ประตูวาร์ปเงาจันทร์','<p>แสงสีฟ้าเย็นเยียบวนอยู่ในวงแหวน ปลายทางคือธารน้ำแข็งเงาจันทร์ทางเหนือสุด</p><p class="mut">มอนสเตอร์ Lv.13–20 · มีค่ายนักสำรวจให้พักฟื้น · บอสประจำโซนอยู่ทางเหนือ</p>',[{label:'วาร์ปไปธารน้ำแข็ง',fn:()=>warpTo(1)},...(P.lv>=20?[{label:'วาร์ปไปบึงพรายนิล',fn:()=>warpTo(2)}]:[]),{label:'ไว้ก่อน',alt:1}]);$('talkP').insertAdjacentHTML('beforeend',P.lv>=20?'<p class="mut">ปลายทางใหม่: <b>บึงพรายนิล</b> (Lv.20–28) ป่าบึงหมอกม่วงที่พรายแสงลอยอยู่ทั่ว</p>':'<p class="mut">ปลายทางที่ 2 บึงพรายนิล จะเปิดเมื่อเจ้าถึงเลเวล 20</p>')}
 function askDungeon(){if(P.lv<8){talk('โพรงเถ้าอัคคี','<p>ไอร้อนจากประตูแผดเผาจนเข้าไม่ได้</p><p class="mut">ต้องการเลเวล 8 ขึ้นไป</p>',[{label:'ถอยออกมา',alt:1}]);return}
  const tm=v=>`${Math.floor(v/60)}:${String(v%60).padStart(2,'0')}`;
  const rows=DIFF.map((D,i)=>{const lk=P.lv<D.lv?`ต้องการ Lv.${D.lv}`:P.keys<D.key?`ต้องใช้ตราเถ้าถ่าน ${D.key} อัน (มี ${P.keys})`:'';return`<li><b style="color:${D.c}">${D.n}</b> · Lv.${D.lv}+${D.key?` · ตรา ×${D.key}`:''} · ศัตรูแกร่งขึ้น ×${D.hp} · รางวัล ×${D.rew} · เกรด S≤${tm(D.gt[0])} A≤${tm(D.gt[1])} B≤${tm(D.gt[2])}${lk?` <span class="bad">(${lk})</span>`:''}</li>`}).join('');
@@ -1378,6 +1476,7 @@ let bigT=0;
 function bigText(t,dur=1.6){const el=$('bigTxt');el.textContent=t;el.style.opacity=1;el.style.transition='none';el.style.transform='translate(-50%,-50%) scale(1.25)';bigT=dur;requestAnimationFrame(()=>{el.style.transition='transform .25s';el.style.transform='translate(-50%,-50%) scale(1)'})}
 function msg(t){const el=document.createElement('div');el.textContent=t;$('log').appendChild(el);while($('log').children.length>6)$('log').firstChild.remove();setTimeout(()=>{el.style.opacity=0},5000);setTimeout(()=>el.remove(),6200)}
 function zoneName(){if(P.dg){const g=P.dg,t=Math.max(0,Math.ceil(g.t));return g.clear?`โพรงเถ้าอัคคี (${DIFF[g.di||0].n}) · พิชิตแล้ว · เกรด ${g.grade}`:`โพรงเถ้าอัคคี (${DIFF[g.di||0].n}) · คลื่น ${g.wave}/${WAVES.length} · ${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`}
+ if(P.zone===2){const d=Math.hypot(P.x-Z3.x,P.z-Z3.z);if(Math.hypot(P.x-Z3LAIR.x,P.z-Z3LAIR.z)<22)return'แท่นบูชาหมอกนิล · Lv.28';if(d<12)return'ค่ายพรายแสง · ปลอดภัย';if(d<40)return'ทุ่งเห็ดเรืองแสง · Lv.20';if(d<62)return'ป่ารากไม้จมน้ำ · Lv.23';return'ขอบบึงลึก · Lv.25'}
  if(P.zone){const d=Math.hypot(P.x-Z2.x,P.z-Z2.z);if(Math.hypot(P.x-Z2LAIR.x,P.z-Z2LAIR.z)<22)return'ลานหิมะนิรันดร์ · Lv.20';if(d<12)return'ค่ายนักสำรวจ · ปลอดภัย';if(d<40)return'ทุ่งหิมะลอย · Lv.13';if(d<62)return'ป่าสนเงาจันทร์ · Lv.15';return'หน้าผาผลึกน้ำแข็ง · Lv.17'}
  const d=Math.hypot(P.x,P.z);if(Math.hypot(P.x-LAIR.x,P.z-LAIR.z)<20)return'แท่นบูชาเถ้าธุลี · Lv.12';if(d<18.5)return'หมู่บ้านลูมารา · ปลอดภัย';if(d<46)return'ทุ่งหญ้ากระซิบ · Lv.1';if(d<70)return'ป่าหนามสนธยา · Lv.4';return'ที่ราบผลึกแตก · Lv.8'}
 let uiT=0,mmT=0;
@@ -1403,7 +1502,7 @@ function updUI(dt){
  place(fLbl,FORGE.x,3.05,FORGE.z,ow&&Math.hypot(P.x-FORGE.x,P.z-FORGE.z)<24);
  place(eLbl,ELDER.x,3.25,ELDER.z,ow&&Math.hypot(P.x-ELDER.x,P.z-ELDER.z)<26);
  place(pLbl,PORTAL.x,5.8,PORTAL.z,ow&&Math.hypot(P.x-PORTAL.x,P.z-PORTAL.z)<30);
- place(bLbl,BOARD.x,2.8,BOARD.z,ow&&!P.zone&&Math.hypot(P.x-BOARD.x,P.z-BOARD.z)<22);place(wLbl,WARP.x,5.4,WARP.z,ow&&!P.zone&&Math.hypot(P.x-WARP.x,P.z-WARP.z)<26);place(cgLbl,Z2GATE.x,5.4,Z2GATE.z,ow&&P.zone&&Math.hypot(P.x-Z2GATE.x,P.z-Z2GATE.z)<26);
+ place(bLbl,BOARD.x,2.8,BOARD.z,ow&&!P.zone&&Math.hypot(P.x-BOARD.x,P.z-BOARD.z)<22);place(wLbl,WARP.x,5.4,WARP.z,ow&&!P.zone&&Math.hypot(P.x-WARP.x,P.z-WARP.z)<26);{const G=ZN().gate;place(cgLbl,G.x,5.4,G.z,ow&&P.zone&&Math.hypot(P.x-G.x,P.z-G.z)<26)}
  const o=anyModal()?null:nearInter(),pr=$('prompt');if(o&&!P.dead){pr.hidden=false;const tx=(coarse?'':'[E] ')+o.txt;if(pr.textContent!==tx)pr.textContent=tx}else pr.hidden=true;
  uiT-=dt;if(uiT<=0){uiT=.25;checkAch();
   const ti=ACH.find(a=>a.id===P.title);$('pName').innerHTML=(ti?`<span class="ttl">«${ti.t}»</span>`:'')+esc(P.name);
@@ -1421,7 +1520,7 @@ function drawMM(){const cv=$('mm'),x=cv.getContext('2d'),w=150,sc=w/2/55;x.clear
  x.fillStyle=P.dg?'rgba(80,20,20,.6)':'rgba(40,70,70,.55)';x.fillRect(0,0,w,w);
  const tx=v=>75+(v-P.x)*sc,tz=v=>75+(v-P.z)*sc;
  if(P.dg){x.strokeStyle='rgba(255,122,47,.9)';x.lineWidth=2;x.beginPath();x.arc(tx(DG.x),tz(DG.z),DG.r*sc,0,TAU);x.stroke()}
- else if(P.zone){x.fillStyle='rgba(120,150,190,.35)';x.fillRect(0,0,w,w);x.strokeStyle='rgba(255,200,87,.8)';x.lineWidth=2;x.beginPath();x.arc(tx(Z2.x),tz(Z2.z),12*sc,0,TAU);x.stroke();x.strokeStyle='rgba(127,208,255,.9)';x.beginPath();x.arc(tx(Z2LAIR.x),tz(Z2LAIR.z),16*sc,0,TAU);x.stroke();x.strokeStyle='rgba(255,255,255,.3)';x.beginPath();x.arc(tx(Z2.x),tz(Z2.z),Z2.r*sc,0,TAU);x.stroke();x.fillStyle='#5ee6ff';x.beginPath();x.arc(tx(Z2GATE.x),tz(Z2GATE.z),3.5,0,TAU);x.fill()}
+ else if(P.zone){const Z=ZN(),sw=P.zone===2;x.fillStyle=sw?'rgba(90,70,120,.4)':'rgba(120,150,190,.35)';x.fillRect(0,0,w,w);x.strokeStyle='rgba(255,200,87,.8)';x.lineWidth=2;x.beginPath();x.arc(tx(Z.c.x),tz(Z.c.z),12*sc,0,TAU);x.stroke();x.strokeStyle=sw?'rgba(200,140,255,.9)':'rgba(127,208,255,.9)';x.beginPath();x.arc(tx(Z.lair.x),tz(Z.lair.z),16*sc,0,TAU);x.stroke();x.strokeStyle='rgba(255,255,255,.3)';x.beginPath();x.arc(tx(Z.c.x),tz(Z.c.z),Z.c.r*sc,0,TAU);x.stroke();x.fillStyle='#5ee6ff';x.beginPath();x.arc(tx(Z.gate.x),tz(Z.gate.z),3.5,0,TAU);x.fill()}
  else{x.strokeStyle='rgba(255,200,87,.8)';x.lineWidth=2;x.beginPath();x.arc(tx(0),tz(0),18.5*sc,0,TAU);x.stroke();
   x.strokeStyle='rgba(255,122,47,.8)';x.beginPath();x.arc(tx(LAIR.x),tz(LAIR.z),15*sc,0,TAU);x.stroke();
   x.strokeStyle='rgba(255,255,255,.25)';x.beginPath();x.arc(tx(0),tz(0),99*sc,0,TAU);x.stroke();
@@ -1449,6 +1548,14 @@ function renderChar(){
   B.innerHTML=`<p>แต้มสถานะคงเหลือ <b style="color:var(--gold);font-size:20px">${P.pts}</b> <span class="mut">(ได้ 3 แต้มต่อเลเวล)</span></p>
    <div class="stats">${row('str','STR',c.main==='str'?'พลังโจมตีหลัก · HP +6':'HP +6')}${row('dex','DEX',(c.main==='dex'?'พลังโจมตีหลัก · ':'')+'คริ +0.3% · DEF')}${row('int','INT',(c.main==='int'?'พลังเวทหลัก · ':'')+'MP +6')}</div>
     <div class="derived"><div>พลังโจมตี<b>${Math.round(s.atk)}</b></div><div>ป้องกัน<b>${s.def}</b></div><div>HP สูงสุด<b>${s.hpMax}</b></div><div>MP สูงสุด<b>${s.mpMax}</b></div><div>คริติคอล<b>${(s.crit*100).toFixed(1)}%</b></div><div>ดูดกลืนชีวิต<b>${(s.steal*100).toFixed(1)}%</b></div><div>ปราบแล้ว<b>${P.kills}</b></div><div>พิชิตดันเจี้ยน<b>${P.dgClear}</b></div></div>${(()=>{const r=msRank(),nx=MST[r+1];return`<p style="margin-top:12px">ความชำนาญอาวุธ (${c.wtype}) <b style="color:var(--gold)">${MSN[r]}</b> · ดาเมจ +${r*4}% · โซนคอมโบ +${(r*.8).toFixed(1)}%<br><span class="mut">${nx?`แต้มชำนาญ ${P.ms} / ${nx} · ได้จากการต่อคอมโบ ท่าปิดฉาก และปราบบอส`:'ถึงขั้นสูงสุดแล้ว'}${P.dgBest?` · เกรดดันเจี้ยนดีที่สุด ${P.dgBest}`:''}${(P.dgTop|0)>0?` · พิชิตระดับสูงสุดแล้ว: ${['','ปกติ','ยาก','นรก'][clamp(P.dgTop|0,0,3)]}`:''}</span></p>`})()}`;
+ }else if(tab==='pet'){
+  if(P.lv<PET_LV){B.innerHTML=`<p>ภูตพิทักษ์จะมาเป็นเพื่อนร่วมทางเมื่อเจ้าถึง <b>เลเวล ${PET_LV}</b></p><p class="mut">ภูตอีเธอร์ตัวน้อยจะลอยตามเจ้า ช่วยโจมตี ฟื้นฟู หรือป้องกัน และเติบโตไปพร้อมกับเจ้า</p>`}
+  else{const pp=P.pet,need=petNeed(pp.lv);B.innerHTML=`<p>${pp.k?`ภูตคู่ใจ: <b style="color:${hex(SPIRIT[pp.k].col)}">${SPIRIT[pp.k].n}</b> · Lv.${pp.lv}${pp.lv<PET_MAX?` · ความผูกพัน ${pp.xp}/${need}`:' · ขีดสุด'} · ${pp.on?'อยู่ข้างกาย':'พักอยู่'}`:'เลือกภูตพิทักษ์ 1 ธาตุ (เปลี่ยนได้ทุกเมื่อ เลเวลภูตใช้ร่วมกัน)'}</p>
+   ${pp.k&&pp.lv<PET_MAX?`<div class="bar" style="height:8px;background:#0f0a22;border-radius:6px;overflow:hidden;max-width:420px;margin:-4px 0 12px"><i style="display:block;height:100%;width:${Math.round(pp.xp/need*100)}%;background:${hex(SPIRIT[pp.k].col)}"></i></div>`:''}
+   <div class="derived">${Object.entries(SPIRIT).map(([k,v])=>`<div style="text-align:left;${pp.k===k?`outline:2px solid ${hex(v.col)};`:''}"><b style="color:${hex(v.col)};font-size:16px">${v.n}</b><span class="mut" style="display:block;font-size:13px;margin:4px 0 8px">${v.role} · ${v.d}</span><span style="display:block;font-size:13px;margin-bottom:8px">${petEff(k)}</span><button class="btn ${pp.k===k?'':'alt'}" data-pet="${k}">${pp.k===k?'เลือกอยู่':'เลือกภูตนี้'}</button></div>`).join('')}</div>
+   ${pp.k?`<div class="btns"><button class="btn alt" id="petTog">${pp.on?'ให้ภูตพัก (P)':'เรียกภูต (P)'}</button></div>`:''}<p class="mut">ภูตได้ความผูกพันเมื่อเจ้าปราบมอนสเตอร์ขณะภูตอยู่ข้างกาย เลเวลสูงสุด ${PET_MAX}</p>`;
+   B.querySelectorAll('[data-pet]').forEach(b=>b.onclick=()=>{P.pet.k=b.dataset.pet;P.pet.on=true;buildPet();msg(`${SPIRIT[P.pet.k].n} มาอยู่ข้างกายเจ้าแล้ว`);save();renderChar()});
+   if($('petTog'))$('petTog').onclick=()=>{togglePet();renderChar()}}
  }else if(tab==='skill'){
   B.innerHTML=`<p>แต้มสกิลคงเหลือ <b style="color:var(--gold);font-size:20px">${P.sp}</b> <span class="mut">(ได้ 1 แต้มต่อเลเวล · ระดับสูงสุด 5 · ดาเมจ +15% ต่อระดับ)</span></p>`+
    c.sk.map((x,i)=>{const r=P.sr[i],k=skl(i+1),lk=!unlocked(i+1),max=r>=5;return`<div class="skrow">${svg(ICON[x.icon],hex(c.accent))}<div><b>${x.name}</b> <span class="pips">${'◆'.repeat(r)}${'◇'.repeat(5-r)}</span><p>${TYPEN[x.type]} · ดาเมจ ×${k.mult.toFixed(2)} · ${k.mp} MP · คูลดาวน์ ${x.cd} วิ${lk?` · <span class="bad">ปลดล็อก Lv.${c.unlock[i]}</span>`:''}</p></div><button class="btn" data-sk="${i}" ${(!P.sp||max||lk)?'disabled':''}>${max?'สูงสุด':'อัปเกรด'}</button></div>`}).join('');
@@ -1491,10 +1598,10 @@ function renderForge(){
  $('buyHp').disabled=$('buyMp').disabled=P.gold<60;$('buySt').disabled=P.gold<120;$('buyWd').disabled=P.gold<WARD_P;renderFuse();renderCores()}
 let fuSel=[];
 function renderFuse(){const g=$('fuGrid');g.innerHTML=P.inv.map(it=>`<button class="cell${fuSel.includes(it.id)?' sel':''}" data-fu="${it.id}" aria-label="${esc(iname(it))}" title="${esc(iname(it))} · ${RAR[it.rar].n}">${svg(ICON[it.slot],RAR[it.rar].c,'ic')}<i>T${it.tier}</i></button>`).join('')||'<p class="mut">กระเป๋าว่าง</p>';
- const its=fuSel.map(id=>P.inv.find(x=>x.id===id)).filter(Boolean);fuSel=its.map(x=>x.id);const ok=its.length===3&&its.every(x=>x.tier===its[0].tier)&&its[0].tier<5,cost=ok?its[0].tier*120:0;
- $('fuBtn').disabled=!ok||P.gold<cost;$('fuBtn').textContent=ok?`หลอมรวม · ${cost} ทอง → T${its[0].tier+1}`:its.length===3&&its[0].tier>=5?'T5 คือระดับสูงสุดแล้ว':`เลือก 3 ชิ้นระดับเดียวกัน (${its.length}/3)`}
+ const its=fuSel.map(id=>P.inv.find(x=>x.id===id)).filter(Boolean);fuSel=its.map(x=>x.id);const ok=its.length===3&&its.every(x=>x.tier===its[0].tier)&&its[0].tier<6,cost=ok?its[0].tier*120:0;
+ $('fuBtn').disabled=!ok||P.gold<cost;$('fuBtn').textContent=ok?`หลอมรวม · ${cost} ทอง → T${its[0].tier+1}`:its.length===3&&its[0].tier>=6?'T6 คือระดับสูงสุดแล้ว':`เลือก 3 ชิ้นระดับเดียวกัน (${its.length}/3)`}
 $('fuGrid').addEventListener('click',e=>{const b=e.target.closest('[data-fu]');if(!b)return;const id=+b.dataset.fu;fuSel=fuSel.includes(id)?fuSel.filter(x=>x!==id):fuSel.concat(id).slice(-3);$('fuRes').textContent='';renderFuse()});
-$('fuBtn').onclick=()=>{const its=fuSel.map(id=>P.inv.find(x=>x.id===id)).filter(Boolean);if(its.length!==3||!its.every(x=>x.tier===its[0].tier))return;const t=its[0].tier,cost=t*120;if(P.gold<cost||t>=5)return;
+$('fuBtn').onclick=()=>{const its=fuSel.map(id=>P.inv.find(x=>x.id===id)).filter(Boolean);if(its.length!==3||!its.every(x=>x.tier===its[0].tier))return;const t=its[0].tier,cost=t*120;if(P.gold<cost||t>=6)return;
  const dropped=[];for(const x of its)if(Array.isArray(x.cores))dropped.push(...x.cores);if(P.cores.length+dropped.length>12){$('fuRes').className='bad';$('fuRes').textContent='ผลึกเสริมในอุปกรณ์จะล้นเกิน 12 ชิ้น ถอดผลึกออกก่อนหลอม';return}
  P.gold-=cost;if(dropped.length){P.cores.push(...dropped);msg(`คืนผลึกเสริมจากอุปกรณ์ที่หลอม ${dropped.length} ชิ้น`)}const ids=its.map(x=>x.id);P.inv=P.inv.filter(x=>!ids.includes(x.id));fuSel=[];
  const it=genItem(t+1,null,Math.max(0,Math.max(...its.map(x=>x.rar))-1));addItem(it,true);
@@ -1540,7 +1647,7 @@ $('dgB').addEventListener('pointerdown',e=>{e.preventDefault();dodge()});
 addEventListener('keydown',e=>{if(e.target&&/INPUT|SELECT/.test(e.target.tagName||''))return;if(e.code==='Tab'||e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
  if(e.code==='Escape'){closeAll();return}
  K[e.code]=true;if(e.repeat||state!=='play')return;
- if(e.code==='KeyI')return openChar('gear');if(e.code==='KeyC')return openChar('stat');if(e.code==='KeyK')return openChar('skill');
+ if(e.code==='KeyI')return openChar('gear');if(e.code==='KeyP')return togglePet();if(e.code==='KeyC')return openChar('stat');if(e.code==='KeyK')return openChar('skill');
  const n={Digit1:1,Digit2:2,Digit3:3,Digit4:4,Digit5:5,Digit6:6,Numpad1:1,Numpad2:2,Numpad3:3,Numpad4:4,Numpad5:5,Numpad6:6,KeyJ:0,KeyF:0}[e.code];
  if(n!==undefined)useSkill(n);
  if(e.code==='KeyQ')usePot('hp');if(e.code==='KeyR')usePot('mp');if(e.code==='KeyV')surge();if(e.code==='KeyB')surge2();if(e.code==='KeyG')finisher();if(e.code==='Space')dodge();if(e.code==='KeyZ')setMount(!P.mount);if(e.code==='KeyX')setFervor(!P.bm);
@@ -1587,7 +1694,8 @@ function renderMenu(){const r=getRoster().sort((a,b)=>b.t-a.t);if(!r.length)menu
 function initAudio(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume().catch(()=>{})}
 function startGame(data){
  initAudio();data=data||{};P.slot=typeof data.slot==='string'&&data.slot?data.slot:'c'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);P.name=typeof data.name==='string'&&data.name.trim()?data.name.trim().slice(0,12):CL[P.cls].name;
- Object.assign(P,{lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,maxCombo:0,dgClear:0,gotEpic:false,evWins:0,btyDone:0,ach:[],title:'',bty:[],mount:false,chase:null,cores:[],bm:false,test:!!data.test,keys:0,dgTop:0,wards:0});
+ Object.assign(P,{lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,murk:0,maxCombo:0,dgClear:0,gotEpic:false,evWins:0,btyDone:0,ach:[],title:'',bty:[],mount:false,chase:null,cores:[],bm:false,test:!!data.test,keys:0,dgTop:0,wards:0,pet:{k:null,lv:1,xp:0,on:true,told:false}});
+ if(data.pet&&typeof data.pet==='object'){const q=data.pet;P.pet={k:SPIRIT[q.k]?q.k:null,lv:clamp(q.lv|0||1,1,PET_MAX),xp:Math.max(0,q.xp|0),on:q.on!==false,told:!!q.told}}PET.sh=0;for(const b of PETP)scene.remove(b.m);PETP.length=0;if(PET.g){scene.remove(PET.g);PET.g=null}
  for(const k of['lv','xp','gold','hpPot','mpPot','stones','kills','boss','pts','sp','iid'])if(typeof data[k]==='number')P[k]=data[k];
  if(data.al)P.al=Object.assign({str:0,dex:0,int:0},data.al);
  if(Array.isArray(data.sr))P.sr=[0,1,2,3,4,5].map(i=>clamp(data.sr[i]|0,1,5));
@@ -1598,7 +1706,7 @@ function startGame(data){
  const fixIt=it=>{if(it&&typeof it==='object'){if(typeof it.sock!=='number')it.sock=0;if(!Array.isArray(it.cores))it.cores=[];it.cores=it.cores.filter(c=>c&&CORE[c.k]).slice(0,it.sock).map(c=>({id:c.id|0,k:c.k,t:clamp(c.t|0||1,1,3),r:clamp(c.r|0,0,2)}))}};
  P.inv.forEach(fixIt);for(const s of SLOTS)if(P.eq[s])fixIt(P.eq[s]);
  if(!data.ver){P.pts=(P.lv-1)*3;P.sp=P.lv-1}
- for(const k of['maxCombo','dgClear','evWins','btyDone','ms','finUsed','frost','keys','dgTop','wards'])if(typeof data[k]==='number')P[k]=data[k];
+ for(const k of['maxCombo','dgClear','evWins','btyDone','ms','finUsed','frost','murk','keys','dgTop','wards'])if(typeof data[k]==='number')P[k]=data[k];
  P.gotEpic=!!data.gotEpic;P.dgBest=/^[SABC]$/.test(data.dgBest||'')?data.dgBest:'';P.ach=Array.isArray(data.ach)?data.ach.filter(id=>ACH.some(a=>a.id===id)):[];P.title=typeof data.title==='string'&&P.ach.includes(data.title)?data.title:'';
  P.bty=Array.isArray(data.bty)?data.bty.filter(b=>b&&MOBS[b.k]&&typeof b.n==='number').slice(0,3):[];ensureBty();
  MNT.g.visible=false;$('mtB').classList.remove('on');
@@ -1622,7 +1730,7 @@ $('startNew').onclick=()=>{const n=$('cName').value.trim(),r=getRoster(),er=$('c
  if(r.some(c=>c.name.toLowerCase()===n.toLowerCase())){er.textContent='มีตัวละครชื่อนี้แล้ว';$('cName').focus();return}
  if(r.length>=MAX_CHARS){er.textContent=`สร้างได้สูงสุด ${MAX_CHARS} ตัว`;return}
  er.textContent='';$('cName').value='';const tm=$('cTest').checked;$('cTest').checked=false;P.cls=pick;startGame({ver:2,name:n,test:tm});if(tm)applyTestKit()};
-function applyTestKit(){P.test=true;Object.assign(P,{lv:15,xp:0,pts:42,sp:14,gold:50000,hpPot:30,mpPot:30,stones:120,keys:6,wards:10,q:{i:5,c:0,s:'avail'}});
+function applyTestKit(){P.test=true;Object.assign(P,{lv:15,xp:0,pts:42,sp:14,gold:50000,hpPot:30,mpPot:30,stones:120,keys:6,wards:10,pet:{k:'ember',lv:5,xp:0,on:true,told:true},q:{i:5,c:0,s:'avail'}});
  P.eq={};for(const sl of SLOTS){const it=genItem(5,sl,2);it.plus=5;P.eq[sl]=it}
  P.inv=[];for(let i=0;i<4;i++)P.inv.push(genItem(5,null,1));P.cores=[];for(let i=0;i<6;i++)P.cores.push(genCore(2,1));
  const s=st();P.hp=s.hpMax;P.mp=s.mpMax;buildSkills();save();
@@ -1674,7 +1782,7 @@ const NPCS=[];
 let saveT=0,last=performance.now();
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
  const rdt=dt;let gd=dt;if(HS>0){HS-=dt;gd=dt*.08}
- if(state==='play'){P.time+=gd;updPlayer(gd);updProj(gd);updEvent(gd);saveT+=dt;if(saveT>6){saveT=0;save()}
+ if(state==='play'){P.time+=gd;updPlayer(gd);updProj(gd);updPet(gd);updEvent(gd);saveT+=dt;if(saveT>6){saveT=0;save()}
    if(P.su>0&&!P.dead&&Math.random()<rdt*(P.su2?30:15))sparks(P.x+rr(-.6,.6),P.y+.2,P.z+rr(-.6,.6),P.su2?0xff4fd8:0xffd36b,1,.4,3.5,.9,-1);
    if(P.bm&&!P.dead&&Math.random()<rdt*12)sparks(P.x+rr(-.5,.5),P.y+.3,P.z+rr(-.5,.5),0xff5470,1,.4,2.6,.7,-1)}
  updMobs(gd);updFx(gd);updParts(gd);updCam(dt);
@@ -1684,11 +1792,11 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  if(state==='play'){updUI(dt);sun.position.set(P.x+30,P.y+50,P.z+20);sun.target.position.set(P.x,P.y,P.z)}else{sun.position.set(30,50,20);sun.target.position.set(0,0,0)}
  updNums(dt);
  NPCS[0].armR.rotation.x=-1.2-Math.abs(Math.sin(T*3))*1.3;NPCS[1].armR.rotation.x=-.7+Math.sin(T*1.3)*.1;
- crystal.rotation.y+=dt*.6;crystal.material.emissiveIntensity=EV.on?.4+Math.max(0,EV.hp)/100*.7+Math.sin(T*10)*.15:1.1;crystal.position.y=4+Math.sin(T*1.5)*.3;
+ crystal.rotation.y+=dt*.6;for(const v of VAULTS){v.cr.rotation.y+=dt*1.4;v.cr.position.y=2+Math.sin(T*2)*.12}crystal.material.emissiveIntensity=EV.on?.4+Math.max(0,EV.hp)/100*.7+Math.sin(T*10)*.15:1.1;crystal.position.y=4+Math.sin(T*1.5)*.3;
  portalRing.userData.disc.material.opacity=.45+Math.sin(T*3)*.15;warpRing.userData.disc.material.opacity=campGate.userData.disc.material.opacity=.4+Math.sin(T*2.4)*.15;
  if(SNOW.visible){SNOW.position.set(P.x,P.y-2,P.z);const sp=SNOW.geometry.attributes.position,ar=sp.array;for(let i=1;i<ar.length;i+=3){ar[i]-=dt*(2+(i%7)*.3);ar[i-1]+=Math.sin(T+i)*dt*.3;if(ar[i]<0)ar[i]=22}sp.needsUpdate=true}
  if(exitP)exitP.rotation.y+=dt;
- MOTES.rotation.y+=dt*.01;MOTES.material.opacity=.62+Math.sin(T*1.3)*.18;
+ MOTES.rotation.y+=dt*.01;if(SPORE.visible)SPORE.material.opacity=.6+Math.sin(T*1.7)*.25;MOTES.material.opacity=.62+Math.sin(T*1.3)*.18;
  sky.position.copy(cam.position);
  R.render(scene,cam)}
 
