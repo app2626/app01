@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Aetherblade</title>
-<meta name="claude:search" content="Aetherblade is an original 3D third-person action RPG played in the browser, set in the violet-dusk valley of Lumara. Pick one of three classes, chain skills in rhythm for combo damage, raise STR, DEX and INT, collect, equip and fuse gear of four rarities, rank up skills, ride a crystal stag, take quests and repeatable bounties, defend the village from timed raids, earn titles and clear a wave-based fire dungeon. Feels like an online action MMORPG with a skill bar, minimap, inventory and floating damage numbers, with touch controls on phones.">
+<meta name="claude:search" content="Aetherblade is an original 3D third-person action RPG played in the browser, set in the violet-dusk valley of Lumara. Pick one of four classes, chain skills in rhythm for combo damage, raise STR, DEX and INT, collect, equip and fuse gear of four rarities, rank up skills, ride a crystal stag, take quests and repeatable bounties, defend the village from timed raids, earn titles and clear a wave-based fire dungeon. Feels like an online action MMORPG with a skill bar, minimap, inventory and floating damage numbers, with touch controls on phones.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -131,7 +131,8 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
 #menu h1{font-size:clamp(44px,8vw,92px);line-height:1;margin:0;color:#fff;font-weight:700}
 #menu .sub{font-size:clamp(18px,2.4vw,24px);color:var(--gold);margin:6px 0 0}
 #menu .tag{max-width:520px;color:#d9d0f0;margin:12px 0 0}
-.cls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:780px;margin:22px 0 16px}
+.cls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:1000px;margin:22px 0 16px}
+@media(max-width:1040px){.cls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mh{font-size:20px;margin:22px 0 10px;color:#fff}.mh .mut{font-size:14px;font-weight:400}
 .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;max-width:780px;margin:0 0 14px}
 .rc{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 12px;align-items:center;border:2px solid var(--line);border-radius:14px;padding:12px;background:rgba(22,15,48,.85)}
@@ -309,7 +310,7 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
  <h3>ความชำนาญอาวุธ</h3>
  <p>ทุกขั้นคอมโบ ท่าปิดฉาก และการปราบบอส ให้แต้มชำนาญ มี 7 ขั้น ตั้งแต่ฝึกหัดจนถึงตำนาน แต่ละขั้นเพิ่มดาเมจ 4% และขยายโซนคอมโบ · พิชิตดันเจี้ยนเร็วจะได้เกรด S/A/B/C ซึ่งเพิ่มรางวัลในหีบ</p>
  <h3>การเติบโต</h3>
- <p>ทุกครั้งที่เลเวลอัป จะได้แต้มสถานะ 3 แต้ม และแต้มสกิล 1 แต้ม<br>STR เพิ่มพลังโจมตีของไอรอนแบรนด์และ HP · DEX เพิ่มพลังโจมตีของทวินแฟง คริติคอล และป้องกัน · INT เพิ่มพลังเวทของสตาร์วีฟเวอร์และ MP<br>มอนสเตอร์ดรอปอุปกรณ์ 4 ระดับ ได้แก่ ธรรมดา เวทมนตร์ หายาก และตำนาน</p>
+ <p>ทุกครั้งที่เลเวลอัป จะได้แต้มสถานะ 3 แต้ม และแต้มสกิล 1 แต้ม<br>STR เพิ่มพลังโจมตีของไอรอนแบรนด์และ HP · DEX เพิ่มพลังโจมตีของทวินแฟง คริติคอล และป้องกัน · INT เพิ่มพลังเวทของสตาร์วีฟเวอร์และ MP · วินด์อาร์คใช้ DEX เป็นพลังโจมตีหลักแบบเดียวกับทวินแฟง<br>มอนสเตอร์ดรอปอุปกรณ์ 4 ระดับ ได้แก่ ธรรมดา เวทมนตร์ หายาก และตำนาน</p>
  <h3>พาหนะ (Z)</h3>
  <p>เรียกกวางผลึกมาขี่ วิ่งเร็วขึ้น 80% แต่จะลงจากพาหนะเมื่อใช้สกิลหรือถูกโจมตี และใช้ในดันเจี้ยนไม่ได้</p>
  <h3>กิจกรรมในหุบเขา</h3>
@@ -407,7 +408,16 @@ const CL={
    {name:'ประตูมิติ',type:'dash',dist:9,mult:1.3,mp:10,cd:5,lock:.3,anim:'cast',icon:'dash',blast:4},
    {name:'พิธีดาวตก',type:'meteor',r:5,mult:4.2,mp:26,cd:14,lock:.55,anim:'cast',icon:'meteor'},
    {name:'อัสนีกลุ่มดาว',type:'front',off:5,r:4.4,mult:2.9,mp:18,cd:9,lock:.45,anim:'cast',icon:'burst'},
-   {name:'สุริยคราสอีเธอร์',type:'meteor',r:7,mult:5.6,mp:38,cd:20,lock:.6,anim:'cast',icon:'halo'}]}
+   {name:'สุริยคราสอีเธอร์',type:'meteor',r:7,mult:5.6,mp:38,cd:20,lock:.6,anim:'cast',icon:'halo'}]},
+ wind:{name:'วินด์อาร์ค',role:'นักธนูสายลม',desc:'ธนูอีเธอร์ ยิงไกลและเร็ว ถอยหลบคล่อง คริติคอลสูง · สถานะหลัก DEX',color:0x3f8a5a,cape:0x1d4a34,accent:0x8dffb0,weapon:'bow',wtype:'ธนู',main:'dex',str:8,dex:22,int:8,
+  hp:135,hpL:17,mp:85,mpL:8,atk:9,atkL:3.1,def:7,spd:7.8,crit:.15,unlock:[1,1,3,6,9,12],
+  basic:{name:'ศรลม',type:'proj',mult:.9,mp:0,cd:.55,lock:.32,anim:'cast',icon:'basic'},
+  sk:[{name:'ศรทะลวงพายุ',type:'proj',mult:2.1,mp:8,cd:2.5,lock:.38,anim:'cast',icon:'lance',big:1},
+   {name:'ห่าศรวงล้อม',type:'meteor',r:4.6,mult:1.8,mp:14,cd:7,lock:.45,anim:'cast',icon:'halo'},
+   {name:'ก้าวลมพริ้ว',type:'dash',dist:8,mult:1.2,mp:10,cd:5,lock:.3,anim:'thrust',icon:'dash'},
+   {name:'ศรสายฟ้าแยกร่าง',type:'front',off:6,r:4.4,mult:3.8,mp:22,cd:13,lock:.5,anim:'cast',icon:'burst'},
+   {name:'วงพายุสลาตัน',type:'aoe',r:5.4,mult:2.6,mp:18,cd:9,lock:.45,anim:'cast',icon:'whirl',slow:1},
+   {name:'ศรผ่าฟ้าอีเธอร์',type:'meteor',r:6.5,mult:5.4,mp:36,cd:20,lock:.6,anim:'cast',icon:'meteor'}]}
 };
 const TYPEN={melee:'ฟันด้านหน้า',aoe:'วงรอบตัว',front:'ระเบิดด้านหน้า',dash:'พุ่งตัวทะลุศัตรู',proj:'ยิงระยะไกล',meteor:'ดาวตกลงที่เป้าหมาย'};
 const MOBS={
@@ -737,7 +747,7 @@ function mkHero(c){
  const g=new THREE.Group(),b=new THREE.Group();g.add(b);
  const S=(col,o)=>new THREE.MeshStandardMaterial(Object.assign({color:col,roughness:.55},o||{}));
  const kind=c.weapon,heavy=kind==='great',twin=kind==='twin',mage=kind==='staff',smith=kind==='hammer',elder=kind==='book';
- const PAL={great:{hair:0x2b1d1a,cloth:0x3a1f24,metal:0xc9cfdb,shoe:0x5a2a22},twin:{hair:0xe8e2f2,cloth:0x18303f,metal:0x9fb4c4,shoe:0x1f3f52},staff:{hair:0x2a2350,cloth:0x241a46,metal:0xe6d7a8,shoe:0x4a2a72}}[kind]||{hair:0x2a1f3d,cloth:0x262036,metal:0xc9cfdb,shoe:0x3a2a4a};
+ const PAL={great:{hair:0x2b1d1a,cloth:0x3a1f24,metal:0xc9cfdb,shoe:0x5a2a22},twin:{hair:0xe8e2f2,cloth:0x18303f,metal:0x9fb4c4,shoe:0x1f3f52},staff:{hair:0x2a2350,cloth:0x241a46,metal:0xe6d7a8,shoe:0x4a2a72},bow:{hair:0xd98a3a,cloth:0x1f3a2c,metal:0xb8d8c0,shoe:0x3a5a2a}}[kind]||{hair:0x2a1f3d,cloth:0x262036,metal:0xc9cfdb,shoe:0x3a2a4a};
  const HC=c.hair??PAL.hair,main=S(c.color,{roughness:.55,metalness:heavy?.15:.04}),cloth=S(PAL.cloth,{roughness:.85}),skin=S(0xffe1c8,{roughness:.6,emissive:0x6a3b2a,emissiveIntensity:.18}),hairM=S(HC,{roughness:.5,emissive:HC,emissiveIntensity:.12}),
   trim=S(0xf0d06a,{metalness:.35,roughness:.35,emissive:0x3a2a08,emissiveIntensity:.28}),metal=S(PAL.metal,{metalness:.35,roughness:.32,emissive:0x1a1e2a,emissiveIntensity:.25}),shoeM=S(PAL.shoe,{roughness:.75}),glow=S(c.accent,{emissive:c.accent,emissiveIntensity:1,roughness:.35}),white=S(0xffffff,{roughness:.35}),leather=S(0x4a3328,{roughness:.8}),dark=S(0x22202c,{roughness:.6});
  const add=(geo,m,x,y,z,p=b)=>put(geo,m,x,y,z,p);
@@ -790,6 +800,8 @@ function mkHero(c){
    for(let i=0;i<4;i++)rot(add(new THREE.ConeGeometry(.1-i*.015,.34,7),hairM,0,-.14-i*.2,-.03-i*.03,pt),Math.PI-.25+s*.08,0,s*.08);
    rot(add(new THREE.BoxGeometry(.04,.16,.03),glow,s*-.1,.18,.42,head),0,0,s*.35)}
   add(new THREE.BoxGeometry(.1,.13,.08),leather,.22,.7,.08,b)}
+ else if(kind==='bow'){for(let i=0;i<4;i++)rot(add(new THREE.ConeGeometry(.12-i*.018,.4,7),hairM,0,.1-i*.22,-.52-i*.05,head),Math.PI-.55,0,0);
+  add(sph(.08,8,6),trim,0,.2,-.5,head);const hb=add(new THREE.TorusGeometry(.5,.03,6,28),S(c.accent,{roughness:.6}),0,.3,-.04,head);hb.rotation.x=Math.PI/2-.32}
  else if(mage){add(sph(.4,16,12),hairM,0,-.28,-.2,head).scale.set(1.15,1.8,.78);
    for(let i=0;i<4;i++)rot(add(new THREE.ConeGeometry(.13-i*.018,.48,7),hairM,(i-1.5)*.14,-.72,-.24,head),Math.PI+.18,0,(i-1.5)*.1);
    const cr=add(new THREE.TorusGeometry(.3,.022,6,24),trim,0,.28,.05,head);cr.rotation.x=Math.PI/2+.2;add(new THREE.OctahedronGeometry(.07),glow,0,.32,.28,head)}
@@ -836,6 +848,11 @@ function mkHero(c){
  if(mage){add(cyl(.04,.05,2.1,8),grip,0,.32,0,hR);for(const y of[-.35,.35])add(new THREE.TorusGeometry(.05,.014,6,12),trim,0,y,0,hR).rotation.x=Math.PI/2;
   add(sph(.16,14,12),wmat,0,1.5,0,hR);const t=add(new THREE.TorusGeometry(.28,.024,6,24),trim,0,1.5,0,hR);t.rotation.x=Math.PI/2;const t2=add(new THREE.TorusGeometry(.22,.014,6,24),glow,0,1.5,0,hR);t2.rotation.y=Math.PI/2;
   for(const s of[-1,1])rot(add(new THREE.ConeGeometry(.05,.28,5),trim,s*.23,1.43,0,hR),0,0,-s*.5)}
+ if(kind==='bow'){const bw=new THREE.Group();bw.position.set(0,.25,.08);hR.add(bw);
+  const arc=add(new THREE.TorusGeometry(.78,.04,6,28,Math.PI),wmat,-.78,0,0,bw);arc.rotation.z=-Math.PI/2;
+  add(cyl(.055,.055,.26,8),grip,0,0,0,bw);for(const y of[-.78,.78]){add(new THREE.OctahedronGeometry(.07),glow,-.78,y,0,bw)}
+  add(new THREE.BoxGeometry(.012,1.56,.012),S(0xeafff0,{emissive:c.accent,emissiveIntensity:.6}),-.78,0,0,bw);
+  const q=add(cyl(.11,.09,.7,10),S(0x5a3a26,{roughness:.8}),.16,1.0,-.24);q.rotation.z=.35;for(let i=0;i<3;i++){const f=add(new THREE.ConeGeometry(.04,.16,4),glow,.28+i*.04-.04,1.42,-.24+(i-1)*.05);f.rotation.z=.35}}
  if(smith){add(cyl(.055,.055,1.15,7),grip,0,.15,.32,hR).rotation.x=Math.PI/2;add(sph(.085,8,6),trim,0,0,.5,hR);
   add(new THREE.BoxGeometry(.46,.36,.36),metal,0,0,.86,hR);add(new THREE.BoxGeometry(.5,.1,.4),trim,0,0,.86,hR);add(new THREE.BoxGeometry(.12,.4,.4),trim,0,0,.86,hR);
   for(const s of[-1,1])add(new THREE.OctahedronGeometry(.08),glow,s*.25,0,.86,hR);add(new THREE.BoxGeometry(.26,.2,.03),glow,0,0,.695,hR);add(new THREE.BoxGeometry(.26,.2,.03),glow,0,0,1.025,hR)}
@@ -1553,7 +1570,7 @@ addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProje
 
 /* ---------- menu / boot ---------- */
 let pick='iron';
-const EMB={iron:'M6 42L36 12M30 6l12 12M12 30l6 6M8 40l-2 2',twin:'M8 40L30 10M40 40L18 10M24 6l8 4M24 6l-8 4',star:'M24 6l4 10 10 1-8 7 3 10-9-6-9 6 3-10-8-7 10-1zM24 32v12'};
+const EMB={wind:'M14 6c16 6 16 30 0 36M14 6v36M6 24h34M34 18l6 6-6 6',iron:'M6 42L36 12M30 6l12 12M12 30l6 6M8 40l-2 2',twin:'M8 40L30 10M40 40L18 10M24 6l8 4M24 6l-8 4',star:'M24 6l4 10 10 1-8 7 3 10-9-6-9 6 3-10-8-7 10-1zM24 32v12'};
 let menuView='roster',delArm='';
 function ago(t){const m=Math.floor((Date.now()-t)/60000);return m<1?'เมื่อสักครู่':m<60?`${m} นาทีก่อน`:m<1440?`${Math.floor(m/60)} ชั่วโมงก่อน`:`${Math.floor(m/1440)} วันก่อน`}
 function renderMenu(){const r=getRoster().sort((a,b)=>b.t-a.t);if(!r.length)menuView='create';
