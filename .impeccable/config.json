@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "aetherblade/index.html"
+        ],
+        "createdAt": "2026-12-20T02:13:25.127Z",
+        "reason": "Claude triage: game HUD; pulsing glow on the awakening gauge is a deliberate 'finisher ready' gameplay cue in a dark 3D game, not decorative UI chrome"
+      }
+    ]
+  }
+}
