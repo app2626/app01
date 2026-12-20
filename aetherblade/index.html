@@ -142,6 +142,10 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
 .nm{display:grid;gap:6px;max-width:320px;font-weight:700;color:#fff}
 .nm input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0f0a22;color:#fff}
 .nm input:focus{outline:2px solid var(--gold);outline-offset:1px}
+.tchk{display:flex;gap:10px;align-items:flex-start;max-width:420px;margin:12px 0 4px;color:#fff;font-weight:700;cursor:pointer}
+.tchk input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--gold);flex:none}
+.tchk small{display:block;font-weight:400;color:var(--mut,#b9b0d6);font-size:13px;margin-top:2px}
+.tbadge{display:inline-block;font-style:normal;font-size:11px;font-weight:700;padding:1px 7px;margin-left:6px;border-radius:999px;background:#ffcc4d;color:#2a1b00;vertical-align:2px}
 #cErr{min-height:1.4em;margin:6px 0 0}
 .cc{border:2px solid var(--line);border-radius:14px;padding:14px;background:rgba(22,15,48,.85);cursor:pointer;text-align:left}
 .cc.on{border-color:var(--gold)}
@@ -205,13 +209,14 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
   <h2 class="mh">สร้างตัวละครใหม่</h2>
   <div class="cls" id="clsList"></div>
   <label class="nm">ชื่อตัวละคร<input id="cName" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="1–12 ตัวอักษร"></label>
+  <label class="tchk"><input id="cTest" type="checkbox"><span>โหมดทดสอบ<small>เริ่มที่ Lv.15 พร้อมอุปกรณ์ระดับสูง ทอง หินตีบวก ยา และผลึกเสริม เควสต์เริ่มบทที่ 2 (โซนหิมะ)</small></span></label>
   <p class="bad" id="cErr" role="alert"></p>
   <div class="btns">
    <button class="btn" id="startNew">เริ่มผจญภัย</button>
    <button class="btn alt" id="backRoster" hidden>กลับไปรายชื่อตัวละคร</button>
   </div>
  </div>
- <p class="keys">WASD เดิน · ลากเมาส์หมุนกล้อง · คลิกหรือ J โจมตี · 1–6 สกิล · Space หลบ · V ปลุกพลัง · B ร่างทลายฟ้า · X โหมดแบทเทิล · Z พาหนะ · Q/R ยา · E คุย/ใช้งาน · I กระเป๋า · C สถานะ · K สกิล<br>บนมือถือ: จอยซ้ายใช้เดิน ลากนิ้วบนจอใช้หมุนกล้อง ปุ่มขวาใช้โจมตี</p>
+ <p class="keys">WASD เดิน · ลากเมาส์หมุนกล้อง · คลิกหรือ J โจมตี · 1–6 สกิล · Space หลบ · V ปลุกพลัง · B ร่างทลายฟ้า · X ภาวะเดือดพล่าน · Z พาหนะ · Q/R ยา · E คุย/ใช้งาน · I กระเป๋า · C สถานะ · K สกิล<br>บนมือถือ: จอยซ้ายใช้เดิน ลากนิ้วบนจอใช้หมุนกล้อง ปุ่มขวาใช้โจมตี</p>
 </div>
 
 <div id="hud" hidden>
@@ -257,6 +262,7 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
  <div class="frow" id="fList"></div>
  <p id="fWeapon" style="font-size:18px;font-weight:700;margin-top:12px"></p>
  <p id="fInfo"></p>
+ <label class="tchk" id="fWardL"><input id="fWard" type="checkbox"><span>ใช้หินผนึกกำบัง <b id="fWardN"></b><small>ตั้งแต่ +7 ขึ้นไป ถ้าล้มเหลวอุปกรณ์อาจลดขั้น หินผนึกกำบังกันไม่ให้ลดขั้น (ใช้ 1 ก้อนต่อครั้ง)</small></span></label>
  <div class="btns"><button class="btn" id="fUp">ตีบวก</button></div>
  <p id="fRes" style="font-weight:700;min-height:24px"></p>
  <h3>หลอมรวมอุปกรณ์</h3>
@@ -264,10 +270,10 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
  <div class="grid" id="fuGrid"></div>
  <div class="btns"><button class="btn" id="fuBtn">หลอมรวม</button></div>
  <p id="fuRes" style="font-weight:700;min-height:22px"></p>
- <h3>แกนพลัง (Force Core)</h3>
- <p class="mut">เลือกอุปกรณ์ที่จะฝังจากปุ่มด้านบนสุด อุปกรณ์บางชิ้นมีช่องแกนพลัง แตะแกนด้านล่างเพื่อฝัง แตะช่องเพื่อถอดคืน (เสียทองเล็กน้อย) · แกนได้จากมอนสเตอร์ บอส และหีบสมบัติ</p>
+ <h3>ผลึกเสริม</h3>
+ <p class="mut">เลือกอุปกรณ์ที่จะฝังจากปุ่มด้านบนสุด อุปกรณ์บางชิ้นมีช่องผลึกเสริม แตะผลึกด้านล่างเพื่อฝัง แตะช่องเพื่อถอดคืน (เสียทองเล็กน้อย) · ผลึกได้จากมอนสเตอร์ บอส และหีบสมบัติ</p>
  <div class="frow" id="fCoreSlots"></div>
- <p class="mut" id="fCoreInvT" style="margin-top:10px">แกนในครอบครอง</p>
+ <p class="mut" id="fCoreInvT" style="margin-top:10px">ผลึกในครอบครอง</p>
  <div class="grid" id="fCoreInv"></div>
  <p id="fCoreRes" style="font-weight:700;min-height:22px"></p>
  <h3>ร้านค้า</h3>
@@ -275,6 +281,7 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
   <button class="btn alt" id="buyHp">ยา HP ×5 · 60 ทอง</button>
   <button class="btn alt" id="buyMp">ยา MP ×5 · 60 ทอง</button>
   <button class="btn alt" id="buySt">หินตีบวก ×1 · 120 ทอง</button>
+  <button class="btn alt" id="buyWd">หินผนึกกำบัง ×1 · 600 ทอง</button>
  </div>
  <div class="btns"><button class="btn alt" id="fClose">ปิด (Esc)</button></div>
 </div></div>
@@ -293,10 +300,10 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
  <p>การโจมตีจะสะสมเกจวงกลมข้างแถบสกิล เมื่อเต็มให้กด V แล้วจะได้ 15 วินาที ที่ดาเมจ +35% คูลดาวน์เร็วขึ้น 2 เท่า และโซนคอมโบกว้างขึ้น</p>
  <h3>ร่างทลายฟ้า (B) และท่าปิดฉาก (G)</h3>
  <p>ตั้งแต่เลเวล 10 เมื่อเกจเต็ม กด B แทน V จะเข้าร่างทลายฟ้า 20 วินาที ดาเมจ +60% คูลดาวน์เร็วขึ้น 2.5 เท่า และโซนคอมโบกว้างที่สุด ระหว่างนั้นกด G ได้ 1 ครั้ง เพื่อปล่อยท่าปิดฉากรอบตัว ยิ่งคอมโบสูงยิ่งแรง แล้วร่างจะคลายตัว (บนมือถือ แตะเกจวงกลมแทน)</p>
- <h3>โหมดแบทเทิล (X)</h3>
+ <h3>ภาวะเดือดพล่าน (X)</h3>
  <p>สลับเข้าสู่โหมดต่อสู้เต็มกำลัง: ดาเมจ +25% ป้องกัน +25% คริติคอล +6% ความเร็วเคลื่อนที่ +8% และคูลดาวน์เร็วขึ้น 20% แลกกับการสูญเสีย MP ต่อเนื่อง ใช้ยาไม่ได้ระหว่างโหมด และจะสิ้นสุดเองเมื่อ MP หมดหรือล้มลง</p>
- <h3>แกนพลัง (Force Core)</h3>
- <p>อุปกรณ์บางชิ้นมีช่องแกนพลัง (ได้จากมอนสเตอร์ บอส และหีบสมบัติ) นำไปฝังได้ที่โรงตีเหล็กของโอรัน มี 4 แบบ: แกนดาบ (โจมตี/คริ), แกนเกราะ (ป้องกัน/HP), แกนเวท (MP/โจมตี), แกนดูดกลืน (ฟื้น HP ตามดาเมจที่ทำได้) ถอดคืนได้ด้วยทองเล็กน้อย</p>
+ <h3>ผลึกเสริม</h3>
+ <p>อุปกรณ์บางชิ้นมีช่องผลึกเสริม (ได้จากมอนสเตอร์ บอส และหีบสมบัติ) นำไปฝังได้ที่โรงตีเหล็กของโอรัน มี 4 แบบ: ผลึกคมดาบ (โจมตี/คริ), ผลึกปราการ (ป้องกัน/HP), ผลึกเวทดารา (MP/โจมตี), ผลึกโลหิต (ฟื้น HP ตามดาเมจที่ทำได้) ถอดคืนได้ด้วยทองเล็กน้อย</p>
  <h3>หลบ (Space)</h3>
  <p>พุ่งหลบไปทางที่กดเดิน (ถ้าไม่กดจะถอยหลัง) ไม่โดนดาเมจช่วงสั้น ๆ คูลดาวน์ 2.5 วินาที และไม่ทำให้คอมโบขาด</p>
  <h3>ความชำนาญอาวุธ</h3>
@@ -308,10 +315,15 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
  <h3>กิจกรรมในหุบเขา</h3>
  <p>กระดานค่าหัวข้างผลึกมีงานล่าที่ทำซ้ำได้ไม่จำกัด · ทุกไม่กี่นาทีจะเกิดศึกป้องกันหมู่บ้าน ทหารเงาบุกเข้ามาโจมตีผลึก ต้องปราบให้หมดก่อนผลึกแตก · ช่างโอรันหลอมอุปกรณ์ระดับเดียวกัน 3 ชิ้นเป็นชิ้นระดับสูงขึ้นได้ · ความสำเร็จแต่ละอย่างให้โบนัสค่าสถานะถาวรและฉายา</p>
  <p>ตั้งแต่เลเวล 12 ใช้ประตูวาร์ปเงาจันทร์ข้างหมู่บ้านไปธารน้ำแข็งเงาจันทร์ได้ เป็นโซนมอนสเตอร์ Lv.13–20 มีค่ายนักสำรวจให้พัก และราชินีหิมะนิรันดร์เป็นบอสอยู่ทางเหนือ ถ้าล้มในโซนนี้จะฟื้นที่ค่าย</p>
+ <h3>ตีบวกขั้นสูง (+7 ถึง +15)</h3>
+ <p>ตีบวกได้สูงสุด +15 ที่โรงตีเหล็กของโอรัน ตั้งแต่ +7 ขึ้นไป ถ้าล้มเหลวอุปกรณ์อาจลดขั้น: +7 ถึง +9 มีโอกาส 50% ลด 1 ขั้น และ +10 ขึ้นไปลด 1 ขั้นทุกครั้ง ติ๊ก "ใช้หินผนึกกำบัง" ก่อนกดตีบวกเพื่อกันลดขั้น (ใช้ 1 ก้อนต่อครั้ง ไม่ว่าจะสำเร็จหรือไม่) หินผนึกกำบังซื้อได้ที่ร้านของโอรัน 600 ทอง และได้จากหีบดันเจี้ยนระดับยาก (1 ก้อน) และนรก (2 ก้อน) อาวุธตั้งแต่ +7 จะเรืองแสงฟ้า +10 เรืองเป็นสีประจำอาชีพ และ +13 เรืองทอง</p>
+ <h3>โพรงเถ้าอัคคี (ดันเจี้ยน)</h3>
+ <p>ประตูทางตะวันตกของหุบเขา มี 3 ระดับความยาก: <b>ปกติ</b> (Lv.8) · <b>ยาก</b> (Lv.13 ใช้ตราเถ้าถ่าน 1 อัน) · <b>นรก</b> (Lv.17 ใช้ตรา 2 อัน) ระดับสูงศัตรูแกร่งกว่าแต่รางวัลมากขึ้นถึง ×3 ต้องฝ่า 4 คลื่นภายใน 10 นาที คลื่นที่ 2 มีบอสกลางทาง ผู้คุมประตูลาวา และคลื่นสุดท้ายคือจ้าวเพลิงนิทรา ยิ่งผ่านเร็วยิ่งได้เกรดสูง S/A/B (ปกติ ≤4:00 / 6:00 / 8:00 · ยาก ≤4:40 / 6:40 / 8:20 · นรก ≤5:20 / 7:20 / 8:40) นอกนั้นได้ C</p>
+ <p>หีบสมบัติคืนตราเถ้าถ่านตามผลงาน: ปกติพิชิตครั้งแรกได้คืน 1 อัน · ยากได้คืน 1 อันเมื่อได้เกรด S หรือ A · นรกได้คืน 2 อันเมื่อได้ S หรือ 1 อันเมื่อได้ A · ตราเถ้าถ่านยังได้จากบอสสนามอย่างผู้พิทักษ์เถ้าธุลีและราชินีหิมะนิรันดร์ และสุ่มดรอปจากมอนสเตอร์ Lv.13 ขึ้นไป ดูจำนวนได้ในกระเป๋า (I)</p>
  <p>บอสทุกตนจะเข้าสู่สภาวะคลั่งเมื่อเลือดเหลือต่ำกว่า 30% ดาเมจและความเร็วจะเพิ่มขึ้น จงเร่งปิดฉากก่อนมันจะพลิกเกม</p>
  <p>ถ้าสั่งโจมตีระยะประชิดตอนเป้าหมายอยู่ไกล ตัวละครจะวิ่งเข้าหาเองก่อน</p>
  <h3>ปุ่มควบคุม</h3>
- <p>WASD เดิน · ลากเมาส์หมุนกล้อง · ล้อเมาส์ซูม · คลิก/J โจมตี · 1–6 สกิล · Space หลบ · V ปลุกพลัง · B ร่างทลายฟ้า · G ปิดฉาก · X โหมดแบทเทิล · Z พาหนะ · Tab เปลี่ยนเป้าหมาย · Q/R ยา · E คุย/ใช้งาน · I/C/K หน้าต่างตัวละคร</p>
+ <p>WASD เดิน · ลากเมาส์หมุนกล้อง · ล้อเมาส์ซูม · คลิก/J โจมตี · 1–6 สกิล · Space หลบ · V ปลุกพลัง · B ร่างทลายฟ้า · G ปิดฉาก · X ภาวะเดือดพล่าน · Z พาหนะ · Tab เปลี่ยนเป้าหมาย · Q/R ยา · E คุย/ใช้งาน · I/C/K หน้าต่างตัวละคร</p>
  <div class="btns"><button class="btn" id="helpClose">เข้าใจแล้ว</button><button class="btn alt" id="setOpen">ตั้งค่า</button><button class="btn alt" id="toMenu">กลับหน้าแรก</button></div>
 </div></div>
 
@@ -409,10 +421,12 @@ const MOBS={
  fhound:{name:'หมาป่าเงาจันทร์',model:'hound',lv:15,hp:1500,atk:58,spd:6.4,range:2.2,r:1.05,aggro:12,xp:380,gold:[40,60],stone:.25,drop:.2,tier:5,size:1.2,tint:0x7fc4ff,z:1},
  fgolem:{name:'ยักษ์ผลึกน้ำแข็ง',model:'golem',lv:17,hp:3200,atk:80,spd:3.2,range:3,r:1.5,aggro:11,xp:720,gold:[60,90],stone:.45,drop:.28,tier:5,size:1.3,tint:0xbfe6ff,z:1},
  fboss:{name:'ราชินีหิมะนิรันดร์',model:'boss',lv:20,hp:30000,atk:105,spd:4,range:4.2,r:2.6,aggro:15,xp:9000,gold:[1400,1700],stone:6,drop:3,minR:2,tier:5,size:1.9,boss:true,tint:0x8fd8ff,z:1},
+ emid:{name:'ผู้คุมประตูลาวา',model:'mid',lv:12,hp:5200,atk:60,spd:3.6,range:3.2,r:1.9,aggro:60,xp:1400,gold:[260,340],stone:2,drop:1,minR:1,tier:5,size:1.75,tint:0xff8a1a,dg:1,mid:1},
  eboss:{name:'จ้าวเพลิงนิทรา',model:'boss',lv:14,hp:12000,atk:72,spd:3.9,range:4.2,r:2.5,aggro:60,xp:3500,gold:[600,700],stone:4,drop:2,minR:2,tier:5,size:1.85,boss:true,tint:0xff3a10,dg:1}
 };
-const WAVES=[[['ehound',6]],[['egolem',3],['ehound',4]],[['eboss',1],['ehound',2]]];
-const RATES=[100,95,90,80,70,60,50,40,32,25];
+const WAVES=[[['ehound',6]],[['emid',1],['ehound',3]],[['egolem',3],['ehound',4]],[['eboss',1],['ehound',2]]];
+const DIFF=[{n:'ปกติ',lv:8,key:0,hp:1,atk:1,rew:1,lvA:0,minR:2,gt:[240,360,480],fog:0x2a0f12,c:'#e8e4f0'},{n:'ยาก',lv:13,key:1,hp:2.2,atk:1.55,rew:1.8,lvA:5,minR:2,gt:[280,400,500],fog:0x2f0a1e,c:'#6fb7ff'},{n:'นรก',lv:17,key:2,hp:3.8,atk:2.1,rew:3,lvA:9,minR:3,gt:[320,440,520],fog:0x1a0306,c:'#ff5470'}];
+const RATES=[100,95,90,80,70,60,50,40,32,25,20,16,12,9,6],MAXP=15,WARD_P=600;
 const SLOTS=['weapon','helm','armor','gloves','boots','ring','amulet'];
 const SLOTN={weapon:'อาวุธ',helm:'หมวก',armor:'เกราะ',gloves:'ถุงมือ',boots:'รองเท้า',ring:'แหวน',amulet:'สร้อยคอ'};
 const TIERN=['','สำริด','นิลเหล็ก','ผลึกฟ้า','เถ้าเพลิง','ราชันอัคคี'];
@@ -421,10 +435,10 @@ const RAR=[{n:'ธรรมดา',c:'#e8e4f0',m:1},{n:'เวทมนตร์
 const BASE={weapon:{atk:[8,18,32,50,72]},helm:{def:[3,6,10,16,23],hp:[15,35,60,95,140]},armor:{def:[6,13,22,34,48]},gloves:{def:[2,4,7,11,15],crit:[.01,.015,.02,.03,.04]},boots:{def:[3,6,10,15,21],hp:[10,25,45,70,100]},ring:{atk:[3,6,10,16,23],crit:[.01,.015,.02,.03,.04]},amulet:{hp:[25,55,95,150,220],mp:[15,30,50,80,110]}};
 const STATN={atk:'พลังโจมตี',def:'ป้องกัน',hp:'HP',mp:'MP',crit:'คริติคอล',steal:'ดูดกลืนชีวิต'};
 const CORE={
- sword:{n:'แกนดาบ',ic:'slash'},
- guard:{n:'แกนเกราะ',ic:'helm'},
- arcane:{n:'แกนเวท',ic:'halo'},
- leech:{n:'แกนดูดกลืน',ic:'whirl'}
+ sword:{n:'ผลึกคมดาบ',ic:'slash'},
+ guard:{n:'ผลึกปราการ',ic:'helm'},
+ arcane:{n:'ผลึกเวทดารา',ic:'halo'},
+ leech:{n:'ผลึกโลหิต',ic:'whirl'}
 };
 const COREK=Object.keys(CORE);
 function coreStats(c){const t=clamp(c.t||1,1,3),r=(RAR[c.r]||RAR[0]).m,o={};
@@ -463,7 +477,9 @@ const ACH=[
  {id:'ms3',n:'ผู้เชี่ยวชาญอาวุธ',d:'ความชำนาญอาวุธถึงขั้นเชี่ยวชาญ',t:'ผู้เชี่ยวชาญ',b:{crit:.03},ok:()=>msRank()>=3},
  {id:'fin',n:'ทลายฟ้า',d:'ใช้ท่าปิดฉากในร่างทลายฟ้า',t:'ผู้ทลายฟ้า',b:{atk:6,mp:40},ok:()=>P.finUsed>=1},
  {id:'frost',n:'ผู้หลอมละลายนิรันดร์',d:'ปราบราชินีหิมะนิรันดร์',t:'ผู้ทลายน้ำแข็ง',b:{hp:200,def:20},ok:()=>P.frost>=1},
- {id:'dgS',n:'พิชิตไร้ที่ติ',d:'พิชิตโพรงเถ้าอัคคีได้เกรด S',t:'เพลิงไร้เทียมทาน',b:{atk:12},ok:()=>P.dgBest==='S'}
+ {id:'dgS',n:'พิชิตไร้ที่ติ',d:'พิชิตโพรงเถ้าอัคคีได้เกรด S',t:'เพลิงไร้เทียมทาน',b:{atk:12},ok:()=>P.dgBest==='S'},
+ {id:'dgA',n:'ผู้ฝ่ากำแพงเพลิง',d:'พิชิตโพรงเถ้าอัคคีระดับยาก',t:'ผู้ฝ่ากำแพงเพลิง',b:{atk:8,def:8},ok:()=>P.dgTop>=2},
+ {id:'dgH',n:'ราชันย์เหนือเพลิงนรก',d:'พิชิตโพรงเถ้าอัคคีระดับนรก',t:'ราชันย์เหนือเพลิงนรก',b:{atk:15,hp:150},ok:()=>P.dgTop>=3}
 ];
 const MSN=['ฝึกหัด','สามัญ','ชำนาญ','เชี่ยวชาญ','ยอดฝีมือ','ปรมาจารย์','ตำนาน'],MST=[0,60,200,450,900,1600,2600];
 const msRank=()=>{let r=0;while(r<MST.length-1&&P.ms>=MST[r+1])r++;return r};
@@ -507,7 +523,7 @@ function addItem(it,quiet){if(P.inv.length>=24){const g=iprice(it);P.gold+=g;msg
 function starter(){P.eq={};P.inv=[];const w=genItem(1,'weapon');w.rar=0;w.atk=8;delete w.hp;delete w.crit;w.sock=1;w.cores=[];P.eq.weapon=w;const a=genItem(1,'armor');a.rar=0;a.def=6;delete a.hp;delete a.crit;a.sock=0;a.cores=[];P.eq.armor=a}
 
 const SAVE_KEY='aetherblade.v1';
-function saveObj(){return{ver:2,slot:P.slot,name:P.name,cls:P.cls,lv:P.lv,xp:P.xp,gold:P.gold,hpPot:P.hpPot,mpPot:P.mpPot,stones:P.stones,kills:P.kills,boss:P.boss,al:P.al,pts:P.pts,sp:P.sp,sr:P.sr,inv:P.inv,eq:P.eq,q:P.q,iid:P.iid,maxCombo:P.maxCombo,dgClear:P.dgClear,gotEpic:P.gotEpic,evWins:P.evWins,btyDone:P.btyDone,ms:P.ms,finUsed:P.finUsed,dgBest:P.dgBest,frost:P.frost,ach:P.ach,title:P.title,bty:P.bty,cores:P.cores,playing:state==='play'}}
+function saveObj(){return{ver:2,slot:P.slot,name:P.name,cls:P.cls,lv:P.lv,xp:P.xp,gold:P.gold,hpPot:P.hpPot,mpPot:P.mpPot,stones:P.stones,kills:P.kills,boss:P.boss,al:P.al,pts:P.pts,sp:P.sp,sr:P.sr,inv:P.inv,eq:P.eq,q:P.q,iid:P.iid,maxCombo:P.maxCombo,dgClear:P.dgClear,gotEpic:P.gotEpic,evWins:P.evWins,btyDone:P.btyDone,ms:P.ms,finUsed:P.finUsed,dgBest:P.dgBest,frost:P.frost,ach:P.ach,title:P.title,bty:P.bty,cores:P.cores,test:!!P.test,keys:P.keys,dgTop:P.dgTop|0,wards:P.wards|0,playing:state==='play'}}
 const ROSTER_KEY='aetherblade.roster',SLOT_KEY=id=>'aetherblade.slot.'+id,MAX_CHARS=6;
 function getRoster(){let r;try{r=JSON.parse(localStorage.getItem(ROSTER_KEY)||'null')}catch(e){r=null}
  if(!Array.isArray(r)){r=[];try{const old=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(old&&CL[old.cls]){const id='c'+Date.now().toString(36);old.slot=id;old.name=old.name||'ผู้กล้า';localStorage.setItem(SLOT_KEY(id),JSON.stringify(old));r=[{id,name:old.name,cls:old.cls,lv:old.lv|0||1,t:Date.now()}];localStorage.setItem(ROSTER_KEY,JSON.stringify(r));localStorage.removeItem(SAVE_KEY)}}catch(e){}}
@@ -515,7 +531,7 @@ function getRoster(){let r;try{r=JSON.parse(localStorage.getItem(ROSTER_KEY)||'n
 function setRoster(r){try{localStorage.setItem(ROSTER_KEY,JSON.stringify(r))}catch(e){}}
 function loadSlot(id){try{return JSON.parse(localStorage.getItem(SLOT_KEY(id))||'null')}catch(e){return null}}
 function save(){if(!P.cls||!P.slot)return;try{localStorage.setItem(SLOT_KEY(P.slot),JSON.stringify(saveObj()));const r=getRoster(),c=r.find(c=>c.id===P.slot);
- if(c){c.lv=P.lv;c.cls=P.cls;c.name=P.name;c.t=Date.now()}else r.push({id:P.slot,name:P.name,cls:P.cls,lv:P.lv,t:Date.now()});setRoster(r)}catch(e){}}
+ if(c){c.lv=P.lv;c.cls=P.cls;c.name=P.name;c.test=!!P.test;c.t=Date.now()}else r.push({id:P.slot,name:P.name,cls:P.cls,lv:P.lv,test:!!P.test,t:Date.now()});setRoster(r)}catch(e){}}
 function loadLS(){const r=getRoster().sort((a,b)=>b.t-a.t);return r[0]?loadSlot(r[0].id):null}
 
 /* ---------- audio ---------- */
@@ -720,13 +736,13 @@ const MOTES=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial
 function mkHero(c){
  const g=new THREE.Group(),b=new THREE.Group();g.add(b);
  const S=(col,o)=>new THREE.MeshStandardMaterial(Object.assign({color:col,roughness:.55},o||{}));
- const kind=c.weapon,heavy=kind==='great',mage=kind==='staff';
+ const kind=c.weapon,heavy=kind==='great',twin=kind==='twin',mage=kind==='staff',smith=kind==='hammer',elder=kind==='book';
  const PAL={great:{hair:0x2b1d1a,cloth:0x3a1f24,metal:0xc9cfdb,shoe:0x5a2a22},twin:{hair:0xe8e2f2,cloth:0x18303f,metal:0x9fb4c4,shoe:0x1f3f52},staff:{hair:0x2a2350,cloth:0x241a46,metal:0xe6d7a8,shoe:0x4a2a72}}[kind]||{hair:0x2a1f3d,cloth:0x262036,metal:0xc9cfdb,shoe:0x3a2a4a};
- const main=S(c.color,{roughness:.55,metalness:heavy?.15:.04}),cloth=S(PAL.cloth,{roughness:.85}),skin=S(0xffe1c8,{roughness:.6,emissive:0x6a3b2a,emissiveIntensity:.18}),hairM=S(PAL.hair,{roughness:.5,emissive:PAL.hair,emissiveIntensity:.12}),
-  trim=S(0xf0d06a,{metalness:.35,roughness:.35,emissive:0x3a2a08,emissiveIntensity:.28}),metal=S(PAL.metal,{metalness:.35,roughness:.32,emissive:0x1a1e2a,emissiveIntensity:.25}),shoeM=S(PAL.shoe,{roughness:.75}),glow=S(c.accent,{emissive:c.accent,emissiveIntensity:1,roughness:.35}),white=S(0xffffff,{roughness:.35});
+ const HC=c.hair??PAL.hair,main=S(c.color,{roughness:.55,metalness:heavy?.15:.04}),cloth=S(PAL.cloth,{roughness:.85}),skin=S(0xffe1c8,{roughness:.6,emissive:0x6a3b2a,emissiveIntensity:.18}),hairM=S(HC,{roughness:.5,emissive:HC,emissiveIntensity:.12}),
+  trim=S(0xf0d06a,{metalness:.35,roughness:.35,emissive:0x3a2a08,emissiveIntensity:.28}),metal=S(PAL.metal,{metalness:.35,roughness:.32,emissive:0x1a1e2a,emissiveIntensity:.25}),shoeM=S(PAL.shoe,{roughness:.75}),glow=S(c.accent,{emissive:c.accent,emissiveIntensity:1,roughness:.35}),white=S(0xffffff,{roughness:.35}),leather=S(0x4a3328,{roughness:.8}),dark=S(0x22202c,{roughness:.6});
  const add=(geo,m,x,y,z,p=b)=>put(geo,m,x,y,z,p);
  const rot=(o,x,y,z)=>{o.rotation.set(x||0,y||0,z||0);return o};
- const cyl=(rt,rb,h,s=12)=>new THREE.CylinderGeometry(rt,rb,h,s),sph=(r,w=16,h=12)=>new THREE.SphereGeometry(r,w,h);
+ const cyl=(rt,rb,h,s=12)=>new THREE.CylinderGeometry(rt,rb,h,s),sph=(r,w=16,h=12,ps=0,pl=TAU,ts=0,tl=Math.PI)=>new THREE.SphereGeometry(r,w,h,ps,pl,ts,tl);
  /* legs: short chibi legs + big shoes */
  const legL=new THREE.Group(),legR=new THREE.Group();legL.position.set(-.14,.58,0);legR.position.set(.14,.58,0);b.add(legL,legR);
  for(const l of[legL,legR]){add(cyl(.11,.09,.28,10),cloth,0,-.14,0,l);add(cyl(.1,.09,.2,10),skin,0,-.34,0,l);
@@ -736,53 +752,76 @@ function mkHero(c){
  add(cyl(.2,.16,.2,12),cloth,0,.74,0).scale.set(1,1,.8);
  add(new THREE.TorusGeometry(.18,.04,8,18),trim,0,.72,0).rotation.x=Math.PI/2;
  add(new THREE.BoxGeometry(.08,.08,.04),glow,0,.72,.18);
- if(mage){for(const s of[-1,1])rot(add(new THREE.BoxGeometry(.18,.28,.05),cloth,s*.12,.58,.14),.1,0,s*.08);add(new THREE.BoxGeometry(.18,.28,.05),cloth,0,.58,-.15).rotation.x=-.08}
+ if(mage||elder){for(let i=-1;i<=1;i++)rot(add(new THREE.BoxGeometry(.2,.34,.05),cloth,i*.12,.52,i===0?.15:.11),.1+(i===0?.04:0),0,i*.1);
+  rot(add(new THREE.BoxGeometry(.34,.34,.05),cloth,0,.52,-.15),-.08,0,0);add(new THREE.TorusGeometry(.185,.022,6,18),trim,0,.56,0).rotation.x=Math.PI/2}
  else{for(const s of[-1,1])rot(add(new THREE.BoxGeometry(.2,.24,.05),heavy?metal:cloth,s*.12,.6,.14),.15,0,s*.06);rot(add(new THREE.BoxGeometry(.28,.2,.04),cloth,0,.6,-.15),-.1,0,0)}
- if(heavy){add(new THREE.BoxGeometry(.24,.18,.08),metal,0,1.04,.2);add(new THREE.OctahedronGeometry(.05),glow,0,1.05,.25)}
+ if(smith){rot(add(new THREE.BoxGeometry(.42,.46,.06),leather,0,1,.2),.06,0,0);add(new THREE.BoxGeometry(.3,.08,.07),trim,0,.82,.235);for(const s of[-1,1])rot(add(new THREE.BoxGeometry(.07,.3,.05),leather,s*.15,1.16,.2),0,0,s*.35)}
+ if(heavy){add(new THREE.BoxGeometry(.24,.18,.08),metal,0,1.04,.2);add(new THREE.OctahedronGeometry(.05),glow,0,1.05,.25);for(const s of[-1,1])add(new THREE.BoxGeometry(.035,.34,.04),trim,s*.25,.95,.02);add(new THREE.TorusGeometry(.22,.055,8,18),S(c.cape,{roughness:.85}),0,1.3,0).rotation.x=Math.PI/2}
  else if(mage){add(new THREE.BoxGeometry(.05,.28,.03),trim,0,1,.2);add(sph(.05,8,6),glow,0,1.12,.22)}
- else{rot(add(new THREE.BoxGeometry(.05,.34,.03),S(0x6a4a3a,{roughness:.8}),0,.96,.2),0,0,.45);add(sph(.04,8,6),trim,-.06,1.02,.22)}
- /* head: big MapleStory-style chibi head */
+ else if(elder){add(new THREE.BoxGeometry(.05,.3,.03),trim,0,1,.2);add(new THREE.OctahedronGeometry(.055),glow,0,1.08,.22)}
+ else if(!smith){rot(add(new THREE.BoxGeometry(.05,.34,.03),S(0x6a4a3a,{roughness:.8}),0,.96,.2),0,0,.45);add(sph(.04,8,6),trim,-.06,1.02,.22)}
+ /* head: oversized stylized Aetherblade head */
  const head=new THREE.Group();head.position.set(0,1.72,0);b.add(head);
  add(sph(.52,24,18),skin,0,0,0,head).scale.set(1,.96, .94);
+ for(const s of[-1,1])add(sph(.09,10,8),skin,s*.5,-.04,.02,head).scale.set(.55,.9,.75);
  /* face */
- const eyeW=S(0xfafcff,{roughness:.2}),iris=S(c.accent,{emissive:c.accent,emissiveIntensity:.35,roughness:.25}),pupil=S(0x1a1630,{roughness:.2});
+ const eyeW=S(0xfafcff,{roughness:.2,emissive:0x888888,emissiveIntensity:.15}),iris=S(c.accent,{emissive:c.accent,emissiveIntensity:.55,roughness:.25}),pupil=S(0x1a1630,{roughness:.2}),brow=S(0x3a2a3a,{roughness:.7});
  for(const s of[-1,1]){
-  const eg=new THREE.Group();eg.position.set(s*.17,-.03,.43);head.add(eg);
-  const ew=add(sph(.13,16,12),eyeW,0,0,0,eg);ew.scale.set(.9,1.15,.55);
-  const ir=add(sph(.095,14,10),iris,0,-.01,.05,eg);ir.scale.set(.95,1.1,.45);
-  const pu=add(sph(.055,10,8),pupil,0,-.015,.075,eg);pu.scale.set(1,1.15,.4);
-  add(sph(.028,8,6),white,s*-.03,.04,.09,eg);add(sph(.015,8,6),white,s*.03,-.04,.085,eg);
-  rot(add(new THREE.BoxGeometry(.16,.03,.02),hairM,s*-.01,.16,.02,eg),0,0,s*-.08);
-  add(new THREE.TorusGeometry(.09,.012,6,12,Math.PI),S(0x4a3030,{roughness:.6}),0,-.11,.03,eg).rotation.x=Math.PI;
+  const eg=new THREE.Group();eg.position.set(s*.175,-.02,.432);head.add(eg);
+  const ew=add(sph(.135,16,12),eyeW,0,0,0,eg);ew.scale.set(.92,1.15,.52);
+  const ir=add(sph(.1,14,10),iris,0,-.012,.052,eg);ir.scale.set(.94,1.1,.42);
+  const pu=add(sph(.058,10,8),pupil,0,-.016,.078,eg);pu.scale.set(1,1.14,.36);
+  add(sph(.026,8,6),white,s*-.032,.046,.082,eg);add(sph(.013,8,6),white,s*.034,-.05,.078,eg);
+  rot(add(new THREE.BoxGeometry(.17,.034,.025),brow,s*.045,.165,.045,eg),0,0,s*-.12);
+  add(new THREE.TorusGeometry(.05,.011,6,10,Math.PI),S(0x4a3030,{roughness:.6}),s*-.02,-.1,.062,eg).rotation.z=Math.PI;
  }
- add(new THREE.BoxGeometry(.04,.03,.03),S(0xe8b8a8,{roughness:.7}),0,-.14,.49,head);
- add(new THREE.TorusGeometry(.05,.012,6,10,Math.PI),S(0xc07070,{roughness:.6}),0,-.24,.46,head);
- for(const s of[-1,1]){const bl=add(sph(.07,10,8),S(0xff9aa8,{transparent:true,opacity:.35,roughness:.8}),s*.28,-.16,.36,head);bl.scale.set(1,.7,.5)}
- /* hair: big chunky Maple hair */
- add(sph(.56,24,18,0,TAU,0,Math.PI*.62),hairM,0,.06,-.02,head).scale.set(1.02,1,.98);
- add(sph(.54,20,14),hairM,0,-.02,-.08,head).scale.set(1.02,.95,.96);
+ add(sph(.028,8,6),S(0xf2b6a4,{roughness:.6}),0,-.13,.487,head).scale.set(1,.8,.7);
+ add(new THREE.TorusGeometry(.055,.013,6,12,Math.PI),S(0xc07070,{roughness:.6}),0,-.205,.452,head).rotation.z=Math.PI;
+ for(const s of[-1,1]){const bl=add(sph(.07,10,8),S(0xff9aa8,{transparent:true,opacity:.32,roughness:.85}),s*.29,-.15,.362,head);bl.scale.set(1,.66,.42)}
+ /* hair: cap on the crown + back volume, face left clear */
+ add(sph(.56,24,18,0,TAU,0,Math.PI*.36),hairM,0,.06,-.02,head).scale.set(1.02,1,.98);
+ add(sph(.55,20,14,Math.PI,Math.PI),hairM,0,-.02,-.04,head).scale.set(1.03,.97,1);
  for(let i=-3;i<=3;i++)rot(add(new THREE.ConeGeometry(.11,.34,6),hairM,i*.11,.18,.34,head),.55+Math.abs(i)*.04,0,i*.16+Math.PI);
  for(const s of[-1,1]){rot(add(new THREE.ConeGeometry(.12,.42,6),hairM,s*.42,-.05,.06,head),.15,0,Math.PI+s*.22);
   rot(add(new THREE.ConeGeometry(.1,.34,6),hairM,s*.48,.05,-.12,head),-.1,0,Math.PI+s*.35)}
  if(heavy){for(let i=0;i<5;i++)rot(add(new THREE.ConeGeometry(.1,.42,6),hairM,(i-2)*.12,.28,-.18,head),-.85-.08*Math.abs(i-2),0,(i-2)*.22);
-  add(new THREE.TorusGeometry(.46,.03,6,24,Math.PI),trim,0,.16,.1,head).rotation.set(-.25,0,0)}
- else if(kind==='twin'){for(const s of[-1,1]){const pt=new THREE.Group();pt.position.set(s*.45,.12,-.12);head.add(pt);add(sph(.09,10,8),trim,0,0,0,pt);
-  for(let i=0;i<4;i++)rot(add(new THREE.ConeGeometry(.1-i*.015,.34,7),hairM,0,-.14-i*.2,-.03-i*.03,pt),Math.PI-.25+s*.08,0,s*.08);
-  rot(add(new THREE.BoxGeometry(.04,.16,.03),glow,s*-.1,.18,.42,head),0,0,s*.35)}}
- else{add(sph(.4,16,12),hairM,0,-.28,-.2,head).scale.set(1.15,1.8,.78);
-  for(let i=0;i<4;i++)rot(add(new THREE.ConeGeometry(.13-i*.018,.48,7),hairM,(i-1.5)*.14,-.72,-.24,head),Math.PI+.18,0,(i-1.5)*.1);
-  const cr=add(new THREE.TorusGeometry(.3,.022,6,24),trim,0,.28,.05,head);cr.rotation.x=Math.PI/2+.2;add(new THREE.OctahedronGeometry(.07),glow,0,.32,.28,head)}
+  add(new THREE.TorusGeometry(.46,.03,6,24,Math.PI),trim,0,.16,.1,head).rotation.set(-.25,0,0);add(new THREE.OctahedronGeometry(.055),glow,0,.4,.41,head)}
+ else if(twin){for(const s of[-1,1]){const pt=new THREE.Group();pt.position.set(s*.45,.12,-.12);head.add(pt);add(sph(.1,10,8),hairM,0,.02,0,pt);add(sph(.09,10,8),trim,0,-.02,0,pt);
+   for(let i=0;i<4;i++)rot(add(new THREE.ConeGeometry(.1-i*.015,.34,7),hairM,0,-.14-i*.2,-.03-i*.03,pt),Math.PI-.25+s*.08,0,s*.08);
+   rot(add(new THREE.BoxGeometry(.04,.16,.03),glow,s*-.1,.18,.42,head),0,0,s*.35)}
+  add(new THREE.BoxGeometry(.1,.13,.08),leather,.22,.7,.08,b)}
+ else if(mage){add(sph(.4,16,12),hairM,0,-.28,-.2,head).scale.set(1.15,1.8,.78);
+   for(let i=0;i<4;i++)rot(add(new THREE.ConeGeometry(.13-i*.018,.48,7),hairM,(i-1.5)*.14,-.72,-.24,head),Math.PI+.18,0,(i-1.5)*.1);
+   const cr=add(new THREE.TorusGeometry(.3,.022,6,24),trim,0,.28,.05,head);cr.rotation.x=Math.PI/2+.2;add(new THREE.OctahedronGeometry(.07),glow,0,.32,.28,head)}
+ else if(smith){
+   rot(add(new THREE.ConeGeometry(.2,.5,7),hairM,0,-.47,.28,head),Math.PI,0,0);
+   for(const s of[-1,1]){rot(add(new THREE.ConeGeometry(.1,.32,6),hairM,s*.19,-.4,.24,head),Math.PI,0,s*.15);rot(add(new THREE.BoxGeometry(.13,.04,.05),hairM,s*.075,-.172,.492,head),0,0,-s*.16);rot(add(new THREE.ConeGeometry(.1,.3,6),hairM,s*.44,.12,.02,head),0,0,s*1.9)}
+   for(const s of[-1,1]){const rim=rot(add(new THREE.TorusGeometry(.105,.032,6,16),trim,s*.17,.36,.44,head),-.3,0,0);add(new THREE.CylinderGeometry(.085,.085,.04,12),S(0x9fe4ff,{emissive:0x3fc4ff,emissiveIntensity:.55,roughness:.15}),s*.17,.352,.455,head).rotation.x=Math.PI/2-.3}
+   add(new THREE.BoxGeometry(.13,.05,.05),dark,0,.37,.455,head)
+ }
+ else if(elder){
+   add(sph(.4,14,10),hairM,0,-.1,-.2,head).scale.set(1.1,.85,.7);
+   rot(add(new THREE.ConeGeometry(.2,.72,7),hairM,0,-.6,.27,head),Math.PI,0,0);
+   for(const s of[-1,1]){rot(add(new THREE.ConeGeometry(.09,.4,6),hairM,s*.2,-.45,.22,head),Math.PI,0,s*.12);rot(add(new THREE.BoxGeometry(.15,.04,.05),hairM,s*.08,-.172,.492,head),0,0,-s*.15)}
+   for(const s of[-1,1])add(new THREE.TorusGeometry(.105,.016,6,16),trim,s*.175,-.02,.548,head);
+   add(new THREE.BoxGeometry(.07,.02,.02),trim,0,-.02,.555,head);
+   const hat=new THREE.Group();hat.position.set(0,.36,-.02);hat.rotation.x=-.1;head.add(hat);
+   add(new THREE.CylinderGeometry(.55,.58,.065,18),cloth,0,0,0,hat);
+   add(new THREE.CylinderGeometry(.055,.36,.52,14),cloth,0,.29,0,hat);
+   add(new THREE.TorusGeometry(.345,.032,6,20),trim,0,.06,0,hat).rotation.x=Math.PI/2;
+   add(new THREE.OctahedronGeometry(.075),glow,0,.14,.33,hat)
+ }
  /* shoulders / outfit bits */
- for(const s of[-1,1]){if(heavy){const p=new THREE.Group();p.position.set(s*.38,1.2,0);b.add(p);add(sph(.18,12,10),metal,0,0,0,p).scale.set(1.1,.75,1);add(sph(.18,12,10),trim,0,-.03,0,p).scale.set(1.15,.28,1.08)}
-  else if(mage){add(sph(.14,12,10),main,s*.34,1.18,0).scale.set(1,.55,1);add(new THREE.TorusGeometry(.13,.02,6,16),trim,s*.34,1.16,0).rotation.x=Math.PI/2}
+ for(const s of[-1,1]){if(heavy||smith){const p=new THREE.Group();p.position.set(s*.38,1.2,0);b.add(p);add(sph(.18,12,10),metal,0,0,0,p).scale.set(1.1,.75,1);add(sph(.18,12,10),trim,0,-.03,0,p).scale.set(1.15,.28,1.08)}
+  else if(mage||elder){add(sph(.14,12,10),main,s*.34,1.18,0).scale.set(1,.55,1);add(new THREE.TorusGeometry(.13,.02,6,16),trim,s*.34,1.16,0).rotation.x=Math.PI/2}
   else{add(sph(.12,10,8),cloth,s*.33,1.18,0).scale.set(1,.6,1)}}
- if(kind==='twin'){add(new THREE.TorusGeometry(.11,.05,8,16),S(c.accent,{roughness:.7}),0,1.22,0).rotation.x=Math.PI/2;for(const s of[0,1])rot(add(new THREE.BoxGeometry(.12,.45,.03),S(c.accent,{roughness:.7}),-.08+s*.1,.96,-.2),.25,0,.08-s*.1)}
+ if(twin){add(new THREE.TorusGeometry(.11,.05,8,16),S(c.accent,{roughness:.7}),0,1.22,0).rotation.x=Math.PI/2;for(const s of[0,1])rot(add(new THREE.BoxGeometry(.12,.45,.03),S(c.accent,{roughness:.7}),-.08+s*.1,.96,-.2),.25,0,.08-s*.1)}
  /* cape */
  const capeM=S(c.cape,{roughness:.9,side:THREE.DoubleSide}),capeG=new THREE.Group();capeG.position.set(0,1.2,-.18);b.add(capeG);
  if(kind!=='twin')for(let i=-1;i<=1;i++)rot(add(new THREE.PlaneGeometry(.24,1.05),capeM,i*.2,-.52,-Math.abs(i)*.03,capeG),.1,i*.22,0);
  /* arms: short rounded arms */
  const arm=x=>{const a=new THREE.Group();a.position.set(x,1.14,0);b.add(a);
-  add(cyl(.085,.075,.26,10),mage?main:cloth,0,-.13,0,a);
+  add(cyl(.085,.075,.26,10),(mage||elder)?main:cloth,0,-.13,0,a);
   add(cyl(.085,.08,.24,10),heavy?metal:cloth,0,-.38,0,a);
   add(sph(.085,10,8),skin,0,-.56,0,a);const h=new THREE.Group();h.position.set(0,-.58,0);a.add(h);return[a,h]};
  const[armR,hR]=arm(.4),[armL,hL]=arm(-.4);
@@ -797,8 +836,13 @@ function mkHero(c){
  if(mage){add(cyl(.04,.05,2.1,8),grip,0,.32,0,hR);for(const y of[-.35,.35])add(new THREE.TorusGeometry(.05,.014,6,12),trim,0,y,0,hR).rotation.x=Math.PI/2;
   add(sph(.16,14,12),wmat,0,1.5,0,hR);const t=add(new THREE.TorusGeometry(.28,.024,6,24),trim,0,1.5,0,hR);t.rotation.x=Math.PI/2;const t2=add(new THREE.TorusGeometry(.22,.014,6,24),glow,0,1.5,0,hR);t2.rotation.y=Math.PI/2;
   for(const s of[-1,1])rot(add(new THREE.ConeGeometry(.05,.28,5),trim,s*.23,1.43,0,hR),0,0,-s*.5)}
- if(kind==='hammer'){add(cyl(.05,.05,.9,6),grip,0,.1,.2,hR).rotation.x=Math.PI/2;add(new THREE.BoxGeometry(.32,.28,.28),metal,0,0,.68,hR)}
- if(kind==='book'){add(new THREE.BoxGeometry(.36,.44,.1),S(0x3a5a8a),0,.1,.15,hR);add(new THREE.BoxGeometry(.38,.05,.11),trim,0,.33,.15,hR)}
+ if(smith){add(cyl(.055,.055,1.15,7),grip,0,.15,.32,hR).rotation.x=Math.PI/2;add(sph(.085,8,6),trim,0,0,.5,hR);
+  add(new THREE.BoxGeometry(.46,.36,.36),metal,0,0,.86,hR);add(new THREE.BoxGeometry(.5,.1,.4),trim,0,0,.86,hR);add(new THREE.BoxGeometry(.12,.4,.4),trim,0,0,.86,hR);
+  for(const s of[-1,1])add(new THREE.OctahedronGeometry(.08),glow,s*.25,0,.86,hR);add(new THREE.BoxGeometry(.26,.2,.03),glow,0,0,.695,hR);add(new THREE.BoxGeometry(.26,.2,.03),glow,0,0,1.025,hR)}
+ if(elder){const blue=S(0x3f6ea8,{roughness:.6}),page=S(0xf2ead6,{roughness:.85});
+  add(new THREE.BoxGeometry(.36,.46,.09),page,0,.12,.16,hR);add(new THREE.BoxGeometry(.42,.52,.03),blue,0,.12,.1,hR);add(new THREE.BoxGeometry(.42,.52,.03),blue,0,.12,.215,hR);
+  add(new THREE.BoxGeometry(.055,.52,.15),trim,-.21,.12,.157,hR);add(new THREE.OctahedronGeometry(.075),glow,0,.12,.255,hR);
+  for(const s of[-1,1])add(new THREE.BoxGeometry(.06,.06,.07),trim,s*.2,-.16,.157,hR);add(new THREE.BoxGeometry(.44,.05,.04),trim,0,.39,.215,hR)}
  /* floating motes around mage */
  const orb=new THREE.Group();orb.position.y=1.2;g.add(orb);
  if(mage)for(let i=0;i<3;i++){const o=new THREE.Mesh(new THREE.OctahedronGeometry(.07),glow);o.position.set(Math.cos(i*TAU/3)*.75,Math.sin(i)*.2,Math.sin(i*TAU/3)*.75);orb.add(o)}
@@ -810,22 +854,104 @@ function mkHero(c){
 function mkMob(k){
  const g=new THREE.Group(),b=new THREE.Group();g.add(b);
  const add=(geo,m,x,y,z)=>put(geo,m,x,y,z,b);
- const eye=M(0x111111,{emissive:0xfff3a0,emissiveIntensity:1});
- if(k==='moss'){const s=add(new THREE.SphereGeometry(.7,10,8),M(0x6fcf6a),0,.55,0);s.scale.set(1,.8,1);add(new THREE.ConeGeometry(.35,.55,6),M(0xb07be0),0,1.15,0);add(new THREE.SphereGeometry(.09,6,5),eye,-.22,.68,.6);add(new THREE.SphereGeometry(.09,6,5),eye,.22,.68,.6)}
- if(k==='hound'){const f=M(0x6e4766),dk=M(0x3e2638),sp=M(0xe0c87a);add(new THREE.BoxGeometry(.8,.7,1.6),f,0,.95,0);add(new THREE.BoxGeometry(.6,.55,.75),f,0,1.2,.95);add(new THREE.BoxGeometry(.32,.22,.4),dk,0,1.05,1.45);
-  const e=M(0x111111,{emissive:0xffd23a,emissiveIntensity:1.2});add(new THREE.SphereGeometry(.07,5,4),e,-.17,1.32,1.32);add(new THREE.SphereGeometry(.07,5,4),e,.17,1.32,1.32);
-  for(let i=0;i<4;i++){const c=add(new THREE.ConeGeometry(.12,.5,5),sp,0,1.5,-.55+i*.35);c.rotation.x=-.4}
-  for(const[x,z]of[[-.3,.55],[.3,.55],[-.3,-.55],[.3,-.55]])add(new THREE.BoxGeometry(.2,.7,.2),dk,x,.35,z);
-  const t=add(new THREE.ConeGeometry(.1,.7,5),sp,0,1.1,-.95);t.rotation.x=-2}
- if(k==='golem'){const s=M(0x67788f),cr=M(0x7ef3ff,{emissive:0x3fd8ff,emissiveIntensity:.9,roughness:.3});add(new THREE.DodecahedronGeometry(.85,0),s,0,1.8,0);add(new THREE.DodecahedronGeometry(.45,0),s,0,2.85,.1);
-  add(new THREE.SphereGeometry(.08,5,4),cr,-.15,2.9,.5);add(new THREE.SphereGeometry(.08,5,4),cr,.15,2.9,.5);
-  for(const x of[-1.05,1.05]){add(new THREE.BoxGeometry(.45,1.2,.45),s,x,1.65,0);add(new THREE.DodecahedronGeometry(.38,0),s,x,.92,.1);add(new THREE.BoxGeometry(.45,.95,.5),s,x*.38,.47,0)}
-  for(const[x,y,z,sc]of[[-.6,2.5,-.3,.7],[.6,2.6,-.3,.8],[0,2.3,-.75,1]]){const o=add(new THREE.OctahedronGeometry(.3*sc,0),cr,x,y,z);o.scale.y=2.2}}
- if(k==='boss'){const s=M(0x3b3038),em=M(0xff7a2f,{emissive:0xff5a1a,emissiveIntensity:1.3});
-  add(new THREE.BoxGeometry(1.6,1.6,1),s,0,2.4,0);add(new THREE.OctahedronGeometry(.35,0),em,0,2.5,.53);add(new THREE.DodecahedronGeometry(.55,0),s,0,3.65,.05);
-  add(new THREE.SphereGeometry(.09,5,4),em,-.2,3.7,.5);add(new THREE.SphereGeometry(.09,5,4),em,.2,3.7,.5);
-  for(const x of[-1,1]){const h=add(new THREE.ConeGeometry(.12,.7,5),em,x*.32,4.15,0);h.rotation.z=-x*.5;add(new THREE.BoxGeometry(.55,1.8,.55),s,x*1.15,2.3,0);add(new THREE.BoxGeometry(.6,1.5,.7),s,x*.48,.75,0);const sp=add(new THREE.ConeGeometry(.22,.8,5),em,x*1.05,3.35,0);sp.rotation.z=-x*.6}
-  add(new THREE.BoxGeometry(.22,.45,3.2),em,1.15,1.35,1.3);add(new THREE.BoxGeometry(.6,.2,.2),s,1.15,1.35,-.2)}
+ if(k==='moss'){
+  const sl=M(0x6fcf6a,{roughness:.38,emissive:0x16401c,emissiveIntensity:.35}),lt=M(0xa9e89a,{roughness:.5,emissive:0x2a5a2a,emissiveIntensity:.25}),lf=M(0x4bb35a,{roughness:.5,emissive:0x104018,emissiveIntensity:.3}),ey=M(0x10201a,{roughness:.12}),wh=M(0xffffff,{emissive:0xffffff,emissiveIntensity:.55,roughness:.2}),pk=M(0xff9ab0,{roughness:.6}),mo=M(0x123020,{roughness:.4}),dew=M(0xd8ffe8,{emissive:0x7dffc0,emissiveIntensity:.9,roughness:.2});
+  add(new THREE.SphereGeometry(.72,14,10),sl,0,.58,0).scale.set(1,.78,1);
+  add(new THREE.SphereGeometry(.46,12,8),lt,0,.33,.6).scale.set(.8,.46,.28);
+  for(const s of[-1,1]){
+   add(new THREE.SphereGeometry(.115,8,6),ey,s*.23,.66,.665).scale.set(1,1.3,.6);
+   add(new THREE.SphereGeometry(.036,6,4),wh,s*.252,.70,.728).scale.set(1,1,.5);
+   add(new THREE.SphereGeometry(.085,8,6),pk,s*.4,.5,.585).scale.set(1,.55,.22);
+  }
+  add(new THREE.TorusGeometry(.075,.02,6,10,Math.PI),mo,0,.47,.70).rotation.z=Math.PI;
+  add(new THREE.CylinderGeometry(.035,.045,.3,6),lf,0,1.2,0).rotation.z=.08;
+  for(const s of[-1,1]){const l=add(new THREE.SphereGeometry(.2,8,6),lf,s*.17,1.31,0);l.scale.set(1.25,.24,.62);l.rotation.z=-s*.42}
+  add(new THREE.OctahedronGeometry(.075,0),dew,0,1.45,0);
+ }
+ if(k==='hound'){
+  const f=M(0x6e4766,{roughness:.8}),dk=M(0x3a2436,{roughness:.8}),lt=M(0x9a6d92,{roughness:.75}),sp=M(0xe6c56e,{roughness:.45,emissive:0x6a4712,emissiveIntensity:.28}),dk2=M(0x2a1a28,{roughness:.4}),e=M(0x180f16,{emissive:0xffc23a,emissiveIntensity:1.35,roughness:.2}),wh=M(0xfff6e0,{emissive:0xfff0c0,emissiveIntensity:.8,roughness:.2});
+  add(new THREE.SphereGeometry(.52,12,9),f,0,.86,-.12).scale.set(1,.88,1.58);
+  add(new THREE.SphereGeometry(.34,10,8),lt,0,.9,.56).scale.set(1,.95,.66);
+  add(new THREE.SphereGeometry(.4,12,9),f,0,1.25,.62).scale.set(1.06,.95,.95);
+  add(new THREE.SphereGeometry(.2,10,7),lt,0,1.12,1.0).scale.set(1,.72,1.05);
+  add(new THREE.SphereGeometry(.065,7,5),dk2,0,1.18,1.19).scale.set(1,.8,.7);
+  add(new THREE.BoxGeometry(.13,.025,.03),dk2,0,1.055,1.19);
+  for(const s of[-1,1]){
+   add(new THREE.SphereGeometry(.085,8,6),e,s*.19,1.31,.955).scale.set(1,1.22,.55);
+   add(new THREE.SphereGeometry(.036,6,4),wh,s*.21,1.345,.993).scale.set(1,1,.45);
+   const er=add(new THREE.ConeGeometry(.16,.38,4),f,s*.27,1.72,.5);er.rotation.set(-.08,0,-s*.22);
+   const ei=add(new THREE.ConeGeometry(.09,.22,4),lt,s*.272,1.71,.575);ei.rotation.set(-.08,0,-s*.22);
+  }
+  for(const[x,y,z,r,h,rx]of[[0,1.42,-.66,.12,.42,-.8],[0,1.55,-.26,.14,.46,-.62],[0,1.52,.14,.12,.38,-.48]]){const t=add(new THREE.ConeGeometry(r,h,5),sp,x,y,z);t.rotation.x=rx}
+  for(const[x,z]of[[-.28,.38],[.28,.38],[-.28,-.62],[.28,-.62]])add(new THREE.CylinderGeometry(.105,.13,.56,6),dk,x,.28,z);
+  add(new THREE.ConeGeometry(.17,.62,6),f,0,1.24,-1.1).rotation.x=-1.15;
+  add(new THREE.OctahedronGeometry(.09,0),sp,0,1.42,-1.45).scale.set(1,1.35,1);
+ }
+ if(k==='golem'){
+  const s=M(0x67788f,{roughness:.85}),d=M(0x4a5a70,{roughness:.85}),cr=M(0x8ef4ff,{emissive:0x3fd8ff,emissiveIntensity:1.1,roughness:.25,metalness:.1}),ey=M(0xdffcff,{emissive:0x7feaff,emissiveIntensity:1.5,roughness:.2});
+  add(new THREE.DodecahedronGeometry(.95,0),s,0,1.62,0).scale.set(1.08,1.05,.95);
+  add(new THREE.OctahedronGeometry(.24,0),cr,0,1.7,.58);
+  add(new THREE.DodecahedronGeometry(.46,0),s,0,2.72,.1).scale.set(1.12,.92,.98);
+  add(new THREE.BoxGeometry(.62,.12,.22),d,0,2.87,.46);
+  add(new THREE.BoxGeometry(.36,.14,.24),d,0,2.54,.44);
+  for(const s2 of[-1,1])add(new THREE.SphereGeometry(.08,7,5),ey,s2*.16,2.74,.48);
+  for(const s2 of[-1,1]){
+   add(new THREE.DodecahedronGeometry(.4,0),d,s2*.98,2.28,0).scale.set(1.05,.9,1);
+   add(new THREE.BoxGeometry(.42,.85,.44),s,s2*1.04,1.68,0);
+   add(new THREE.DodecahedronGeometry(.42,0),d,s2*1.06,.95,.1).scale.set(1.05,.95,1.02);
+   add(new THREE.BoxGeometry(.48,.72,.55),d,s2*.42,.42,0);
+   add(new THREE.BoxGeometry(.58,.24,.78),s,s2*.42,.12,.1);
+  }
+  for(const[x,y,z,r,sy,rz]of[[0,2.55,-.68,.32,2.4,0],[-.58,2.6,-.45,.25,2.2,.28],[.58,2.66,-.42,.27,2.2,-.26]]){const c=add(new THREE.OctahedronGeometry(r,0),cr,x,y,z);c.scale.set(.9,sy,.9);c.rotation.z=rz}
+  for(const s2 of[-1,1]){const c=add(new THREE.OctahedronGeometry(.16,0),cr,s2*1.04,2.78,-.06);c.scale.set(.9,2.1,.9);c.rotation.z=-s2*.3}
+  add(new THREE.OctahedronGeometry(.12,0),cr,0,3.22,.04).scale.set(.9,1.5,.9);
+ }
+ if(k==='boss'){
+  const s=M(0x3b3038,{roughness:.6,metalness:.15}),d=M(0x231b22,{roughness:.8}),em=M(0xff7a2f,{emissive:0xff5a1a,emissiveIntensity:1.35,roughness:.35}),ey=M(0xfff0a8,{emissive:0xffd36b,emissiveIntensity:1.7,roughness:.2}),cg=M(0x1c141c,{roughness:.85,side:THREE.DoubleSide});
+  add(new THREE.BoxGeometry(1.15,.42,.8),d,0,1.48,0);
+  add(new THREE.BoxGeometry(1.55,1.3,1.0),s,0,2.32,0);
+  add(new THREE.OctahedronGeometry(.3,0),em,0,2.5,.5);
+  for(const sx of[-1,1])add(new THREE.BoxGeometry(.1,.56,.06),em,sx*.38,2.2,.5).rotation.z=sx*.42;
+  for(const sx of[-1,1]){
+   add(new THREE.DodecahedronGeometry(.48,0),d,sx*.95,2.86,0).scale.set(1.15,.85,1.05);
+   add(new THREE.ConeGeometry(.13,.58,5),em,sx*1.05,3.32,0).rotation.z=-sx*.4;
+   add(new THREE.OctahedronGeometry(.11,0),em,sx*1.2,2.86,.4);
+  }
+  add(new THREE.BoxGeometry(.56,.26,.52),d,0,3.03,.04);
+  add(new THREE.DodecahedronGeometry(.44,0),s,0,3.46,.1).scale.set(1.05,1,.98);
+  for(const sx of[-1,1]){const h=add(new THREE.ConeGeometry(.13,.72,5),em,sx*.33,3.92,-.02);h.rotation.z=-sx*.55;h.rotation.x=-.12}
+  for(const sx of[-1,1])add(new THREE.SphereGeometry(.08,7,5),ey,sx*.17,3.52,.47);
+  add(new THREE.BoxGeometry(.3,.06,.06),em,0,3.28,.49);
+  add(new THREE.PlaneGeometry(1.45,2.0),cg,0,2.25,-.62).rotation.x=.14;
+  for(const sx of[-1,1]){
+   add(new THREE.BoxGeometry(.46,.78,.48),d,sx*1.28,2.48,0);
+   add(new THREE.BoxGeometry(.58,.72,.62),s,sx*1.3,1.8,.06);
+   add(new THREE.DodecahedronGeometry(.36,0),d,sx*1.3,1.36,.12);
+   add(new THREE.OctahedronGeometry(.12,0),em,sx*1.3,1.36,.4);
+   add(new THREE.BoxGeometry(.5,.72,.56),d,sx*.42,.98,0);
+   add(new THREE.BoxGeometry(.58,.74,.64),s,sx*.42,.42,.05);
+   add(new THREE.BoxGeometry(.64,.22,.86),d,sx*.42,.11,.16);
+   add(new THREE.OctahedronGeometry(.11,0),em,sx*.42,.92,.37);
+  }
+  add(new THREE.BoxGeometry(.18,.18,.64),d,1.3,1.36,-.2);
+  add(new THREE.BoxGeometry(.7,.28,.22),d,1.3,1.36,.26);
+  add(new THREE.BoxGeometry(.24,.5,2.7),em,1.3,1.22,1.73);
+  add(new THREE.BoxGeometry(.1,.2,2.7),d,1.3,1.5,1.73);
+ }
+ if(k==='mid'){const rk=M(0x261b24,{roughness:.75}),rk2=M(0x3a2a32,{roughness:.7}),em=M(0xff7a1f,{emissive:0xff5514,emissiveIntensity:1.35,roughness:.35}),ey=M(0xfff0a8,{emissive:0xffd36b,emissiveIntensity:1.6}),dk=M(0x161018,{roughness:.8});
+  add(new THREE.DodecahedronGeometry(.86,0),rk,0,1.6,0).scale.set(1.02,1.12,.9);
+  add(new THREE.OctahedronGeometry(.3,0),em,0,1.72,.62);
+  add(new THREE.BoxGeometry(.78,.1,.06),em,0,1.2,.6);add(new THREE.BoxGeometry(.5,.08,.06),em,.14,2.16,.55).rotation.z=.5;add(new THREE.BoxGeometry(.34,.07,.06),em,-.3,1.98,.62).rotation.z=-.4;
+  for(const s of[-1,1]){add(new THREE.DodecahedronGeometry(.4,0),rk2,s*.92,2.28,0).scale.set(1.05,.9,1);add(new THREE.ConeGeometry(.16,.6,5),em,s*.98,2.7,0).rotation.z=-s*.55;
+   add(new THREE.BoxGeometry(.4,.9,.42),rk,s*1.02,1.62,0);add(new THREE.DodecahedronGeometry(.4,0),rk2,s*1.08,.98,.12);add(new THREE.OctahedronGeometry(.14,0),em,s*1.1,1.22,.44);
+   add(new THREE.BoxGeometry(.48,.92,.54),rk,s*.4,.52,0);add(new THREE.BoxGeometry(.56,.26,.78),dk,s*.4,.13,.12)}
+  add(new THREE.DodecahedronGeometry(.44,0),rk,0,2.86,.12).scale.set(1.05,.95,.98);
+  add(new THREE.BoxGeometry(.2,.07,.06),ey,-.17,2.94,.52);add(new THREE.BoxGeometry(.2,.07,.06),ey,.17,2.94,.52);
+  add(new THREE.BoxGeometry(.3,.06,.06),em,0,2.7,.5);
+  for(const s of[-1,1]){add(new THREE.ConeGeometry(.12,.62,5),rk2,s*.34,3.2,.06).rotation.z=-s*.5;add(new THREE.ConeGeometry(.07,.3,5),ey,s*.52,3.42,.06).rotation.z=-s*.85}
+  add(new THREE.DodecahedronGeometry(.28,0),em,0,2.2,-.62).scale.set(1,1.35,.8);add(new THREE.ConeGeometry(.1,.34,5),em,-.2,2.55,-.6);add(new THREE.ConeGeometry(.1,.3,5),em,.2,2.5,-.6);
+  add(new THREE.CylinderGeometry(.06,.07,1.9,7),dk,1.25,1.95,.1);
+  add(new THREE.BoxGeometry(.78,.55,.55),rk,1.25,2.95,.1);add(new THREE.BoxGeometry(.8,.12,.57),em,1.25,2.95,.1);add(new THREE.OctahedronGeometry(.2,0),em,1.25,2.95,.42);add(new THREE.BoxGeometry(.84,.1,.59),rk2,1.25,2.62,.1);add(new THREE.BoxGeometry(.84,.1,.59),rk2,1.25,3.28,.1)}
  return{g,b};
 }
 
@@ -887,7 +1013,7 @@ function place(el,x,y,z,show){if(!show){el.style.visibility='hidden';return}cons
 /* ---------- mobs ---------- */
 const MOB=[];
 function spawnMob(k,hx,hz,dg,od){const d=od||MOBS[k],{g,b}=mkMob(d.model);g.scale.setScalar(d.size);scene.add(g);
- const mats=[];g.traverse(o=>{if(o.material&&o.material.emissive){if(d.tint){o.material.color.lerp(new THREE.Color(d.tint),.4);if(o.material.emissiveIntensity<.5){o.material.emissive.setHex(d.tint);o.material.emissiveIntensity=.25}}mats.push({m:o.material,e:o.material.emissive.clone(),i:o.material.emissiveIntensity})}});
+ const mats=[],seen=new Set(),tc=d.tint?new THREE.Color(d.tint):null;g.traverse(o=>{if(o.material&&o.material.emissive&&!seen.has(o.material)){seen.add(o.material);const m=o.material;if(tc){m.color.lerp(tc,.4);if(m.emissive.getHex()!==0)m.emissive.copy(tc)}mats.push({m,e:m.emissive.clone(),i:m.emissiveIntensity})}});
  const e={k,def:d,g,b,mats,hx,hz,x:hx,z:hz,y:0,face:rr(0,TAU),hp:d.hp,state:dg?'chase':'idle',wt:0,wx:hx,wz:hz,acd:1,wind:0,slow:0,flash:0,dead:false,respawn:0,deathT:0,sp:6,ph:rr(0,9),dg:!!dg,vx:0,vz:0,kb:0,atkT:0,enraged:false};
  g.traverse(o=>o.userData.mob=e);MOB.push(e);return e}
 function placeRing(k,n,d0,d1){seed=k.length*97+n;let made=0,tries=0;while(made<n&&tries<500){tries++;const a=rnd()*TAU,d=d0+rnd()*(d1-d0),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x-LAIR.x,z-LAIR.z)<22||Math.hypot(x-PORTAL.x,z-PORTAL.z)<9)continue;spawnMob(k,x,z);made++}}
@@ -926,11 +1052,13 @@ function killMob(e){
  const loot=[`+${g} ทอง`];
  if(Math.random()<.25){P.hpPot++;loot.push('ยา HP')}
  if(Math.random()<.15){P.mpPot++;loot.push('ยา MP')}
+ {const kd=d.boss&&!d.dg?1:(!d.dg&&d.lv>=13&&Math.random()<.04?1:0);if(kd){P.keys+=kd;loot.push('ตราเถ้าถ่าน');lootBeam(e.x,e.z,'#ff8a3a')}}
+ if(d.mid){bigText('ผู้คุมประตูลาวาพ่ายแพ้!',1.4);shakeT=Math.max(shakeT,.4)}
  const stn=d.stone>=1?d.stone:(Math.random()<d.stone?1:0);if(stn){P.stones+=stn;loot.push(`หินตีบวก ×${stn}`)}
  const nItems=d.drop>=1?d.drop:(Math.random()<d.drop?1:0);
  for(let i=0;i<nItems;i++){const it=genItem(d.tier,null,d.minR||0);if(it.rar>=2)lootBeam(e.x,e.z,RAR[it.rar].c);if(addItem(it,true))loot.push(`${RAR[it.rar].n}: ${iname(it)}`)}
  const coreN=(d.boss?2:0)+(Math.random()<(d.dg?.3:d.tier>=3?.12:.06)?1:0);
- for(let i=0;i<coreN;i++){const c=genCore(clamp(Math.ceil(d.tier/2),1,3),d.boss?1:0);if(P.cores.length>=12){P.gold+=40;loot.push('แกนพลังเต็ม +40 ทอง')}else{P.cores.push(c);loot.push(`แกน: ${coreName(c)}`);if(c.r>=2)lootBeam(e.x,e.z,RAR[c.r].c)}}
+ for(let i=0;i<coreN;i++){const c=genCore(clamp(Math.ceil(d.tier/2),1,3),d.boss?1:0);if(P.cores.length>=12){P.gold+=40;loot.push('ผลึกเสริมเต็ม +40 ทอง')}else{P.cores.push(c);loot.push(`ผลึก: ${coreName(c)}`);if(c.r>=2)lootBeam(e.x,e.z,RAR[c.r].c)}}
  if(P.time-KS.t<1.4)KS.n++;else KS.n=1;KS.t=P.time;if(KS.n>=3){const bx=Math.round(xp*.06*(KS.n-2));gainXp(bx);num(P.x,P.y+3,P.z,`สังหารต่อเนื่อง ×${KS.n} +${bx} EXP`,'loot')}
  sparks(e.x,e.y+1,e.z,d.tint||0x9ff6ff,d.boss?60:16,3,4,.9,2);
  loot.forEach((t,i)=>later(i*.18,()=>num(e.x,e.y+1.5,e.z,t,'loot')));
@@ -987,19 +1115,20 @@ function updMobs(dt){
 
 /* ---------- dungeon ---------- */
 let chest=null,exitP=null;
-function enterDungeon(){closeAll();setZone(0);if(P.mount)setMount(false);P.dg={wave:0,t:480,clear:false,chest:false,exit:false};P.x=DG.x;P.z=DG.z+DG.r-4;P.face=P.faceT=Math.PI;camYaw=0;P.tgt=null;P.vx=P.vz=0;camPos=null;camLook=null;endCombo();
- scene.fog.color.setHex(0x2a0f12);scene.fog.near=12;scene.fog.far=75;scene.background.setHex(0x1a0808);sky.visible=false;MOTES.visible=false;hemi.intensity=.5;
- bigText('โพรงเถ้าอัคคี');msg('ฝ่าคลื่นศัตรู 3 ระลอกภายใน 8 นาที');later(2.5,nextWave);snd(110,.8,'sawtooth',.05,55)}
-function nextWave(){const g=P.dg;if(!g)return;g.wave++;const w=WAVES[g.wave-1];bigText(`คลื่นที่ ${g.wave} / 3`,1.4);
- for(const[k,n]of w)for(let i=0;i<n;i++){const a=rr(0,TAU),r=k==='eboss'?2:rr(9,DG.r-3);spawnMob(k,DG.x+Math.cos(a)*r,DG.z+Math.sin(a)*r-(k==='eboss'?8:0),true);ringFx(DG.x+Math.cos(a)*r,DG.z+Math.sin(a)*r,2.5,0xff5a1a,.8)}}
+function enterDungeon(di=0){const D=DIFF[di];if(P.lv<D.lv||P.keys<D.key)return;P.keys-=D.key;save();closeAll();setZone(0);if(P.mount)setMount(false);P.dg={wave:0,t:600,clear:false,chest:false,exit:false,di};P.x=DG.x;P.z=DG.z+DG.r-4;P.face=P.faceT=Math.PI;camYaw=0;P.tgt=null;P.vx=P.vz=0;camPos=null;camLook=null;endCombo();
+ scene.fog.color.setHex(D.fog);scene.fog.near=12;scene.fog.far=di===2?60:75;scene.background.setHex(di===2?0x0d0204:0x1a0808);sky.visible=false;MOTES.visible=false;hemi.intensity=.5;
+ bigText(`โพรงเถ้าอัคคี · ${D.n}`);msg(`ฝ่าคลื่นศัตรู ${WAVES.length} ระลอกภายใน 10 นาที · ระวังผู้คุมประตูลาวาในคลื่นที่ 2`+(D.key?` · ใช้ตราเถ้าถ่าน ${D.key} อัน`:''));later(2.5,nextWave);snd(110,.8,'sawtooth',.05,55)}
+function nextWave(){const g=P.dg;if(!g)return;g.wave++;const w=WAVES[g.wave-1];bigText(`คลื่นที่ ${g.wave} / ${WAVES.length}`,1.4);const D=DIFF[g.di||0];
+ if(w.some(([k])=>k==='emid'))later(1.6,()=>bigText('ผู้คุมประตูลาวา ปรากฏตัว!',1.6));
+ for(const[k,n]of w)for(let i=0;i<n;i++){const big=k==='eboss'||k==='emid',a=rr(0,TAU),r=big?2:rr(9,DG.r-3),b=MOBS[k],od=D.hp===1?null:Object.assign({},b,{hp:Math.round(b.hp*D.hp),atk:Math.round(b.atk*D.atk),lv:b.lv+D.lvA,xp:Math.round(b.xp*D.rew),gold:b.gold.map(v=>Math.round(v*D.rew)),minR:Math.max(b.minR||0,k==='eboss'?D.minR:0)});spawnMob(k,DG.x+Math.cos(a)*r,DG.z+Math.sin(a)*r-(big?8:0),true,od);ringFx(DG.x+Math.cos(a)*r,DG.z+Math.sin(a)*r,2.5,0xff5a1a,.8)}}
 function updDungeon(dt){const g=P.dg;if(!g||P.dead)return;
  if(!g.clear){g.t-=dt;if(g.t<=0){msg('หมดเวลา ถูกขับออกจากโพรงเถ้าอัคคี');leaveDungeon(false);return}
-  if(g.wave>0&&!g.pending&&!MOB.some(e=>e.dg&&!e.dead)){if(g.wave<3){g.pending=true;msg(`ผ่านคลื่นที่ ${g.wave}`);later(3,()=>{if(P.dg){P.dg.pending=false;nextWave()}})}else{g.clear=true;g.chest=true;g.exit=true;P.dgClear++;const used=480-g.t;g.grade=used<=150?'S':used<=240?'A':used<=360?'B':'C';if(!P.dgBest||'SABC'.indexOf(g.grade)<'SABC'.indexOf(P.dgBest))P.dgBest=g.grade;g.used=used;bigText(`พิชิตโพรงเถ้าอัคคี! เกรด ${g.grade}`,2.4);msg(`เวลาที่ใช้ ${Math.floor(used/60)}:${String(Math.floor(used%60)).padStart(2,'0')} · เกรด ${g.grade} · รางวัลในหีบ ×${GRADE[g.grade].m}`);questProgress('dungeon');
+   if(g.wave>0&&!g.pending&&!MOB.some(e=>e.dg&&!e.dead)){if(g.wave<WAVES.length){g.pending=true;msg(`ผ่านคลื่นที่ ${g.wave}`);later(3,()=>{if(P.dg){P.dg.pending=false;nextWave()}})}else{g.clear=true;g.chest=true;g.exit=true;const prevTop=P.dgTop|0;g.first=prevTop<(g.di||0)+1;P.dgClear++;P.dgTop=Math.max(prevTop,(g.di||0)+1);const used=600-g.t,D=DIFF[g.di||0],gt=D.gt||[240,360,480];g.grade=used<=gt[0]?'S':used<=gt[1]?'A':used<=gt[2]?'B':'C';if(!P.dgBest||'SABC'.indexOf(g.grade)<'SABC'.indexOf(P.dgBest))P.dgBest=g.grade;g.used=used;save();bigText(`พิชิตโพรงเถ้าอัคคี (${D.n})! เกรด ${g.grade}`,2.4);msg(`เวลาที่ใช้ ${Math.floor(used/60)}:${String(Math.floor(used%60)).padStart(2,'0')} · เกรด ${g.grade}${g.first?' · พิชิตครั้งแรก!':''} · รางวัลในหีบ ×${GRADE[g.grade].m}`);questProgress('dungeon');
    chest=new THREE.Group();put(new THREE.BoxGeometry(1.6,1,1),M(0x8a5a2a),0,.5,0,chest);put(new THREE.BoxGeometry(1.7,.35,1.1),M(0xffc857,{metalness:.6,emissive:0xffa020,emissiveIntensity:.4}),0,1.1,0,chest);chest.position.set(DG.x,0,DG.z);scene.add(chest);
    exitP=new THREE.Mesh(new THREE.TorusGeometry(1.5,.15,8,32),BM(0x5ee6ff,1));exitP.position.set(DG.x,2.3,DG.z-14);scene.add(exitP)}}}
 }
 function openChest(){const g=P.dg;if(!g||!g.chest)return;g.chest=false;if(chest){scene.remove(chest);chest=null}
- const gm=GRADE[g.grade||'C'].m,gg=Math.round(800*gm),gs=Math.round(4*gm);P.gold+=gg;P.stones+=gs;let cn=0;for(let i=0;i<(g.grade==='S'?3:2);i++){const c=genCore(3,g.grade==='S'?1:0);if(P.cores.length<12){P.cores.push(c);cn++}}msg(`เปิดหีบสมบัติ (เกรด ${g.grade||'C'}) · +${gg} ทอง · หินตีบวก ×${gs}${cn?` · แกนพลัง ×${cn}`:''}`);for(let i=0;i<(g.grade==='S'?3:2);i++){const it=genItem(5,null,g.grade==='S'?3:2);addItem(it)}burstFx(DG.x,1,DG.z,0xffc857,3);pillarFx(DG.x,0,DG.z,0xffc857);save()}
+  const D=DIFF[g.di||0],di=g.di||0,gr=g.grade||'C',first=!!g.first,gm=GRADE[gr].m*D.rew,gg=Math.round(800*gm),gs=Math.round(4*gm);P.gold+=gg;P.stones+=gs;const kn=di===0?(first?1:0):di===1?((gr==='S'||gr==='A')?1:0):(gr==='S'?2:gr==='A'?1:0);P.keys+=kn;const wn=di;P.wards+=wn;let cn=0;for(let i=0;i<(gr==='S'?3:2)+di;i++){const c=genCore(3,di===2?2:gr==='S'||di?1:0);if(P.cores.length<12){P.cores.push(c);cn++}}msg(`เปิดหีบสมบัติ (${D.n} · เกรด ${gr}) · +${gg} ทอง · หินตีบวก ×${gs}${kn?` · ตราเถ้าถ่าน ×${kn}`:''}${wn?` · หินผนึกกำบัง ×${wn}`:''}${cn?` · ผลึกเสริม ×${cn}`:''}`);for(let i=0;i<(gr==='S'?3:2)+di;i++){const it=genItem(5,null,gr==='S'||di===2?3:2);addItem(it)}burstFx(DG.x,1,DG.z,0xffc857,3);pillarFx(DG.x,0,DG.z,0xffc857);save()}
 function leaveDungeon(win){for(const e of MOB.filter(e=>e.dg))removeMob(e);if(chest){scene.remove(chest);chest=null}if(exitP){scene.remove(exitP);exitP=null}
  P.dg=null;scene.fog.color.setHex(FOG);scene.fog.near=45;scene.fog.far=175;scene.background.setHex(0x1a1030);sky.visible=true;MOTES.visible=true;hemi.intensity=.78;
  const a=Math.atan2(-PORTAL.z,-PORTAL.x);P.x=PORTAL.x+Math.cos(a)*4;P.z=PORTAL.z+Math.sin(a)*4;P.face=P.faceT=Math.atan2(-P.x,-P.z);camYaw=P.face+Math.PI;P.tgt=null;P.vx=P.vz=0;camPos=null;camLook=null;if(win)msg('กลับสู่หุบเขาลูมารา');save()}
@@ -1069,11 +1198,11 @@ function perform(s,mult){
 function bound(x,z){if(P.dg){const dx=x-DG.x,dz=z-DG.z,l=Math.hypot(dx,dz);if(l>DG.r)return[DG.x+dx*DG.r/l,DG.z+dz*DG.r/l];return[x,z]}if(P.zone){const dx=x-Z2.x,dz=z-Z2.z,l=Math.hypot(dx,dz);return l>Z2.r?[Z2.x+dx*Z2.r/l,Z2.z+dz*Z2.r/l]:[x,z]}const l=Math.hypot(x,z);return l>99?[x*99/l,z*99/l]:[x,z]}
 function endCombo(reason){$('cbig').classList.remove('on');if(reason&&CB.on)msg(reason);CB.on=false;CB.n=0}
 function comboPop(){P.maxCombo=Math.max(P.maxCombo,CB.n);const el=$('cbig');el.innerHTML=`<b>${CB.n}</b><span>${CB.n>=20?'ไร้เทียมทาน':CB.n>=10?'สุดยอดคอมโบ':'คอมโบ'}</span>`;el.className='on t'+Math.min(3,Math.floor(CB.n/5));el.style.transform='scale(1.4)';requestAnimationFrame(()=>requestAnimationFrame(()=>el.style.transform='scale(1)'));snd(600+CB.n*40,.12,'triangle',.05)}
-function setMount(on){if(on&&(P.dead||P.busy>0||state!=='play'))return;if(on&&P.dg){msg('ใช้พาหนะในดันเจี้ยนไม่ได้');return}if(P.mount===on)return;if(on&&P.bm)setBattle(false);P.mount=on;MNT.g.visible=on;$('mtB').classList.toggle('on',on);
+function setMount(on){if(on&&(P.dead||P.busy>0||state!=='play'))return;if(on&&P.dg){msg('ใช้พาหนะในดันเจี้ยนไม่ได้');return}if(P.mount===on)return;if(on&&P.bm)setFervor(false);P.mount=on;MNT.g.visible=on;$('mtB').classList.toggle('on',on);
  burstFx(P.x,P.y+1,P.z,0x5ee6ff,on?2.2:1.2);if(on){snd(523,.2,'sine',.04,1046);msg('เรียกกวางผลึก')}else snd(400,.15,'sine',.03,200)}
 function auraCol(h){if(P.m)P.m.aura.material.color.setHex(h)}
-function setBattle(on){if(state!=='play'||P.dead)return;if(on){if(P.bm)return;if(P.mp<15){msg('MP ไม่พอสำหรับโหมดแบทเทิล');return}if(P.mount)setMount(false);P.bm=true;$('bmB')?.classList.add('on');bigText('โหมดแบทเทิล!',1.4);flash('#ff5470',.25);ringFx(P.x,P.z,3.5,0xff5470,.5);sparks(P.x,P.y+.5,P.z,0xff5470,30,5,6,.8);snd(196,.25,'sawtooth',.05,98);msg('โหมดแบทเทิล: ATK +25% · DEF +25% · คริ +6% · คูลดาวน์เร็วขึ้น แต่ใช้ยาไม่ได้และ MP ลดลงเรื่อย ๆ')}
- else{P.bm=false;$('bmB')?.classList.remove('on');ringFx(P.x,P.z,2.5,0xff9a50,.35);snd(140,.2,'sine',.04,80);msg('ออกจากโหมดแบทเทิล')}}
+function setFervor(on){if(state!=='play'||P.dead)return;if(on){if(P.bm)return;if(P.mp<15){msg('MP ไม่พอสำหรับภาวะเดือดพล่าน');return}if(P.mount)setMount(false);P.bm=true;$('bmB')?.classList.add('on');bigText('ภาวะเดือดพล่าน!',1.4);flash('#ff5470',.25);ringFx(P.x,P.z,3.5,0xff5470,.5);sparks(P.x,P.y+.5,P.z,0xff5470,30,5,6,.8);snd(196,.25,'sawtooth',.05,98);msg('ภาวะเดือดพล่าน: ATK +25% · DEF +25% · คริ +6% · คูลดาวน์เร็วขึ้น แต่ใช้ยาไม่ได้และ MP ลดลงเรื่อย ๆ')}
+ else{P.bm=false;$('bmB')?.classList.remove('on');ringFx(P.x,P.z,2.5,0xff9a50,.35);snd(140,.2,'sine',.04,80);msg('ออกจากภาวะเดือดพล่าน')}}
 function surge(){if(state!=='play'||P.dead||P.su>0)return;if(P.sg<100){msg('เกจปลุกพลังยังไม่เต็ม');return}P.sg=0;P.su=15;P.su2=false;P.fin=false;auraCol(0xffd36b);bigText('ปลุกพลังอีเธอร์!');flash('#ffd36b',.3);sparks(P.x,P.y+.5,P.z,0xffd36b,50,4,8,1,4);pillarFx(P.x,P.y,P.z,0xffd36b);ringFx(P.x,P.z,6,0xffd36b,.7);shakeT=.3;[392,523,784].forEach((f,i)=>later(i*.07,()=>snd(f,.25,'sawtooth',.04)))}
 function surge2(){if(state!=='play'||P.dead)return;if(P.su>0){if(P.su2)finisher();return}if(P.lv<10){msg('ร่างทลายฟ้าปลดล็อกที่เลเวล 10');return}if(P.sg<100){msg('เกจปลุกพลังยังไม่เต็ม');return}
  P.sg=0;P.su=20;P.su2=true;P.fin=true;auraCol(0xff4fd8);bigText('ร่างทลายฟ้า!');flash('#ff4fd8',.4);hitStop(.1);sparks(P.x,P.y+.5,P.z,0xff4fd8,80,5,10,1.2,4);msg('ดาเมจ +60% · คูลดาวน์เร็วขึ้น 2.5 เท่า · กด G (หรือแตะเกจ) เพื่อใช้ท่าปิดฉาก');
@@ -1091,7 +1220,7 @@ function dodge(){if(state!=='play'||P.dead||anyModal()||P.dodgeCd>0||P.dash)retu
  for(let k=0;k<4;k++)later(k*.04,()=>{const px=lerp(P.dash?.sx??P.x,ex,k/3),pz=lerp(P.dash?.sz??P.z,ez,k/3);sparks(px,P.y+.7,pz,CL[P.cls].accent,3,1.5,1.2,.25,2)});
  later(.2,()=>{ringFx(P.x,P.z,.8,CL[P.cls].accent,.28);sparks(P.x,P.y+.1,P.z,CL[P.cls].accent,6,1.5,.6,.3,4)});
  burstFx(P.x,P.y+1,P.z,CL[P.cls].accent,1.4);snd(700,.12,'sine',.035,1400)}
-function usePot(kind){if(state!=='play'||P.dead||P.potCd>0)return;if(P.bm){msg('ใช้ยาไม่ได้ในโหมดแบทเทิล');return}const s=st();
+function usePot(kind){if(state!=='play'||P.dead||P.potCd>0)return;if(P.bm){msg('ใช้ยาไม่ได้ในภาวะเดือดพล่าน');return}const s=st();
  if(kind==='hp'){if(P.hpPot<=0)return msg('ไม่มียา HP');P.hpPot--;const v=Math.round(s.hpMax*.4);P.hp=Math.min(s.hpMax,P.hp+v);num(P.x,P.y+2.3,P.z,'+'+v,'heal')}
  else{if(P.mpPot<=0)return msg('ไม่มียา MP');P.mpPot--;const v=Math.round(s.mpMax*.45);P.mp=Math.min(s.mpMax,P.mp+v);num(P.x,P.y+2.3,P.z,'+'+v+' MP','heal')}
  P.potCd=1;snd(880,.15,'sine',.04,1320)}
@@ -1123,7 +1252,7 @@ function updPlayer(dt){
  const cdr=(P.su>0?(P.su2?2.5:2):1)*(P.bm?1.2:1);
  for(let i=0;i<7;i++)P.cd[i]=Math.max(0,P.cd[i]-dt*cdr);P.busy-=dt;P.potCd-=dt;P.ifr-=dt;P.dodgeCd-=dt;
  if(P.su>0){P.su-=dt;if(P.su<=0){P.su=0;msg(P.su2?'ร่างทลายฟ้าคลายตัว':'พลังอีเธอร์สงบลง');P.su2=false;P.fin=false}}
- if(P.bm){P.mp-=3.2*dt;if(P.mp<=0){P.mp=0;setBattle(false);msg('MP หมด โหมดแบทเทิลสิ้นสุด')}}
+ if(P.bm){P.mp-=3.2*dt;if(P.mp<=0){P.mp=0;setFervor(false);msg('MP หมด ภาวะเดือดพล่านสิ้นสุด')}}
  const m=P.m;
  if(P.dead){m.g.rotation.z=Math.min(1.4,m.g.rotation.z+dt*3);P.vx=lerp(P.vx,0,Math.min(1,dt*6));P.vz=lerp(P.vz,0,Math.min(1,dt*6));animPlayer(dt,false);return}
  let ix=0,iy=0,moving=false;
@@ -1188,7 +1317,9 @@ function warpTo(z){closeAll();endCombo();P.tgt=null;P.chase=null;P.dash=null;P.v
 function askWarp(){if(P.lv<12){talk('ประตูวาร์ปเงาจันทร์','<p>ลมหนาวพัดออกมาจากวงแหวน แต่ประตูยังไม่ยอมรับเจ้า</p><p class="mut">ต้องการเลเวล 12 ขึ้นไป · ปลายทาง: ธารน้ำแข็งเงาจันทร์ (Lv.13–20)</p>',[{label:'ถอยออกมา',alt:1}]);return}
  talk('ประตูวาร์ปเงาจันทร์','<p>แสงสีฟ้าเย็นเยียบวนอยู่ในวงแหวน ปลายทางคือธารน้ำแข็งเงาจันทร์ทางเหนือสุด</p><p class="mut">มอนสเตอร์ Lv.13–20 · มีค่ายนักสำรวจให้พักฟื้น · บอสประจำโซนอยู่ทางเหนือ</p>',[{label:'วาร์ป',fn:()=>warpTo(1)},{label:'ไว้ก่อน',alt:1}])}
 function askDungeon(){if(P.lv<8){talk('โพรงเถ้าอัคคี','<p>ไอร้อนจากประตูแผดเผาจนเข้าไม่ได้</p><p class="mut">ต้องการเลเวล 8 ขึ้นไป</p>',[{label:'ถอยออกมา',alt:1}]);return}
- talk('โพรงเถ้าอัคคี','<p>ด้านในมีศัตรู 3 คลื่น โดยคลื่นสุดท้ายคือจ้าวเพลิงนิทรา และต้องผ่านให้ได้ภายใน 8 นาที ถ้าล้มหรือหมดเวลาจะถูกส่งกลับหมู่บ้าน</p><p class="mut">รางวัล: หีบสมบัติ (ทอง หินตีบวก และอุปกรณ์ระดับหายากขึ้นไป 2 ชิ้น)</p>',[{label:'เข้าดันเจี้ยน',fn:enterDungeon},{label:'ยังก่อน',alt:1}])}
+ const tm=v=>`${Math.floor(v/60)}:${String(v%60).padStart(2,'0')}`;
+ const rows=DIFF.map((D,i)=>{const lk=P.lv<D.lv?`ต้องการ Lv.${D.lv}`:P.keys<D.key?`ต้องใช้ตราเถ้าถ่าน ${D.key} อัน (มี ${P.keys})`:'';return`<li><b style="color:${D.c}">${D.n}</b> · Lv.${D.lv}+${D.key?` · ตรา ×${D.key}`:''} · ศัตรูแกร่งขึ้น ×${D.hp} · รางวัล ×${D.rew} · เกรด S≤${tm(D.gt[0])} A≤${tm(D.gt[1])} B≤${tm(D.gt[2])}${lk?` <span class="bad">(${lk})</span>`:''}</li>`}).join('');
+ talk('โพรงเถ้าอัคคี',`<p>ฝ่าศัตรู ${WAVES.length} คลื่นภายใน 10 นาที คลื่นที่ 2 มีผู้คุมประตูลาวา คลื่นสุดท้ายคือจ้าวเพลิงนิทรา ถ้าล้มหรือหมดเวลาจะถูกส่งกลับหมู่บ้าน (ตราที่ใช้ไปไม่คืน)</p><ul>${rows}</ul><p class="mut">ตราเถ้าถ่านในครอบครอง: ${P.keys} · หีบรางวัล: ปกติครั้งแรกคืนตรา 1 · ยาก S/A คืน 1 · นรก S คืน 2, A คืน 1 · ได้จากบอสสนามและมอนสเตอร์ Lv.13 ขึ้นไป (สุ่ม)</p>`,[...DIFF.map((D,i)=>({label:`เข้า${D.n}`,alt:P.lv<D.lv||P.keys<D.key,fn:()=>{if(P.lv<D.lv){msg(`ต้องการเลเวล ${D.lv} ขึ้นไป`);return}if(P.keys<D.key){msg(`ตราเถ้าถ่านไม่พอ ต้องใช้ ${D.key} อัน`);return}enterDungeon(i)}})),{label:'ยังก่อน',alt:1}])}
 function newBounty(){const pool=Object.keys(MOBS).filter(k=>!MOBS[k].dg&&!MOBS[k].boss&&MOBS[k].lv<=P.lv+2);const k=pool[Math.floor(Math.random()*pool.length)]||'moss',d=MOBS[k],n=Math.round(rr(6,12));
  return{k,n,c:0,taken:false,xp:Math.round(d.xp*n*1.3),gold:Math.round((d.gold[0]+d.gold[1])/2*n*1.5),stones:Math.random()<.5?1:0}}
 function ensureBty(){P.bty=P.bty.filter(b=>b&&MOBS[b.k]);while(P.bty.length<3)P.bty.push(newBounty())}
@@ -1221,15 +1352,15 @@ const svg=(d,col,cls)=>`<svg viewBox="0 0 24 24" ${cls?`class="${cls}"`:''} styl
 const hex=n=>'#'+n.toString(16).padStart(6,'0');
 function buildSkills(){if(!P.cls)return;const c=CL[P.cls],col=hex(c.accent),k=coarse;
  $('skills').innerHTML=[0,1,2,3,4,5,6].map(i=>{const s=skl(i),lk=!unlocked(i);return`<button class="sk" id="sk${i}" title="${s.name}${s.mp?` · ${s.mp} MP`:''}" aria-label="${s.name}">${svg(ICON[s.icon],i?col:'#fff')}${k?'':`<em>${i?i:'J'}</em>`}${s.mp?`<small>${s.mp}</small>`:''}<i class="cd"></i>${lk?`<i class="lk">Lv.${c.unlock[i-1]}</i>`:''}</button>`}).join('')+
-  `<button class="sk pot" id="potHp" aria-label="ยา HP">${svg(ICON.hp,'#ff6b81')}${k?'':'<em>Q</em>'}<small id="nHp"></small></button><button class="sk pot" id="potMp" aria-label="ยา MP">${svg(ICON.mp,'#6fb7ff')}${k?'':'<em>R</em>'}<small id="nMp"></small></button><button class="sk pot bm${P.bm?' on':''}" id="bmB" aria-label="โหมดแบทเทิล (X)" title="โหมดแบทเทิล (X)">${svg(ICON.bm,'#ff5470')}${k?'':'<em>X</em>'}</button>`;
+  `<button class="sk pot" id="potHp" aria-label="ยา HP">${svg(ICON.hp,'#ff6b81')}${k?'':'<em>Q</em>'}<small id="nHp"></small></button><button class="sk pot" id="potMp" aria-label="ยา MP">${svg(ICON.mp,'#6fb7ff')}${k?'':'<em>R</em>'}<small id="nMp"></small></button><button class="sk pot bm${P.bm?' on':''}" id="bmB" aria-label="ภาวะเดือดพล่าน (X)" title="ภาวะเดือดพล่าน (X)">${svg(ICON.bm,'#ff5470')}${k?'':'<em>X</em>'}</button>`;
  for(let i=0;i<7;i++)$('sk'+i).addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();useSkill(i)});
  $('potHp').addEventListener('pointerdown',e=>{e.preventDefault();usePot('hp')});$('potMp').addEventListener('pointerdown',e=>{e.preventDefault();usePot('mp')});
- $('bmB').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();setBattle(!P.bm)});
+ $('bmB').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();setFervor(!P.bm)});
 }
 let bigT=0;
 function bigText(t,dur=1.6){const el=$('bigTxt');el.textContent=t;el.style.opacity=1;el.style.transition='none';el.style.transform='translate(-50%,-50%) scale(1.25)';bigT=dur;requestAnimationFrame(()=>{el.style.transition='transform .25s';el.style.transform='translate(-50%,-50%) scale(1)'})}
 function msg(t){const el=document.createElement('div');el.textContent=t;$('log').appendChild(el);while($('log').children.length>6)$('log').firstChild.remove();setTimeout(()=>{el.style.opacity=0},5000);setTimeout(()=>el.remove(),6200)}
-function zoneName(){if(P.dg){const g=P.dg,t=Math.max(0,Math.ceil(g.t));return g.clear?`โพรงเถ้าอัคคี · พิชิตแล้ว · เกรด ${g.grade}`:`โพรงเถ้าอัคคี · คลื่น ${g.wave}/3 · ${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`}
+function zoneName(){if(P.dg){const g=P.dg,t=Math.max(0,Math.ceil(g.t));return g.clear?`โพรงเถ้าอัคคี (${DIFF[g.di||0].n}) · พิชิตแล้ว · เกรด ${g.grade}`:`โพรงเถ้าอัคคี (${DIFF[g.di||0].n}) · คลื่น ${g.wave}/${WAVES.length} · ${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`}
  if(P.zone){const d=Math.hypot(P.x-Z2.x,P.z-Z2.z);if(Math.hypot(P.x-Z2LAIR.x,P.z-Z2LAIR.z)<22)return'ลานหิมะนิรันดร์ · Lv.20';if(d<12)return'ค่ายนักสำรวจ · ปลอดภัย';if(d<40)return'ทุ่งหิมะลอย · Lv.13';if(d<62)return'ป่าสนเงาจันทร์ · Lv.15';return'หน้าผาผลึกน้ำแข็ง · Lv.17'}
  const d=Math.hypot(P.x,P.z);if(Math.hypot(P.x-LAIR.x,P.z-LAIR.z)<20)return'แท่นบูชาเถ้าธุลี · Lv.12';if(d<18.5)return'หมู่บ้านลูมารา · ปลอดภัย';if(d<46)return'ทุ่งหญ้ากระซิบ · Lv.1';if(d<70)return'ป่าหนามสนธยา · Lv.4';return'ที่ราบผลึกแตก · Lv.8'}
 let uiT=0,mmT=0;
@@ -1249,18 +1380,18 @@ function updUI(dt){
  const t=validTarget();
  if(P.tgt&&(P.tgt.dead||Math.hypot(P.tgt.x-P.x,P.tgt.z-P.z)>40))P.tgt=null;
  if(t){$('tf').hidden=false;$('tf').classList.toggle('boss',!!t.def.boss);$('tf').classList.toggle('rage',!!t.enraged);$('tName').textContent=t.def.name+(t.enraged?' · คลั่ง':'');$('tLv').textContent='Lv.'+t.def.lv;$('thpF').style.width=(Math.max(0,t.hp)/t.def.hp*100)+'%';$('thpT').textContent=`${Math.max(0,Math.ceil(t.hp))} / ${t.def.hp}`;
-  tLbl.innerHTML=`${t.def.name}<i style="width:${Math.max(0,t.hp/t.def.hp*100)}%"></i>`;place(tLbl,t.x,t.y+(t.def.model==='boss'?4.4*t.def.size:t.def.model==='golem'?3.5*t.def.size:2.1*t.def.size),t.z,true)}
+  tLbl.innerHTML=`${t.def.name}<i style="width:${Math.max(0,t.hp/t.def.hp*100)}%"></i>`;place(tLbl,t.x,t.y+(t.def.model==='boss'?4.4*t.def.size:t.def.model==='mid'?3.3*t.def.size:t.def.model==='golem'?3.5*t.def.size:2.1*t.def.size),t.z,true)}
  else{$('tf').hidden=true;place(tLbl,0,0,0,false)}
  const ow=!P.dg;
- place(fLbl,FORGE.x,2.6,FORGE.z,ow&&Math.hypot(P.x-FORGE.x,P.z-FORGE.z)<24);
- place(eLbl,ELDER.x,2.6,ELDER.z,ow&&Math.hypot(P.x-ELDER.x,P.z-ELDER.z)<26);
+ place(fLbl,FORGE.x,3.05,FORGE.z,ow&&Math.hypot(P.x-FORGE.x,P.z-FORGE.z)<24);
+ place(eLbl,ELDER.x,3.25,ELDER.z,ow&&Math.hypot(P.x-ELDER.x,P.z-ELDER.z)<26);
  place(pLbl,PORTAL.x,5.8,PORTAL.z,ow&&Math.hypot(P.x-PORTAL.x,P.z-PORTAL.z)<30);
  place(bLbl,BOARD.x,2.8,BOARD.z,ow&&!P.zone&&Math.hypot(P.x-BOARD.x,P.z-BOARD.z)<22);place(wLbl,WARP.x,5.4,WARP.z,ow&&!P.zone&&Math.hypot(P.x-WARP.x,P.z-WARP.z)<26);place(cgLbl,Z2GATE.x,5.4,Z2GATE.z,ow&&P.zone&&Math.hypot(P.x-Z2GATE.x,P.z-Z2GATE.z)<26);
  const o=anyModal()?null:nearInter(),pr=$('prompt');if(o&&!P.dead){pr.hidden=false;const tx=(coarse?'':'[E] ')+o.txt;if(pr.textContent!==tx)pr.textContent=tx}else pr.hidden=true;
  uiT-=dt;if(uiT<=0){uiT=.25;checkAch();
   const ti=ACH.find(a=>a.id===P.title);$('pName').innerHTML=(ti?`<span class="ttl">«${ti.t}»</span>`:'')+esc(P.name);
   bLbl.innerHTML=(P.bty.some(b=>b.taken&&b.c>=b.n)?'<b>?</b>':P.bty.some(b=>!b.taken)?'<b>!</b>':'')+'กระดานล่าค่าหัว';$('zone').textContent=zoneName();$('pLv').textContent='Lv.'+P.lv;
-  const w=P.eq.weapon;$('inv').innerHTML=`<span>ทอง <b>${P.gold}</b></span><span>หิน <b>${P.stones}</b></span><span>อาวุธ <b>+${w?w.plus:0}</b></span><span>ชำนาญ <b>${MSN[msRank()]}</b></span><span>กระเป๋า <b>${P.inv.length}/24</b></span>`;
+  const w=P.eq.weapon;$('inv').innerHTML=`<span>ทอง <b>${P.gold}</b></span><span>หิน <b>${P.stones}</b></span><span>ตรา <b>${P.keys}</b></span><span>ผนึก <b>${P.wards}</b></span><span>อาวุธ <b>+${w?w.plus:0}</b></span><span>ชำนาญ <b>${MSN[msRank()]}</b></span><span>กระเป๋า <b>${P.inv.length}/24</b></span>`;
   $('nHp').textContent=P.hpPot;$('nMp').textContent=P.mpPot;
   const pb=$('ptsB'),n=P.pts+P.sp;pb.hidden=!n;pb.textContent=n;
   const q=QUESTS[P.q.i];eLbl.innerHTML=(q&&P.q.s!=='active'?`<b>${P.q.s==='done'?'?':'!'}</b>`:'')+'ผู้ใหญ่บ้านเมรา';
@@ -1300,7 +1431,7 @@ function renderChar(){
   const row=(k,n,d)=>`<span><b>${n}</b> <span class="mut">${d}</span></span><b style="font-size:18px">${s[k.toUpperCase()]}</b><button data-al="${k}" ${P.pts?'':'disabled'} aria-label="เพิ่ม ${n}">+</button>`;
   B.innerHTML=`<p>แต้มสถานะคงเหลือ <b style="color:var(--gold);font-size:20px">${P.pts}</b> <span class="mut">(ได้ 3 แต้มต่อเลเวล)</span></p>
    <div class="stats">${row('str','STR',c.main==='str'?'พลังโจมตีหลัก · HP +6':'HP +6')}${row('dex','DEX',(c.main==='dex'?'พลังโจมตีหลัก · ':'')+'คริ +0.3% · DEF')}${row('int','INT',(c.main==='int'?'พลังเวทหลัก · ':'')+'MP +6')}</div>
-   <div class="derived"><div>พลังโจมตี<b>${Math.round(s.atk)}</b></div><div>ป้องกัน<b>${s.def}</b></div><div>HP สูงสุด<b>${s.hpMax}</b></div><div>MP สูงสุด<b>${s.mpMax}</b></div><div>คริติคอล<b>${(s.crit*100).toFixed(1)}%</b></div><div>ดูดกลืนชีวิต<b>${(s.steal*100).toFixed(1)}%</b></div><div>ปราบแล้ว<b>${P.kills}</b></div></div>${(()=>{const r=msRank(),nx=MST[r+1];return`<p style="margin-top:12px">ความชำนาญอาวุธ (${c.wtype}) <b style="color:var(--gold)">${MSN[r]}</b> · ดาเมจ +${r*4}% · โซนคอมโบ +${(r*.8).toFixed(1)}%<br><span class="mut">${nx?`แต้มชำนาญ ${P.ms} / ${nx} · ได้จากการต่อคอมโบ ท่าปิดฉาก และปราบบอส`:'ถึงขั้นสูงสุดแล้ว'}${P.dgBest?` · เกรดดันเจี้ยนดีที่สุด ${P.dgBest}`:''}</span></p>`})()}`;
+    <div class="derived"><div>พลังโจมตี<b>${Math.round(s.atk)}</b></div><div>ป้องกัน<b>${s.def}</b></div><div>HP สูงสุด<b>${s.hpMax}</b></div><div>MP สูงสุด<b>${s.mpMax}</b></div><div>คริติคอล<b>${(s.crit*100).toFixed(1)}%</b></div><div>ดูดกลืนชีวิต<b>${(s.steal*100).toFixed(1)}%</b></div><div>ปราบแล้ว<b>${P.kills}</b></div><div>พิชิตดันเจี้ยน<b>${P.dgClear}</b></div></div>${(()=>{const r=msRank(),nx=MST[r+1];return`<p style="margin-top:12px">ความชำนาญอาวุธ (${c.wtype}) <b style="color:var(--gold)">${MSN[r]}</b> · ดาเมจ +${r*4}% · โซนคอมโบ +${(r*.8).toFixed(1)}%<br><span class="mut">${nx?`แต้มชำนาญ ${P.ms} / ${nx} · ได้จากการต่อคอมโบ ท่าปิดฉาก และปราบบอส`:'ถึงขั้นสูงสุดแล้ว'}${P.dgBest?` · เกรดดันเจี้ยนดีที่สุด ${P.dgBest}`:''}${(P.dgTop|0)>0?` · พิชิตระดับสูงสุดแล้ว: ${['','ปกติ','ยาก','นรก'][clamp(P.dgTop|0,0,3)]}`:''}</span></p>`})()}`;
  }else if(tab==='skill'){
   B.innerHTML=`<p>แต้มสกิลคงเหลือ <b style="color:var(--gold);font-size:20px">${P.sp}</b> <span class="mut">(ได้ 1 แต้มต่อเลเวล · ระดับสูงสุด 5 · ดาเมจ +15% ต่อระดับ)</span></p>`+
    c.sk.map((x,i)=>{const r=P.sr[i],k=skl(i+1),lk=!unlocked(i+1),max=r>=5;return`<div class="skrow">${svg(ICON[x.icon],hex(c.accent))}<div><b>${x.name}</b> <span class="pips">${'◆'.repeat(r)}${'◇'.repeat(5-r)}</span><p>${TYPEN[x.type]} · ดาเมจ ×${k.mult.toFixed(2)} · ${k.mp} MP · คูลดาวน์ ${x.cd} วิ${lk?` · <span class="bad">ปลดล็อก Lv.${c.unlock[i]}</span>`:''}</p></div><button class="btn" data-sk="${i}" ${(!P.sp||max||lk)?'disabled':''}>${max?'สูงสุด':'อัปเกรด'}</button></div>`}).join('');
@@ -1313,8 +1444,8 @@ function detail(){
  if(!it)return'<span class="mut">แตะไอเทมเพื่อดูรายละเอียด ไอเทมที่ดรอปจะเข้ากระเป๋าอัตโนมัติ</span>';
  const o=itemStats(it),cur=from==='inv'&&P.eq[it.slot]?itemStats(P.eq[it.slot]):{};
  const lines=Object.keys(STATN).filter(k=>o[k]||cur[k]).map(k=>{const v=o[k]||0,d=v-(cur[k]||0);return`<li>${STATN[k]} +${fmtStat(k,v)}${from==='inv'&&Math.abs(d)>.0005?` <span class="${d>0?'up':'dn'}">(${d>0?'+':''}${fmtStat(k,d)})</span>`:''}</li>`}).join('');
- const can=P.lv>=it.lv,sockInfo=(it.sock||0)?`<ul>${Array.from({length:it.sock},(_,i)=>{const c=(it.cores||[])[i];return `<li>ช่องแกน ${i+1}: ${c&&CORE[c.k]?`<span style="color:${RAR[c.r].c}">${esc(coreName(c))}</span> · ${esc(coreDesc(c))}`:'<span class="mut">ว่าง</span>'}</li>`}).join('')}</ul>`:'';
- return`<h4 style="color:${RAR[it.rar].c}">${esc(iname(it))}</h4><span class="mut">${RAR[it.rar].n} · ${SLOTN[it.slot]}${it.sock?` · ช่องแกน ${it.sock}`:''} · ต้องการ Lv.${it.lv}</span><ul>${lines}</ul>${sockInfo}
+ const can=P.lv>=it.lv,sockInfo=(it.sock||0)?`<ul>${Array.from({length:it.sock},(_,i)=>{const c=(it.cores||[])[i];return `<li>ช่องผลึก ${i+1}: ${c&&CORE[c.k]?`<span style="color:${RAR[c.r].c}">${esc(coreName(c))}</span> · ${esc(coreDesc(c))}`:'<span class="mut">ว่าง</span>'}</li>`}).join('')}</ul>`:'';
+ return`<h4 style="color:${RAR[it.rar].c}">${esc(iname(it))}</h4><span class="mut">${RAR[it.rar].n} · ${SLOTN[it.slot]}${it.sock?` · ช่องผลึก ${it.sock}`:''} · ต้องการ Lv.${it.lv}</span><ul>${lines}</ul>${sockInfo}
   <div class="btns">${from==='inv'?`<button class="btn" data-act="equip" ${can?'':'disabled'}>${can?'สวมใส่':`ต้องการ Lv.${it.lv}`}</button><button class="btn alt" data-act="sell">ขาย ${iprice(it)} ทอง</button>`:`<button class="btn alt" data-act="unequip">ถอดออก</button>`}</div>`}
 $('charBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.eq){sel=P.eq[b.dataset.eq]?{eq:b.dataset.eq}:null;renderChar()}
@@ -1324,7 +1455,7 @@ $('charBody').addEventListener('click',e=>{const b=e.target.closest('button');if
  else if(b.dataset.ti){P.title=b.dataset.ti;save();renderChar()}
  else if(b.dataset.act){const a=b.dataset.act;
   if(a==='equip'){const i=P.inv.findIndex(x=>x.id===sel.inv);const it=P.inv[i];if(!it||P.lv<it.lv)return;P.inv.splice(i,1);if(P.eq[it.slot])P.inv.push(P.eq[it.slot]);P.eq[it.slot]=it;sel={eq:it.slot};snd(660,.1,'triangle',.04)}
-   else if(a==='sell'){const i=P.inv.findIndex(x=>x.id===sel.inv);if(i<0)return;const it=P.inv[i],n=(it.cores||[]).length;if(n&&P.cores.length+n>12){msg('แกนพลังเต็ม 12 ชิ้น ถอดแกนออกก่อนขาย');return}const g=iprice(it);if(n)P.cores.push(...it.cores);P.gold+=g;P.inv.splice(i,1);sel=null;msg(`ขายได้ ${g} ทอง${n?` · คืนแกน ${n} ชิ้น`:''}`);snd(1200,.08,'square',.03)}
+   else if(a==='sell'){const i=P.inv.findIndex(x=>x.id===sel.inv);if(i<0)return;const it=P.inv[i],n=(it.cores||[]).length;if(n&&P.cores.length+n>12){msg('ผลึกเสริมเต็ม 12 ชิ้น ถอดผลึกออกก่อนขาย');return}const g=iprice(it);if(n)P.cores.push(...it.cores);P.gold+=g;P.inv.splice(i,1);sel=null;msg(`ขายได้ ${g} ทอง${n?` · คืนผลึก ${n} ชิ้น`:''}`);snd(1200,.08,'square',.03)}
   else if(a==='unequip'){if(P.inv.length>=24){msg('กระเป๋าเต็ม');return}const it=P.eq[sel.eq];if(!it)return;if(sel.eq==='weapon'){msg('ต้องมีอาวุธอย่างน้อย 1 ชิ้น');return}delete P.eq[sel.eq];P.inv.push(it);sel={inv:it.id}}
   save();renderChar()}});
 document.querySelectorAll('#tabs [data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;sel=null;renderChar()});
@@ -1337,28 +1468,29 @@ function upCost(it){const n=it.plus;return{g:Math.round(40*(n+1)**1.5*(1+(it.tie
 function renderForge(){
  $('fList').innerHTML=SLOTS.filter(s=>P.eq[s]).map(s=>{const it=P.eq[s];return`<button class="btn ${s===fSel?'':'alt'}" data-f="${s}">${SLOTN[s]} +${it.plus}</button>`}).join('');
  const it=P.eq[fSel];$('fWeapon').innerHTML=`<span style="color:${RAR[it.rar].c}">${esc(iname(it))}</span>`;
- if(it.plus>=10){$('fInfo').textContent='ถึงขีดสุด +10 แล้ว';$('fUp').disabled=true}
- else{const k=upCost(it);$('fInfo').textContent=`ไป +${it.plus+1} · ค่าสถานะ +10% · โอกาสสำเร็จ ${k.r}% · ใช้ ${k.g} ทอง และหิน ${k.s} ก้อน (มี ${P.gold} ทอง, หิน ${P.stones} ก้อน)`;$('fUp').disabled=P.gold<k.g||P.stones<k.s}
- $('buyHp').disabled=$('buyMp').disabled=P.gold<60;$('buySt').disabled=P.gold<120;renderFuse();renderCores()}
+ const risky=it.plus>=7&&it.plus<MAXP;$('fWardL').hidden=!risky;$('fWardN').textContent=`(มี ${P.wards})`;$('fWard').disabled=P.wards<1;if(P.wards<1)$('fWard').checked=false;
+ if(it.plus>=MAXP){$('fInfo').textContent=`ถึงขีดสุด +${MAXP} แล้ว`;$('fUp').disabled=true}
+ else{const k=upCost(it),risk=it.plus>=10?' · ล้มเหลวจะลดขั้น -1':it.plus>=7?' · ล้มเหลวมีโอกาส 50% ลดขั้น -1':'';$('fInfo').innerHTML=`ไป +${it.plus+1} · ค่าสถานะ +10% · โอกาสสำเร็จ ${k.r}% · ใช้ ${k.g} ทอง และหิน ${k.s} ก้อน (มี ${P.gold} ทอง, หิน ${P.stones} ก้อน)${risk?`<span class="bad">${risk}</span>`:''}`;$('fUp').disabled=P.gold<k.g||P.stones<k.s}
+ $('buyHp').disabled=$('buyMp').disabled=P.gold<60;$('buySt').disabled=P.gold<120;$('buyWd').disabled=P.gold<WARD_P;renderFuse();renderCores()}
 let fuSel=[];
 function renderFuse(){const g=$('fuGrid');g.innerHTML=P.inv.map(it=>`<button class="cell${fuSel.includes(it.id)?' sel':''}" data-fu="${it.id}" aria-label="${esc(iname(it))}" title="${esc(iname(it))} · ${RAR[it.rar].n}">${svg(ICON[it.slot],RAR[it.rar].c,'ic')}<i>T${it.tier}</i></button>`).join('')||'<p class="mut">กระเป๋าว่าง</p>';
  const its=fuSel.map(id=>P.inv.find(x=>x.id===id)).filter(Boolean);fuSel=its.map(x=>x.id);const ok=its.length===3&&its.every(x=>x.tier===its[0].tier)&&its[0].tier<5,cost=ok?its[0].tier*120:0;
  $('fuBtn').disabled=!ok||P.gold<cost;$('fuBtn').textContent=ok?`หลอมรวม · ${cost} ทอง → T${its[0].tier+1}`:its.length===3&&its[0].tier>=5?'T5 คือระดับสูงสุดแล้ว':`เลือก 3 ชิ้นระดับเดียวกัน (${its.length}/3)`}
 $('fuGrid').addEventListener('click',e=>{const b=e.target.closest('[data-fu]');if(!b)return;const id=+b.dataset.fu;fuSel=fuSel.includes(id)?fuSel.filter(x=>x!==id):fuSel.concat(id).slice(-3);$('fuRes').textContent='';renderFuse()});
 $('fuBtn').onclick=()=>{const its=fuSel.map(id=>P.inv.find(x=>x.id===id)).filter(Boolean);if(its.length!==3||!its.every(x=>x.tier===its[0].tier))return;const t=its[0].tier,cost=t*120;if(P.gold<cost||t>=5)return;
- const dropped=[];for(const x of its)if(Array.isArray(x.cores))dropped.push(...x.cores);if(P.cores.length+dropped.length>12){$('fuRes').className='bad';$('fuRes').textContent='แกนพลังในอุปกรณ์จะล้นเกิน 12 ชิ้น ถอดแกนออกก่อนหลอม';return}
- P.gold-=cost;if(dropped.length){P.cores.push(...dropped);msg(`คืนแกนพลังจากอุปกรณ์ที่หลอม ${dropped.length} ชิ้น`)}const ids=its.map(x=>x.id);P.inv=P.inv.filter(x=>!ids.includes(x.id));fuSel=[];
+ const dropped=[];for(const x of its)if(Array.isArray(x.cores))dropped.push(...x.cores);if(P.cores.length+dropped.length>12){$('fuRes').className='bad';$('fuRes').textContent='ผลึกเสริมในอุปกรณ์จะล้นเกิน 12 ชิ้น ถอดผลึกออกก่อนหลอม';return}
+ P.gold-=cost;if(dropped.length){P.cores.push(...dropped);msg(`คืนผลึกเสริมจากอุปกรณ์ที่หลอม ${dropped.length} ชิ้น`)}const ids=its.map(x=>x.id);P.inv=P.inv.filter(x=>!ids.includes(x.id));fuSel=[];
  const it=genItem(t+1,null,Math.max(0,Math.max(...its.map(x=>x.rar))-1));addItem(it,true);
  $('fuRes').innerHTML=`ได้ <span style="color:${RAR[it.rar].c}">${RAR[it.rar].n} · ${esc(iname(it))}</span>`;pillarFx(P.x,P.y,P.z,0x5ee6ff);snd(523,.2,'triangle',.05);later(.12,()=>snd(1046,.3,'triangle',.05));save();renderForge()};
 function renderCores(){const it=P.eq[fSel],sl=$('fCoreSlots'),inv=$('fCoreInv');if(!sl||!inv)return;
  if(!it){sl.innerHTML='';inv.innerHTML='';return}
  if(!Array.isArray(it.cores))it.cores=[];
  const slots=[];for(let i=0;i<(it.sock||0);i++){const c=it.cores[i];slots.push(c?`<button class="btn alt" data-un="${i}" style="border-color:${RAR[c.r].c};min-height:36px;padding:4px 10px;font-size:12px" title="แตะเพื่อถอดคืน">${esc(coreName(c))} ✕</button>`:`<span class="btn alt" style="opacity:.55;cursor:default;min-height:36px;padding:4px 10px;font-size:12px">ช่อง ${i+1}: ว่าง</span>`)}
- sl.innerHTML=(it.sock?slots.join(''):'<span class="mut">อุปกรณ์ชิ้นนี้ไม่มีช่องแกนพลัง</span>')+`<span class="mut" style="font-size:12px;align-self:center">· ${esc(iname(it))}</span>`;
- $('fCoreInvT').textContent=`แกนในครอบครอง ${P.cores.length}/12`;
- inv.innerHTML=P.cores.length?P.cores.map(c=>`<button class="cell" data-emb="${c.id}" style="border-color:${RAR[c.r].c}" title="${esc(coreName(c))} · ${esc(coreDesc(c))}" aria-label="${esc(coreName(c))}">${svg(ICON[CORE[c.k].ic],RAR[c.r].c,'ic')}<i>${c.t}</i></button>`).join(''):'<p class="mut" style="grid-column:1/-1">ยังไม่มีแกนพลัง</p>'}
-$('fCoreSlots').addEventListener('click',e=>{const b=e.target.closest('[data-un]');if(!b)return;const it=P.eq[fSel];if(!it||!Array.isArray(it.cores))return;const i=+b.dataset.un,c=it.cores[i];if(!c)return;const fee=Math.max(10,(c.t||1)*20);if(P.gold<fee){$('fCoreRes').className='bad';$('fCoreRes').textContent=`ต้องใช้ ${fee} ทองในการถอดแกน`;return}if(P.cores.length>=12){$('fCoreRes').className='bad';$('fCoreRes').textContent='ครอบครองแกนเต็มแล้ว (12)';return}P.gold-=fee;it.cores.splice(i,1);P.cores.push(c);$('fCoreRes').className='ok';$('fCoreRes').textContent=`ถอด ${coreName(c)} คืนแล้ว (−${fee} ทอง)`;snd(440,.15,'triangle',.04);save();renderForge()});
-$('fCoreInv').addEventListener('click',e=>{const b=e.target.closest('[data-emb]');if(!b)return;const it=P.eq[fSel];if(!it){$('fCoreRes').className='bad';$('fCoreRes').textContent='เลือกอุปกรณ์ที่จะฝังก่อน';return}if(!Array.isArray(it.cores))it.cores=[];if((it.sock||0)<=it.cores.length){$('fCoreRes').className='bad';$('fCoreRes').textContent=it.sock?'ช่องแกนพลังเต็มแล้ว':'อุปกรณ์ชิ้นนี้ไม่มีช่องแกนพลัง';return}const id=+b.dataset.emb,idx=P.cores.findIndex(c=>c.id===id);if(idx<0)return;const c=P.cores.splice(idx,1)[0];it.cores.push(c);$('fCoreRes').className='ok';$('fCoreRes').textContent=`ฝัง ${coreName(c)} เข้ากับ ${iname(it)} สำเร็จ`;pillarFx(P.x,P.y,P.z,CL[P.cls].accent);snd(660,.15,'triangle',.045);save();renderForge()});
+ sl.innerHTML=(it.sock?slots.join(''):'<span class="mut">อุปกรณ์ชิ้นนี้ไม่มีช่องผลึกเสริม</span>')+`<span class="mut" style="font-size:12px;align-self:center">· ${esc(iname(it))}</span>`;
+ $('fCoreInvT').textContent=`ผลึกในครอบครอง ${P.cores.length}/12`;
+ inv.innerHTML=P.cores.length?P.cores.map(c=>`<button class="cell" data-emb="${c.id}" style="border-color:${RAR[c.r].c}" title="${esc(coreName(c))} · ${esc(coreDesc(c))}" aria-label="${esc(coreName(c))}">${svg(ICON[CORE[c.k].ic],RAR[c.r].c,'ic')}<i>${c.t}</i></button>`).join(''):'<p class="mut" style="grid-column:1/-1">ยังไม่มีผลึกเสริม</p>'}
+$('fCoreSlots').addEventListener('click',e=>{const b=e.target.closest('[data-un]');if(!b)return;const it=P.eq[fSel];if(!it||!Array.isArray(it.cores))return;const i=+b.dataset.un,c=it.cores[i];if(!c)return;const fee=Math.max(10,(c.t||1)*20);if(P.gold<fee){$('fCoreRes').className='bad';$('fCoreRes').textContent=`ต้องใช้ ${fee} ทองในการถอดผลึก`;return}if(P.cores.length>=12){$('fCoreRes').className='bad';$('fCoreRes').textContent='ครอบครองผลึกเต็มแล้ว (12)';return}P.gold-=fee;it.cores.splice(i,1);P.cores.push(c);$('fCoreRes').className='ok';$('fCoreRes').textContent=`ถอด ${coreName(c)} คืนแล้ว (−${fee} ทอง)`;snd(440,.15,'triangle',.04);save();renderForge()});
+$('fCoreInv').addEventListener('click',e=>{const b=e.target.closest('[data-emb]');if(!b)return;const it=P.eq[fSel];if(!it){$('fCoreRes').className='bad';$('fCoreRes').textContent='เลือกอุปกรณ์ที่จะฝังก่อน';return}if(!Array.isArray(it.cores))it.cores=[];if((it.sock||0)<=it.cores.length){$('fCoreRes').className='bad';$('fCoreRes').textContent=it.sock?'ช่องผลึกเสริมเต็มแล้ว':'อุปกรณ์ชิ้นนี้ไม่มีช่องผลึกเสริม';return}const id=+b.dataset.emb,idx=P.cores.findIndex(c=>c.id===id);if(idx<0)return;const c=P.cores.splice(idx,1)[0];it.cores.push(c);$('fCoreRes').className='ok';$('fCoreRes').textContent=`ฝัง ${coreName(c)} เข้ากับ ${iname(it)} สำเร็จ`;pillarFx(P.x,P.y,P.z,CL[P.cls].accent);snd(660,.15,'triangle',.045);save();renderForge()});
 function openSet(){closeAll();$('sVol').value=SET.vol;$('sSens').value=SET.sens;$('sGfx').value=SET.gfx;$('sNum').checked=SET.num;$('setm').hidden=false}
 $('sVol').oninput=e=>{SET.vol=+e.target.value;saveSet()};$('sVol').onchange=()=>snd(660,.12,'triangle',.05);
 $('sSens').oninput=e=>{SET.sens=+e.target.value;saveSet()};
@@ -1367,13 +1499,18 @@ $('sNum').onchange=e=>{SET.num=e.target.checked;saveSet()};
 $('setOpen').onclick=openSet;$('setClose').onclick=closeAll;
 $('mtB').addEventListener('pointerdown',e=>{e.preventDefault();setMount(!P.mount)});
 $('fList').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){fSel=b.dataset.f;$('fRes').textContent='';renderForge()}});
-function doUpgrade(){const it=P.eq[fSel];if(!it||it.plus>=10)return;const k=upCost(it);if(P.gold<k.g||P.stones<k.s)return;P.gold-=k.g;P.stones-=k.s;
- if(Math.random()*100<k.r){it.plus++;$('fRes').className='ok';$('fRes').textContent=`สำเร็จ! ${iname(it)}`;pillarFx(P.x,P.y,P.z,CL[P.cls].accent);[660,880,1320].forEach((f,i)=>later(i*.08,()=>snd(f,.18,'triangle',.05)));msg(`ตีบวกสำเร็จ ${iname(it)}`)}
- else{$('fRes').className='bad';$('fRes').textContent='ล้มเหลว… หินแตกสลาย แต่อุปกรณ์ยังปลอดภัย';snd(150,.3,'sawtooth',.05,60)}
- save();renderForge()}
+function doUpgrade(){const it=P.eq[fSel];if(!it||it.plus>=MAXP)return;const k=upCost(it);if(P.gold<k.g||P.stones<k.s)return;P.gold-=k.g;P.stones-=k.s;
+ const risky=it.plus>=7,ward=risky&&$('fWard').checked&&P.wards>0;if(ward)P.wards--;
+ if(Math.random()*100<k.r){it.plus++;$('fRes').className='ok';$('fRes').textContent=`สำเร็จ! ${iname(it)}`;pillarFx(P.x,P.y,P.z,CL[P.cls].accent);[660,880,1320].forEach((f,i)=>later(i*.08,()=>snd(f,.18,'triangle',.05)));msg(`ตีบวกสำเร็จ ${iname(it)}`);if(it.plus>=10){bigText(`${iname(it)}!`,1.8);burstFx(P.x,1.5,P.z,0xffd166,2.5)}if(it.plus===MAXP)msg(`อุปกรณ์ถึงขีดสุด +${MAXP} แล้ว`)}
+ else{$('fRes').className='bad';const down=risky&&!ward&&(it.plus>=10||Math.random()<.5);
+  if(down){it.plus--;$('fRes').textContent=`ล้มเหลว… อุปกรณ์ลดขั้นเป็น +${it.plus}`;shakeT=Math.max(shakeT,.25);snd(90,.5,'sawtooth',.06,40)}
+  else{$('fRes').textContent=ward?'ล้มเหลว… หินผนึกกำบังสลายแทน อุปกรณ์ไม่ลดขั้น':'ล้มเหลว… หินแตกสลาย แต่อุปกรณ์ยังปลอดภัย';snd(150,.3,'sawtooth',.05,60)}}
+ applyGlow();save();renderForge()}
+function applyGlow(){if(!P.m||!P.m.wmat)return;const w=P.eq.weapon,n=w?w.plus||0:0,m=P.m.wmat;if(n>=7){m.emissive.setHex(n>=13?0xffd166:n>=10?CL[P.cls].accent:0x6fb7ff);m.emissiveIntensity=.15+(n-6)*.09}else{m.emissive.setHex(0x1a1e2a);m.emissiveIntensity=.25}}
 $('fUp').onclick=doUpgrade;$('fClose').onclick=closeAll;
 $('buyHp').onclick=()=>{if(P.gold>=60){P.gold-=60;P.hpPot+=5;save();renderForge()}};
 $('buyMp').onclick=()=>{if(P.gold>=60){P.gold-=60;P.mpPot+=5;save();renderForge()}};
+$('buyWd').onclick=()=>{if(P.gold>=WARD_P){P.gold-=WARD_P;P.wards++;save();msg('ซื้อหินผนึกกำบัง');renderForge()}};
 $('buySt').onclick=()=>{if(P.gold>=120){P.gold-=120;P.stones++;save();renderForge()}};
 $('prompt').onclick=interact;
 $('helpB').onclick=()=>{closeAll();$('help').hidden=false};$('helpClose').onclick=closeAll;
@@ -1389,7 +1526,7 @@ addEventListener('keydown',e=>{if(e.target&&/INPUT|SELECT/.test(e.target.tagName
  if(e.code==='KeyI')return openChar('gear');if(e.code==='KeyC')return openChar('stat');if(e.code==='KeyK')return openChar('skill');
  const n={Digit1:1,Digit2:2,Digit3:3,Digit4:4,Digit5:5,Digit6:6,Numpad1:1,Numpad2:2,Numpad3:3,Numpad4:4,Numpad5:5,Numpad6:6,KeyJ:0,KeyF:0}[e.code];
  if(n!==undefined)useSkill(n);
- if(e.code==='KeyQ')usePot('hp');if(e.code==='KeyR')usePot('mp');if(e.code==='KeyV')surge();if(e.code==='KeyB')surge2();if(e.code==='KeyG')finisher();if(e.code==='Space')dodge();if(e.code==='KeyZ')setMount(!P.mount);if(e.code==='KeyX')setBattle(!P.bm);
+ if(e.code==='KeyQ')usePot('hp');if(e.code==='KeyR')usePot('mp');if(e.code==='KeyV')surge();if(e.code==='KeyB')surge2();if(e.code==='KeyG')finisher();if(e.code==='Space')dodge();if(e.code==='KeyZ')setMount(!P.mount);if(e.code==='KeyX')setFervor(!P.bm);
  if(e.code==='Tab')pickTarget(true);
  if(e.code==='KeyE'&&!anyModal())interact()});
 addEventListener('keyup',e=>{K[e.code]=false});
@@ -1422,7 +1559,7 @@ function ago(t){const m=Math.floor((Date.now()-t)/60000);return m<1?'เมื�
 function renderMenu(){const r=getRoster().sort((a,b)=>b.t-a.t);if(!r.length)menuView='create';
  $('rosterV').hidden=menuView!=='roster';$('createV').hidden=menuView!=='create';$('backRoster').hidden=!r.length;
  $('rosterN').textContent=`${r.length}/${MAX_CHARS}`;$('newChar').disabled=r.length>=MAX_CHARS;$('newChar').textContent=r.length>=MAX_CHARS?`ครบ ${MAX_CHARS} ตัวแล้ว ลบตัวเก่าก่อน`:'สร้างตัวละครใหม่';
- $('roster').innerHTML=r.map(c=>{const k=CL[c.cls];return`<div class="rc"><svg viewBox="0 0 48 48" style="stroke:${hex(k.accent)}" aria-hidden="true"><path d="${EMB[c.cls]}"/></svg><b>${esc(c.name)}</b><span>${k.name} · Lv.${c.lv} · ${ago(c.t)}</span>
+ $('roster').innerHTML=r.map(c=>{const k=CL[c.cls];return`<div class="rc"><svg viewBox="0 0 48 48" style="stroke:${hex(k.accent)}" aria-hidden="true"><path d="${EMB[c.cls]}"/></svg><b>${esc(c.name)}${c.test?'<i class="tbadge">ทดสอบ</i>':''}</b><span>${k.name} · Lv.${c.lv} · ${ago(c.t)}</span>
   <div class="acts"><button class="btn" data-play="${esc(c.id)}">เล่น</button><button class="btn alt del${delArm===c.id?' warn':''}" data-del="${esc(c.id)}" aria-label="ลบ ${esc(c.name)}">${delArm===c.id?'กดอีกครั้งเพื่อลบถาวร':'ลบ'}</button></div></div>`}).join('');
  $('roster').querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{const s=loadSlot(b.dataset.play);if(s&&CL[s.cls]){s.slot=b.dataset.play;P.cls=s.cls;startGame(s)}});
  $('roster').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const id=b.dataset.del;if(delArm!==id){delArm=id;renderMenu();return}
@@ -1433,7 +1570,7 @@ function renderMenu(){const r=getRoster().sort((a,b)=>b.t-a.t);if(!r.length)menu
 function initAudio(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume().catch(()=>{})}
 function startGame(data){
  initAudio();data=data||{};P.slot=typeof data.slot==='string'&&data.slot?data.slot:'c'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);P.name=typeof data.name==='string'&&data.name.trim()?data.name.trim().slice(0,12):CL[P.cls].name;
- Object.assign(P,{lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,maxCombo:0,dgClear:0,gotEpic:false,evWins:0,btyDone:0,ach:[],title:'',bty:[],mount:false,chase:null,cores:[],bm:false});
+ Object.assign(P,{lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,maxCombo:0,dgClear:0,gotEpic:false,evWins:0,btyDone:0,ach:[],title:'',bty:[],mount:false,chase:null,cores:[],bm:false,test:!!data.test,keys:0,dgTop:0,wards:0});
  for(const k of['lv','xp','gold','hpPot','mpPot','stones','kills','boss','pts','sp','iid'])if(typeof data[k]==='number')P[k]=data[k];
  if(data.al)P.al=Object.assign({str:0,dex:0,int:0},data.al);
  if(Array.isArray(data.sr))P.sr=[0,1,2,3,4,5].map(i=>clamp(data.sr[i]|0,1,5));
@@ -1444,7 +1581,7 @@ function startGame(data){
  const fixIt=it=>{if(it&&typeof it==='object'){if(typeof it.sock!=='number')it.sock=0;if(!Array.isArray(it.cores))it.cores=[];it.cores=it.cores.filter(c=>c&&CORE[c.k]).slice(0,it.sock).map(c=>({id:c.id|0,k:c.k,t:clamp(c.t|0||1,1,3),r:clamp(c.r|0,0,2)}))}};
  P.inv.forEach(fixIt);for(const s of SLOTS)if(P.eq[s])fixIt(P.eq[s]);
  if(!data.ver){P.pts=(P.lv-1)*3;P.sp=P.lv-1}
- for(const k of['maxCombo','dgClear','evWins','btyDone','ms','finUsed','frost'])if(typeof data[k]==='number')P[k]=data[k];
+ for(const k of['maxCombo','dgClear','evWins','btyDone','ms','finUsed','frost','keys','dgTop','wards'])if(typeof data[k]==='number')P[k]=data[k];
  P.gotEpic=!!data.gotEpic;P.dgBest=/^[SABC]$/.test(data.dgBest||'')?data.dgBest:'';P.ach=Array.isArray(data.ach)?data.ach.filter(id=>ACH.some(a=>a.id===id)):[];P.title=typeof data.title==='string'&&P.ach.includes(data.title)?data.title:'';
  P.bty=Array.isArray(data.bty)?data.bty.filter(b=>b&&MOBS[b.k]&&typeof b.n==='number').slice(0,3):[];ensureBty();
  MNT.g.visible=false;$('mtB').classList.remove('on');
@@ -1452,7 +1589,7 @@ function startGame(data){
  P.iid=Math.max(P.iid,...P.inv.map(x=>x.id||0),...SLOTS.map(s=>P.eq[s]?P.eq[s].id||0:0),...P.cores.map(c=>c.id||0));
  for(const s of SLOTS){const it=P.eq[s];if(it&&Array.isArray(it.cores))for(const c of it.cores)P.iid=Math.max(P.iid,c.id||0)}
  if(P.m)scene.remove(P.m.g);
- P.m=mkHero(CL[P.cls]);scene.add(P.m.g);
+ P.m=mkHero(CL[P.cls]);scene.add(P.m.g);applyGlow();
  if(P.dg)leaveDungeon(false);setZone(0);
  const s=st();Object.assign(P,{x:SP.x,z:SP.z,face:SP.f,faceT:SP.f,hp:s.hpMax,mp:s.mpMax,cd:[0,0,0,0,0,0,0],busy:0,anim:null,dash:null,dead:false,tgt:null,lastHit:-99,sg:0,su:0,su2:false,fin:false,ifr:0,dodgeCd:0,bm:false});
  camYaw=SP.f+Math.PI;camPitch=.38;CB.on=false;CB.n=0;
@@ -1467,21 +1604,45 @@ $('startNew').onclick=()=>{const n=$('cName').value.trim(),r=getRoster(),er=$('c
  if([...n].length>12){er.textContent='ชื่อยาวได้ไม่เกิน 12 ตัวอักษร';return}
  if(r.some(c=>c.name.toLowerCase()===n.toLowerCase())){er.textContent='มีตัวละครชื่อนี้แล้ว';$('cName').focus();return}
  if(r.length>=MAX_CHARS){er.textContent=`สร้างได้สูงสุด ${MAX_CHARS} ตัว`;return}
- er.textContent='';$('cName').value='';P.cls=pick;startGame({ver:2,name:n})};
+ er.textContent='';$('cName').value='';const tm=$('cTest').checked;$('cTest').checked=false;P.cls=pick;startGame({ver:2,name:n,test:tm});if(tm)applyTestKit()};
+function applyTestKit(){P.test=true;Object.assign(P,{lv:15,xp:0,pts:42,sp:14,gold:50000,hpPot:30,mpPot:30,stones:120,keys:6,wards:10,q:{i:5,c:0,s:'avail'}});
+ P.eq={};for(const sl of SLOTS){const it=genItem(5,sl,2);it.plus=5;P.eq[sl]=it}
+ P.inv=[];for(let i=0;i<4;i++)P.inv.push(genItem(5,null,1));P.cores=[];for(let i=0;i<6;i++)P.cores.push(genCore(2,1));
+ const s=st();P.hp=s.hpMax;P.mp=s.mpMax;buildSkills();save();
+ msg('โหมดทดสอบ: Lv.15 พร้อมของ แจกแต้มสถานะ (C) และแต้มสกิล (K) ได้เลย · ประตูวาร์ปไปโซนหิมะอยู่ข้างหมู่บ้าน')}
 $('cName').addEventListener('keydown',e=>{if(e.key==='Enter')$('startNew').click()});
 $('cName').addEventListener('input',()=>{$('cErr').textContent=''});
 $('newChar').onclick=()=>{menuView='create';delArm='';renderMenu();$('cName').focus()};
 $('backRoster').onclick=()=>{menuView='roster';renderMenu()};
 
 // mount
-function mkMount(){const g=new THREE.Group(),body=M(0x3b3a7a),cr=M(0x9ff6ff,{emissive:0x38d6ff,emissiveIntensity:1,roughness:.3}),gold=M(0xd9b45a,{metalness:.5,roughness:.4});
- put(new THREE.BoxGeometry(.9,.8,2),body,0,1.15,0,g);put(new THREE.BoxGeometry(.95,.18,.9),gold,0,1.6,-.05,g);
- const neck=put(new THREE.BoxGeometry(.38,.9,.4),body,0,1.75,.95,g);neck.rotation.x=.5;
- put(new THREE.BoxGeometry(.42,.42,.75),body,0,2.2,1.35,g);
- for(const x of[-.19,.19])put(new THREE.SphereGeometry(.05,5,4),cr,x,2.3,1.7,g);
- for(const x of[-1,1]){const a=put(new THREE.OctahedronGeometry(.18,0),cr,x*.2,2.7,1.2,g);a.scale.set(.6,2.4,.6);a.rotation.z=-x*.4;const b=put(new THREE.OctahedronGeometry(.12,0),cr,x*.42,2.95,1.1,g);b.scale.set(.6,2,.6);b.rotation.z=-x*.9}
- const tail=put(new THREE.OctahedronGeometry(.2,0),cr,0,1.4,-1.1,g);tail.scale.set(.6,.6,2);
- const legs=[];for(const[x,z]of[[-.3,.75],[.3,.75],[-.3,-.75],[.3,-.75]]){const l=new THREE.Group();l.position.set(x,.95,z);g.add(l);put(new THREE.BoxGeometry(.2,.95,.22),body,0,-.47,0,l);put(new THREE.BoxGeometry(.22,.16,.26),cr,0,-.92,0,l);legs.push(l)}
+function mkMount(){const g=new THREE.Group(),body=M(0x4b4696,{roughness:.55}),fluff=M(0x7d78cf,{roughness:.7}),cream=M(0xe8e2f8,{roughness:.65}),cr=M(0x9ff6ff,{emissive:0x38d6ff,emissiveIntensity:1,roughness:.28,metalness:.1}),gold=M(0xd9b45a,{metalness:.5,roughness:.35}),pad=M(0x5d4a9c,{roughness:.7}),seat=M(0x2c2460,{roughness:.55}),dk=M(0x2a2540,{roughness:.5});
+ put(new THREE.SphereGeometry(.42,14,10),body,0,1.08,0,g).scale.set(1.04,.86,1.78);
+ put(new THREE.SphereGeometry(.33,12,8),fluff,0,1.14,.5,g).scale.set(1.02,.95,.85);
+ const neck=put(new THREE.CylinderGeometry(.21,.28,.82,10),body,0,1.58,.64,g);neck.rotation.x=.5;
+ put(new THREE.SphereGeometry(.33,14,10),body,0,2.1,.9,g).scale.set(1.02,.94,1.12);
+ put(new THREE.SphereGeometry(.17,10,7),cream,0,1.96,1.2,g).scale.set(1,.74,1.15);
+ put(new THREE.SphereGeometry(.06,7,5),dk,0,1.99,1.38,g).scale.set(1,.8,.7);
+ put(new THREE.BoxGeometry(.1,.025,.04),dk,0,1.87,1.3,g);
+ for(const s of[-1,1]){
+  put(new THREE.SphereGeometry(.08,10,7),dk,s*.2,2.16,1.16,g).scale.set(.9,1.15,.5);
+  put(new THREE.SphereGeometry(.026,6,4),cream,s*.213,2.2,1.2,g).scale.set(1,1,.4);
+  const er=put(new THREE.ConeGeometry(.1,.34,4),body,s*.25,2.38,.74,g);er.rotation.set(-.15,0,-s*1.05);
+  put(new THREE.OctahedronGeometry(.06,0),cr,s*.41,2.52,.71,g).scale.set(.9,1.5,.9);
+  const a=put(new THREE.OctahedronGeometry(.13,0),cr,s*.18,2.68,.86,g);a.scale.set(.52,2.3,.52);a.rotation.z=-s*.3;
+  const b2=put(new THREE.OctahedronGeometry(.09,0),cr,s*.36,2.86,.84,g);b2.scale.set(.5,2,.5);b2.rotation.z=-s*.78;
+  const c2=put(new THREE.OctahedronGeometry(.075,0),cr,s*.21,2.96,.82,g);c2.scale.set(.5,1.7,.5);c2.rotation.z=s*.2;
+  put(new THREE.BoxGeometry(.045,.34,.09),gold,s*.37,1.3,-.04,g);
+ }
+ put(new THREE.OctahedronGeometry(.08,0),cr,0,1.18,.76,g);
+ put(new THREE.BoxGeometry(.82,.09,.95),pad,0,1.44,-.04,g);
+ for(const z of[-.485,.4])put(new THREE.BoxGeometry(.84,.045,.07),gold,0,1.445,z,g);
+ put(new THREE.BoxGeometry(.6,.08,.62),seat,0,1.475,-.08,g);
+ put(new THREE.BoxGeometry(.64,.14,.09),gold,0,1.56,-.4,g);
+ put(new THREE.BoxGeometry(.1,.14,.1),gold,0,1.56,.32,g);
+ put(new THREE.SphereGeometry(.13,10,8),body,0,1.28,-.78,g);
+ const tl=put(new THREE.OctahedronGeometry(.15,0),cr,0,1.44,-.88,g);tl.scale.set(.7,2,.7);tl.rotation.x=-.35;
+ const legs=[];for(const[x,z]of[[-.26,.42],[.26,.42],[-.26,-.5],[.26,-.5]]){const l=new THREE.Group();l.position.set(x,.82,z);g.add(l);put(new THREE.CylinderGeometry(.075,.065,.44,8),body,0,-.22,0,l);put(new THREE.CylinderGeometry(.065,.07,.26,8),body,0,-.55,0,l);put(new THREE.CylinderGeometry(.09,.105,.14,8),cr,0,-.75,0,l);legs.push(l)}
  g.visible=false;scene.add(g);return{g,legs,ph:0}}
 const MNT=mkMount();
 {const b=new THREE.Group();b.position.set(BOARD.x,0,BOARD.z);b.rotation.y=Math.atan2(SP.x-BOARD.x,SP.z-BOARD.z);scene.add(b);const w=M(0x6a4a3a);
