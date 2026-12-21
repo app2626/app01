@@ -269,7 +269,7 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
 </div>
 
 <div id="char" class="modal" hidden><div class="card wide">
- <div class="tabs" id="tabs"><button data-t="gear">อุปกรณ์ (I)</button><button data-t="stat">สถานะ (C)<span class="badge" id="ptsT" hidden></span></button><button data-t="skill">สกิล (K)<span class="badge" id="spT" hidden></span></button><button data-t="pet">ภูตพิทักษ์ (P)</button><button data-t="rune">รูน</button><button data-t="cos">ตู้เสื้อผ้า</button><button data-t="ach">ความสำเร็จ</button><button class="x" id="charX">ปิด (Esc)</button></div>
+ <div class="tabs" id="tabs"><button data-t="gear">อุปกรณ์ (I)</button><button data-t="stat">สถานะ (C)<span class="badge" id="ptsT" hidden></span></button><button data-t="skill">สกิล (K)<span class="badge" id="spT" hidden></span></button><button data-t="pet">ภูตพิทักษ์ (P)</button><button data-t="rune">รูน</button><button data-t="cos">ตู้เสื้อผ้า</button><button data-t="gift">ของขวัญเทพ<span class="badge" id="giftT" hidden></span></button><button data-t="ach">ความสำเร็จ</button><button class="x" id="charX">ปิด (Esc)</button></div>
  <div id="charBody"></div>
 </div></div>
 
@@ -346,6 +346,8 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
  <p>มอนสเตอร์แต่ละโซนดรอปวัตถุดิบประจำโซน และบอส ดันเจี้ยน สงครามให้<b>แก่นอีเธอร์</b> นำไปสร้างอุปกรณ์ (การันตีระดับหายากขึ้นไปและมีช่องผลึก) ยา หินตีบวก ตรา และหินผนึกได้ที่โรงตีเหล็กของโอรัน ยิ่งสร้างบ่อยระดับช่างฝีมือยิ่งสูง มีโอกาสได้ของตำนานและของแถมมากขึ้น</p>
  <h3>ย่อยไอเทม</h3>
  <p>เลือกไอเทมในกระเป๋าแล้วกด "ย่อย" หรือกดย่อยทีละหลายชิ้นตามระดับ จะได้วัตถุดิบตามระดับวัสดุ (T) ของไอเทม ยิ่งระดับความหายากและขั้นตีบวกสูง ยิ่งได้มาก ไอเทมที่ตีบวก +3 ขึ้นไปคืนหินตีบวกบางส่วน ระดับตำนานและเทพให้แก่นอีเธอร์ ผลึกที่ฝังอยู่จะคืนเข้ากระเป๋า</p>
+ <h3>ของขวัญเทพ</h3>
+ <p>แท็บ "ของขวัญเทพ" ในหน้าตัวละคร เมื่อเลเวลถึงแรงค์ใหม่ (Lv.1, 4, 8, 11, 14, 20, 28, 36) รับไอเทมเทพครบชุด 7 ชิ้นของแรงค์นั้นได้ครั้งละ 1 ชุด ตีบวกมาให้แล้ว ต้องมีช่องกระเป๋าว่าง 7 ช่อง</p>
  <h3>ตู้เสื้อผ้าและวิวัฒน์ภูต</h3>
  <p>แท็บ "ตู้เสื้อผ้า" ในหน้าตัวละครใช้ตัดชุดคอสตูมที่เปลี่ยนสีเสื้อผ้า เกราะ และผ้าคลุม ทุกชุดที่ครอบครองให้โบนัสสะสมถาวรแม้ไม่ได้สวม · ภูตพิทักษ์ที่ถึง Lv.10 ประกอบพิธีวิวัฒน์ได้ในแท็บภูต ร่างใหญ่ขึ้น มีปีกคู่ที่สองและรัศมี และพลังเทียบเท่าเลเวล +6</p>
  <h3>รูนและแต้ม AP (Lv.30+)</h3>
@@ -706,7 +708,7 @@ const saveSet=()=>{try{localStorage.setItem('aetherblade.settings',JSON.stringif
 /* ---------- state ---------- */
 const P={slot:'',name:'',cls:null,lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,murk:0,zone:0,
  maxCombo:0,dgClear:0,gotEpic:false,gotDiv:false,evWins:0,btyDone:0,ach:[],title:'',bty:[],mount:false,chase:null,
- x:0,z:6,y:0,vx:0,vz:0,face:Math.PI,faceT:Math.PI,hp:1,mp:1,cd:[0,0,0,0,0,0,0,0,0],busy:0,anim:null,dash:null,dead:false,lastHit:-99,wt:0,stepT:0,tgt:null,potCd:0,m:null,time:0,sg:0,su:0,su2:false,fin:false,ifr:0,dodgeCd:0,dg:null,bm:false,cores:[],mats:{},cx:0,cos:{own:[],on:''},ap:0,runes:{},fac:null,wp:0,warN:0,warW:0,war:null,salvN:0,as:{full:0,low:0},twBest:0,tw:null};
+ x:0,z:6,y:0,vx:0,vz:0,face:Math.PI,faceT:Math.PI,hp:1,mp:1,cd:[0,0,0,0,0,0,0,0,0],busy:0,anim:null,dash:null,dead:false,lastHit:-99,wt:0,stepT:0,tgt:null,potCd:0,m:null,time:0,sg:0,su:0,su2:false,fin:false,ifr:0,dodgeCd:0,dg:null,bm:false,cores:[],mats:{},cx:0,cos:{own:[],on:''},ap:0,runes:{},fac:null,wp:0,warN:0,warW:0,war:null,salvN:0,dgift:[],as:{full:0,low:0},twBest:0,tw:null};
 const KS={n:0,t:-9};
 /* ===================== ระบบใหม่: วัตถุดิบ/คราฟต์ · คอสตูม · วิวัฒน์ภูต · รูน/AP · สงครามสองทัพ ===================== */
 /* ---------- วัตถุดิบ ---------- */
@@ -1005,6 +1007,15 @@ const iname=it=>(it.div?(it.slot==='weapon'?(DIVN[P.cls]||'อาวุธเท
 function genDivine(tier,slot='weapon'){const t=clamp(tier||1,1,8),it={id:++P.iid,slot:SLOTS.includes(slot)?slot:'weapon',tier:t,rar:4,div:1,plus:0,lv:TIERLV[t],sock:2,cores:[]};
  if(it.slot!=='weapon'){for(const k in BASE[it.slot]){const v=BASE[it.slot][k][t-1]*RAR[4].m;it[k]=k==='crit'?Math.round(v*1000)/1000:Math.round(v)}if(!it.hp)it.hp=Math.round(t*30);if(!it.crit)it.crit=Math.round((.02+t*.003)*1000)/1000;return it}
  it.atk=Math.round(BASE.weapon.atk[t-1]*RAR[4].m);it.crit=Math.round((.05+t*.005)*1000)/1000;it.steal=.03;it.hp=Math.round(t*20);return it}
+const GIFT_RANK=['','ฝึกหัด','เหล็กกล้า','อัศวิน','วีรชน','ปราชญ์','ตำนาน','ราชันย์','เทพนภา'];
+function giftReady(){const d=P.dgift||[];const o=[];for(let t=1;t<=8;t++)if(P.lv>=TIERLV[t]&&!d.includes(t))o.push(t);return o}
+function claimGift(t){t=t|0;if(t<1||t>8||P.lv<TIERLV[t]||(P.dgift||[]).includes(t))return;const need=SLOTS.length,free=24-P.inv.length;if(free<need){msg(`กระเป๋าต้องว่างอย่างน้อย ${need} ช่อง (ว่าง ${free})`);return}
+ P.dgift=[...(P.dgift||[]),t];const got=[];for(const sl of SLOTS){const it=genDivine(t,sl);it.plus=Math.min(MAXP,3+t);P.inv.push(it);got.push(it)}
+ P.gotDiv=true;bigText(`ของขวัญเทพ แรงค์ ${GIFT_RANK[t]} (T${t})`,2);msg(`ได้รับไอเทมเทพครบชุด ${need} ชิ้น ระดับ T${t} ตีบวก +${got[0].plus}`);pillarFx(P.x,0,P.z,0xffd36b);burstFx(P.x,1.2,P.z,0xffd36b,3);snd(880,.4,'triangle',.06,1320);save();renderChar()}
+function renderGift(B){const d=P.dgift||[];let h='<div class="mut" style="margin:4px 0 10px">ทุกครั้งที่เลเวลถึงแรงค์ใหม่ รับไอเทมเทพครบชุด 7 ชิ้น (อาวุธ หมวก เกราะ ถุงมือ รองเท้า แหวน สร้อย) ระดับสูงสุดของแรงค์นั้น ตีบวกมาให้แล้ว และมีช่องผลึก 2 ช่องทุกชิ้น · รับได้แรงค์ละครั้ง · ต้องมีช่องกระเป๋าว่าง 7 ช่อง</div><div class="coss">';
+ for(let t=1;t<=8;t++){const L=TIERLV[t],got=d.includes(t),ok=P.lv>=L,w=genDivine(t,'weapon');P.iid--;
+  h+=`<div class="cosc${got?'':ok?' on':''}"><b>แรงค์ ${GIFT_RANK[t]} · T${t}</b><div class="mut">ปลดล็อก Lv.${L} · ตีบวก +${Math.min(MAXP,3+t)}</div><small>อาวุธเทพ ATK ${w.atk} · ชุดเทพครบ 7 ชิ้น</small>${got?'<button class="btn alt" disabled>รับแล้ว</button>':ok?`<button class="btn" data-gift="${t}">รับของขวัญ</button>`:`<button class="btn alt" disabled>ต้องการ Lv.${L}</button>`}</div>`}
+ B.innerHTML=h+'</div>';B.querySelectorAll('[data-gift]').forEach(b=>b.onclick=()=>claimGift(+b.dataset.gift))}
 const divSlot=()=>Math.random()<.35?'weapon':SLOTS[1+Math.floor(Math.random()*(SLOTS.length-1))];
 function dropDivine(e,d,slot){const it=genDivine(d.tier,slot);if(P.inv.length>=24){let lo=null;for(const x of P.inv)if(!x.div&&(!lo||iprice(x)<iprice(lo)))lo=x;if(lo){P.inv.splice(P.inv.indexOf(lo),1);const g=iprice(lo);P.gold+=g;msg(`กระเป๋าเต็ม ขาย ${iname(lo)} อัตโนมัติ (+${g} ทอง) เพื่อเก็บไอเทมเทพ`)}}
  if(P.inv.length>=24){P.gold+=iprice(it);msg('กระเป๋าเต็มด้วยไอเทมเทพ ขายชิ้นใหม่แทน');return null}
@@ -1019,7 +1030,7 @@ function addItem(it,quiet){if(P.as&&(P.as.low&&it.rar<=1&&!it.div||P.as.full&&P.
 function starter(){P.eq={};P.inv=[];const w=genItem(1,'weapon');w.rar=0;w.atk=8;delete w.hp;delete w.crit;w.sock=1;w.cores=[];P.eq.weapon=w;const a=genItem(1,'armor');a.rar=0;a.def=6;delete a.hp;delete a.crit;a.sock=0;a.cores=[];P.eq.armor=a}
 
 const SAVE_KEY='aetherblade.v1';
-function saveObj(){return{ver:2,slot:P.slot,name:P.name,cls:P.cls,lv:P.lv,xp:P.xp,gold:P.gold,hpPot:P.hpPot,mpPot:P.mpPot,stones:P.stones,kills:P.kills,boss:P.boss,al:P.al,pts:P.pts,sp:P.sp,sr:P.sr,inv:P.inv,eq:P.eq,q:P.q,iid:P.iid,maxCombo:P.maxCombo,dgClear:P.dgClear,gotEpic:P.gotEpic,gotDiv:P.gotDiv,evWins:P.evWins,btyDone:P.btyDone,ms:P.ms,finUsed:P.finUsed,dgBest:P.dgBest,frost:P.frost,murk:P.murk|0,sun:P.sun|0,sky:P.sky|0,cq:P.cq,cc:P.cc|0,daily:P.daily,ach:P.ach,title:P.title,bty:P.bty,cores:P.cores,test:!!P.test,keys:P.keys,dgTop:P.dgTop|0,dg2Top:P.dg2Top|0,dg3Top:P.dg3Top|0,dg4Top:P.dg4Top|0,dg5Top:P.dg5Top|0,wbKills:P.wbKills|0,wards:P.wards|0,mats:P.mats,cx:P.cx|0,cos:P.cos,ap:P.ap|0,runes:P.runes,fac:P.fac,wp:P.wp|0,warN:P.warN|0,warW:P.warW|0,salvN:P.salvN|0,as:P.as,twBest:P.twBest|0,pet:P.pet,playing:state==='play'}}
+function saveObj(){return{ver:2,slot:P.slot,name:P.name,cls:P.cls,lv:P.lv,xp:P.xp,gold:P.gold,hpPot:P.hpPot,mpPot:P.mpPot,stones:P.stones,kills:P.kills,boss:P.boss,al:P.al,pts:P.pts,sp:P.sp,sr:P.sr,inv:P.inv,eq:P.eq,q:P.q,iid:P.iid,maxCombo:P.maxCombo,dgClear:P.dgClear,gotEpic:P.gotEpic,gotDiv:P.gotDiv,evWins:P.evWins,btyDone:P.btyDone,ms:P.ms,finUsed:P.finUsed,dgBest:P.dgBest,frost:P.frost,murk:P.murk|0,sun:P.sun|0,sky:P.sky|0,cq:P.cq,cc:P.cc|0,daily:P.daily,ach:P.ach,title:P.title,bty:P.bty,cores:P.cores,test:!!P.test,keys:P.keys,dgTop:P.dgTop|0,dg2Top:P.dg2Top|0,dg3Top:P.dg3Top|0,dg4Top:P.dg4Top|0,dg5Top:P.dg5Top|0,wbKills:P.wbKills|0,wards:P.wards|0,mats:P.mats,cx:P.cx|0,cos:P.cos,ap:P.ap|0,runes:P.runes,fac:P.fac,wp:P.wp|0,warN:P.warN|0,warW:P.warW|0,salvN:P.salvN|0,dgift:P.dgift,as:P.as,twBest:P.twBest|0,pet:P.pet,playing:state==='play'}}
 const ROSTER_KEY='aetherblade.roster',SLOT_KEY=id=>'aetherblade.slot.'+id,MAX_CHARS=6;
 function getRoster(){let r;try{r=JSON.parse(localStorage.getItem(ROSTER_KEY)||'null')}catch(e){r=null}
  if(!Array.isArray(r)){r=[];try{const old=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(old&&CL[old.cls]){const id='c'+Date.now().toString(36);old.slot=id;old.name=old.name||'ผู้กล้า';localStorage.setItem(SLOT_KEY(id),JSON.stringify(old));r=[{id,name:old.name,cls:old.cls,lv:old.lv|0||1,t:Date.now()}];localStorage.setItem(ROSTER_KEY,JSON.stringify(r));localStorage.removeItem(SAVE_KEY)}}catch(e){}}
@@ -2750,7 +2761,7 @@ function updUI(dt){
   bLbl.innerHTML=(P.bty.some(b=>b.taken&&b.c>=b.n)?'<b>?</b>':P.bty.some(b=>!b.taken)?'<b>!</b>':'')+'กระดานล่าค่าหัว';$('zone').textContent=zoneName();$('pLv').textContent='Lv.'+P.lv;
   const w=P.eq.weapon;$('inv').innerHTML=`<span>ทอง <b>${P.gold}</b></span><span>หิน <b>${P.stones}</b></span><span>ตรา <b>${P.keys}</b></span><span>ผนึก <b>${P.wards}</b></span><span>อาวุธ <b>+${w?w.plus:0}</b></span><span>ชำนาญ <b>${MSN[msRank()]}</b></span><span>กระเป๋า <b>${P.inv.length}/24</b></span>${P.lv>=RUNE_LV?`<span>AP <b>${P.ap|0}</b></span>`:''}`;
   $('nHp').textContent=P.hpPot;$('nMp').textContent=P.mpPot;
-  const pb=$('ptsB'),n=P.pts+P.sp;pb.hidden=!n;pb.textContent=n;
+  const pb=$('ptsB'),n=P.pts+P.sp+giftReady().length;pb.hidden=!n;pb.textContent=n;
   const q=QUESTS[P.q.i];eLbl.innerHTML=(q&&P.q.s!=='active'?`<b>${P.q.s==='done'?'?':'!'}</b>`:'')+'ผู้ใหญ่บ้านเมรา';
   const qt=$('qt');let h='';if(q&&P.q.s!=='avail')h=`<b>${esc(q.t)}</b>${P.q.s==='done'?'สำเร็จแล้ว กลับไปรายงานผู้ใหญ่บ้านเมรา':q.k==='dungeon'?'พิชิตโพรงเถ้าอัคคี (0/1)':`ปราบ ${MOBS[q.k].name} ${P.q.c}/${q.n}`}`;else if(q&&P.lv<=2&&P.q.i===0)h='<b>เริ่มต้น</b>ไปคุยกับผู้ใหญ่บ้านเมรา (มี ! เหนือหัว) ข้างผลึกกลางหมู่บ้าน';
   mLbl.innerHTML=(P.cq?(P.cq.ok?'<b>?</b>':''):P.lv>=JOB_LV&&!(P.cc|0)?'<b>!</b>':'')+'ปรมาจารย์ไคเรน · เปลี่ยนอาชีพ';hLbl.innerHTML=(P.lv>=WAR_LV&&P.fac==null?'<b>!</b>':'')+'ผู้ประกาศศึกเซลีน · สงคราม';sLbl.innerHTML=`หอคอยนิรันดร์${P.twBest?` · ชั้น ${P.twBest}`:''}`;if(P.cq)h+=`<div>${jobLine()}</div>`;
@@ -2782,7 +2793,7 @@ function closeAll(){for(const id of['char','forge','talk','help','setm'])$(id).h
 function statLines(o){return Object.keys(STATN).filter(k=>o[k]).map(k=>`${STATN[k]} +${fmtStat(k,o[k])}`)}
 function renderChar(){
  document.querySelectorAll('#tabs [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
- $('ptsT').hidden=!P.pts;$('ptsT').textContent=P.pts;$('spT').hidden=!P.sp;$('spT').textContent=P.sp;
+ {const g=giftReady().length,gt=$('giftT');gt.hidden=!g;gt.textContent=g}$('ptsT').hidden=!P.pts;$('ptsT').textContent=P.pts;$('spT').hidden=!P.sp;$('spT').textContent=P.sp;
  const c=CL[P.cls],s=st(),B=$('charBody');
  if(tab==='gear'){
   const eq=SLOTS.map(sl=>{const it=P.eq[sl];return`<button class="slot${sel&&sel.eq===sl?' sel':''}" data-eq="${sl}">${svg(ICON[sl],it?RAR[it.rar].c:'#5b5478','ic')}<span>${it?`<b style="color:${RAR[it.rar].c}">${esc(iname(it))}</b>`:`<span class="mut">ว่าง</span>`}<small>${SLOTN[sl]}</small></span></button>`}).join('');
@@ -2795,6 +2806,7 @@ function renderChar(){
    <div class="stats">${row('str','STR',c.main==='str'?'พลังโจมตีหลัก · HP +6':'HP +6')}${row('dex','DEX',(c.main==='dex'?'พลังโจมตีหลัก · ':'')+'คริ +0.3% · DEF')}${row('int','INT',(c.main==='int'?'พลังเวทหลัก · ':'')+'MP +6')}</div>
     <div class="derived"><div>พลังโจมตี<b>${Math.round(s.atk)}</b></div><div>ป้องกัน<b>${s.def}</b></div><div>HP สูงสุด<b>${s.hpMax}</b></div><div>MP สูงสุด<b>${s.mpMax}</b></div><div>คริติคอล<b>${(s.crit*100).toFixed(1)}%</b></div><div>ดูดกลืนชีวิต<b>${(s.steal*100).toFixed(1)}%</b></div><div>ปราบแล้ว<b>${P.kills}</b></div><div>พิชิตดันเจี้ยน<b>${P.dgClear}</b></div></div>${(()=>{const r=msRank(),nx=MST[r+1];return`<p style="margin-top:12px">ความชำนาญอาวุธ (${c.wtype}) <b style="color:var(--gold)">${MSN[r]}</b> · ดาเมจ +${r*4}% · โซนคอมโบ +${(r*.8).toFixed(1)}%<br><span class="mut">${nx?`แต้มชำนาญ ${P.ms} / ${nx} · ได้จากการต่อคอมโบ ท่าปิดฉาก และปราบบอส`:'ถึงขั้นสูงสุดแล้ว'}${P.dgBest?` · เกรดดันเจี้ยนดีที่สุด ${P.dgBest}`:''}${(P.dgTop|0)>0?` · พิชิตระดับสูงสุดแล้ว: ${['','ปกติ','ยาก','นรก'][clamp(P.dgTop|0,0,3)]}`:''}</span></p>`})()}`;
  }else if(tab==='rune'){renderRune(B)
+ }else if(tab==='gift'){renderGift(B)
  }else if(tab==='cos'){renderCos(B)
  }else if(tab==='pet'){
   if(P.lv<PET_LV){B.innerHTML=`<p>ภูตพิทักษ์จะมาเป็นเพื่อนร่วมทางเมื่อเจ้าถึง <b>เลเวล ${PET_LV}</b></p><p class="mut">ภูตอีเธอร์ตัวน้อยจะลอยตามเจ้า ช่วยโจมตี ฟื้นฟู หรือป้องกัน และเติบโตไปพร้อมกับเจ้า</p>`}
@@ -2976,7 +2988,7 @@ function updBGM(){if(!AC||AC.state!=='running')return;
 function initAudio(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume().catch(()=>{})}
 function startGame(data){
  initAudio();data=data||{};P.slot=typeof data.slot==='string'&&data.slot?data.slot:'c'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);P.name=typeof data.name==='string'&&data.name.trim()?data.name.trim().slice(0,12):CL[P.cls].name;
- Object.assign(P,{lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,murk:0,sun:0,sky:0,cq:null,cc:0,daily:null,maxCombo:0,dgClear:0,gotEpic:false,gotDiv:false,evWins:0,btyDone:0,ach:[],title:'',bty:[],mount:false,chase:null,cores:[],bm:false,test:!!data.test,keys:0,dgTop:0,dg2Top:0,dg3Top:0,dg4Top:0,dg5Top:0,wbKills:0,wards:0,mats:{},cx:0,cos:{own:[],on:''},ap:0,runes:{},fac:null,wp:0,warN:0,warW:0,salvN:0,as:{full:0,low:0},twBest:0,pet:{k:null,lv:1,xp:0,on:true,told:false,ev:0}});
+ Object.assign(P,{lv:1,xp:0,gold:30,hpPot:5,mpPot:5,stones:0,kills:0,boss:0,al:{str:0,dex:0,int:0},pts:0,sp:0,sr:[1,1,1,1,1,1,1,1],inv:[],eq:{},q:{i:0,c:0,s:'avail'},iid:0,ms:0,finUsed:0,dgBest:'',frost:0,murk:0,sun:0,sky:0,cq:null,cc:0,daily:null,maxCombo:0,dgClear:0,gotEpic:false,gotDiv:false,evWins:0,btyDone:0,ach:[],title:'',bty:[],mount:false,chase:null,cores:[],bm:false,test:!!data.test,keys:0,dgTop:0,dg2Top:0,dg3Top:0,dg4Top:0,dg5Top:0,wbKills:0,wards:0,mats:{},cx:0,cos:{own:[],on:''},ap:0,runes:{},fac:null,wp:0,warN:0,warW:0,salvN:0,dgift:[],as:{full:0,low:0},twBest:0,pet:{k:null,lv:1,xp:0,on:true,told:false,ev:0}});
  if(data.pet&&typeof data.pet==='object'){const q=data.pet;P.pet={k:SPIRIT[q.k]?q.k:null,lv:clamp(q.lv|0||1,1,PET_MAX),xp:Math.max(0,q.xp|0),on:q.on!==false,told:!!q.told,ev:q.ev?1:0}}PET.sh=0;for(const b of PETP)scene.remove(b.m);PETP.length=0;if(WB.e){removeMob(WB.e);WB.e=null}WB.next=300;if(PET.g){scene.remove(PET.g);PET.g=null}
  for(const k of['lv','xp','gold','hpPot','mpPot','stones','kills','boss','pts','sp','iid'])if(typeof data[k]==='number')P[k]=data[k];
  if(data.al)P.al=Object.assign({str:0,dex:0,int:0},data.al);
@@ -2989,6 +3001,7 @@ function startGame(data){
  P.inv.forEach(fixIt);for(const s of SLOTS)if(P.eq[s])fixIt(P.eq[s]);
  if(!data.ver){P.pts=(P.lv-1)*3;P.sp=P.lv-1}
  for(const k of['maxCombo','dgClear','evWins','btyDone','ms','finUsed','frost','murk','sun','sky','keys','dgTop','dg2Top','dg3Top','dg4Top','dg5Top','wbKills','wards'])if(typeof data[k]==='number')P[k]=data[k];
+ {if(Array.isArray(data.dgift))P.dgift=[...new Set(data.dgift.map(v=>v|0).filter(v=>v>=1&&v<=8))];}
  {const m=data.mats;if(m&&typeof m==='object')for(const k of MATK)P.mats[k]=clamp(m[k]|0,0,99999);if(data.as&&typeof data.as==='object')P.as={full:data.as.full?1:0,low:data.as.low?1:0};for(const k of['cx','ap','wp','warN','warW','salvN','twBest'])if(typeof data[k]==='number')P[k]=Math.max(0,Math.floor(data[k]));const c=data.cos;if(c&&typeof c==='object'){P.cos.own=Array.isArray(c.own)?[...new Set(c.own.filter(k=>COS[k]))]:[];P.cos.on=COS[c.on]&&P.cos.own.includes(c.on)?c.on:''}const q=data.runes;if(q&&typeof q==='object')for(const x of RUNES)P.runes[x.k]=clamp(q[x.k]|0,0,RUNE_MAX);P.fac=data.fac===0||data.fac===1?data.fac:null}
  {const q=data.cq;P.cq=q&&typeof q==='object'&&CL[q.to]&&q.to!==P.cls?{to:q.to,c:clamp(q.c|0,0,999),n:clamp(q.n|0||JOB_N,1,999),ok:!!q.ok}:null;P.cc=Math.max(0,data.cc|0)}
  P.gotEpic=!!data.gotEpic;P.gotDiv=!!data.gotDiv;P.dgBest=/^[SABC]$/.test(data.dgBest||'')?data.dgBest:'';P.ach=Array.isArray(data.ach)?data.ach.filter(id=>ACH.some(a=>a.id===id)):[];P.title=typeof data.title==='string'&&P.ach.includes(data.title)?data.title:'';
