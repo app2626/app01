@@ -370,7 +370,7 @@ svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-wid
  <h2>ตั้งค่า</h2>
  <label class="set"><span>ระดับเสียง</span><input type="range" id="sVol" min="0" max="100"></label>
  <label class="set"><span>ความไวกล้อง</span><input type="range" id="sSens" min="30" max="200"></label>
- <label class="set"><span>คุณภาพกราฟิก</span><select id="sGfx"><option value="high">สูง</option><option value="mid">กลาง</option><option value="low">ต่ำ (ไม่มีเงา)</option></select></label>
+ <label class="set"><span>คุณภาพกราฟิก</span><select id="sGfx"><option value="high">สูง</option><option value="mid">กลาง</option><option value="low">ต่ำ (ไม่มีเงา/แสงฟุ้ง/หญ้า)</option></select></label>
  <label class="set"><span>แสดงตัวเลขดาเมจ</span><input type="checkbox" id="sNum"></label>
  <label class="set"><span>ดนตรีประกอบ</span><input type="checkbox" id="sBgm"></label>
  <div class="btns"><button class="btn" id="setClose">เสร็จ</button></div>
@@ -723,6 +723,12 @@ R.setSize(innerWidth,innerHeight);
 R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
 R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.22;
 $('game').appendChild(R.domElement);
+/* rim light (ขอบแสงตัวละครแบบเกม MMORPG) — เปิดเฉพาะวัสดุที่มี define RIM */
+THREE.ShaderChunk.lights_fragment_end+=`
+#ifdef RIM
+{float rf=pow(1.-saturate(dot(geometry.normal,geometry.viewDir)),2.4);reflectedLight.indirectDiffuse+=vec3(.62,.72,1.)*rf*RIM*(.4+diffuseColor.rgb);}
+#endif`;
+function rimify(o,k=.55){o.traverse(m=>{const ms=m.material?(Array.isArray(m.material)?m.material:[m.material]):[];for(const t of ms)if(t.isMeshStandardMaterial&&!t.transparent){t.defines=Object.assign({},t.defines,{RIM:k.toFixed(2)});t.needsUpdate=true}});return o}
 const scene=new THREE.Scene();
 const FOG=0xa48fbf;
 scene.fog=new THREE.Fog(FOG,45,175);
@@ -1707,7 +1713,7 @@ function mkHero(c){
  b.traverse(o=>{if(o.isMesh){o.castShadow=!o.userData.ns}});
  const aura=new THREE.Mesh(new THREE.RingGeometry(.72,1,48),new THREE.MeshBasicMaterial({color:c.accent,transparent:true,opacity:.7,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
  aura.rotation.x=-Math.PI/2;aura.position.y=.06;aura.visible=false;g.add(aura);
- return{g,b,legL,legR,armR,armL,wmat,aura,head,capeG,orb};
+ rimify(g);return{g,b,legL,legR,armR,armL,wmat,aura,head,capeG,orb};
 }
 function mkMob(k){
  const g=new THREE.Group(),b=new THREE.Group();g.add(b);
@@ -1826,7 +1832,7 @@ function mkMob(k){
    seam(.05,.06,1.3,1.22,3.1,0);add(B(.04,.08,2.6),N,1.3,1.22,1.73);add(B(.04,.08,2.6),N,1.3,1.0,1.73)}
   if(k==='mid'){ring(1.1,0,2.3,-.8,0,0,.035);ring(.88,0,2.3,-.8,0,0,.015);for(const sx of[-1,1]){seam(.05,.7,sx*.26,1.6,.82,sx*.45);add(B(.56,.12,.56),A,sx*.92,2.62,0).rotation.z=-sx*.3}}
  }
- return{g,b};
+ rimify(g,.42);return{g,b};
 }
 
 /* ---------- fx ---------- */
@@ -1858,9 +1864,18 @@ function spikesFx(cx,cz,r,col,n){for(let k=0;k<n;k++){const a=k/n*TAU+Math.rando
 function flash(col,a=.3){if(SET.gfx==='low')a*=.5;const el=$('flash');el.style.transition='none';el.style.background=`radial-gradient(circle at 50% 55%,${col},transparent 70%)`;el.style.opacity=a;requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.transition='opacity .4s';el.style.opacity=0}))}
 let HS=0;const hitStop=t=>{HS=Math.max(HS,t)};
 function lootBeam(x,z,css){const c=new THREE.Color(css).getHex();pillarFx(x,hgt(x,z),z,c);later(.35,()=>pillarFx(x,hgt(x,z),z,c));sparks(x,hgt(x,z)+.5,z,c,20,2,6,1.2,3)}
-function ringFx(x,z,r,col,dur=.5){const m=new THREE.Mesh(ringG,BM(col));m.position.set(x,hgt(x,z)+.15,z);addFx(m,dur,p=>{m.scale.setScalar(r*(.25+.75*Math.sqrt(p)));m.material.opacity=1-p})}
+const RINGM=new THREE.ShaderMaterial({uniforms:{c:{value:new THREE.Color()},o:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+ vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'uniform vec3 c;uniform float o;varying vec2 vUv;void main(){float d=length(vUv-.5)*2.;if(d>1.)discard;float ring=smoothstep(.72,.95,d)*(1.-smoothstep(.95,1.,d));float fill=pow(d,3.)*.22;vec3 col=mix(c,vec3(1.),ring*ring*.5);gl_FragColor=vec4(col*(ring*1.5+fill)*o,1.);}'});
+function ringFx(x,z,r,col,dur=.5){const m=new THREE.Mesh(circG,RINGM.clone());m.material.uniforms.c.value.set(col);m.position.set(x,hgt(x,z)+.15,z);addFx(m,dur,p=>{m.scale.setScalar(r*(.25+.75*Math.sqrt(p)));m.material.uniforms.o.value=1-p})}
 function burstFx(x,y,z,col,r){const m=new THREE.Mesh(sphG,BM(col,.8));m.position.set(x,y,z);addFx(m,.4,p=>{m.scale.setScalar(.2+r*p);m.material.opacity=.8*(1-p)})}
-function slashFx(x,y,z,face,r,arc,col){const geo=new THREE.RingGeometry(r*.35,r,24,1,-Math.PI/2-arc/2,arc);geo.rotateX(-Math.PI/2);const m=new THREE.Mesh(geo,BM(col,.9)),g=new THREE.Group();g.add(m);g.position.set(x,y,z);g.rotation.y=face;addFx(g,.28,p=>{m.material.opacity=.9*(1-p);m.scale.setScalar(.85+.2*p)},true)}
+const SLASHM=new THREE.ShaderMaterial({uniforms:{c:{value:new THREE.Color()},p:{value:0}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+ vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'uniform vec3 c;uniform float p;varying vec2 vUv;void main(){float t=p*1.3-vUv.x;if(t<0.)discard;float r=vUv.y;float tail=1.-smoothstep(0.,.6,t);float edge=pow(r,2.)*(1.-smoothstep(.93,1.,r))+smoothstep(.8,.96,r)*(1.-smoothstep(.96,1.,r))*1.4;float fade=1.-smoothstep(.5,1.,p);vec3 col=mix(c,vec3(1.),smoothstep(.82,.96,r)*.85);gl_FragColor=vec4(col*edge*tail*fade*1.5,1.);}'});
+function crescentG(r,arc){const N=28,pos=[],uv=[],idx=[];for(let i=0;i<=N;i++){const f=i/N,th=-Math.PI/2-arc/2+arc*f,taper=Math.sin(f*Math.PI)*.75+.25,ri=r*(1-.62*taper);
+  for(const[rad,v]of[[ri,0],[r,1]]){pos.push(Math.cos(th)*rad,0,-Math.sin(th)*rad);uv.push(f,v)}if(i<N){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);return g}
+function slashFx(x,y,z,face,r,arc,col){const m=new THREE.Mesh(crescentG(r,arc),SLASHM.clone()),g=new THREE.Group();m.material.uniforms.c.value.set(col);m.rotation.z=(Math.random()-.5)*.6;m.rotation.x=(Math.random()-.5)*.25;g.add(m);g.position.set(x,y,z);g.rotation.y=face;addFx(g,.3,p=>{m.material.uniforms.p.value=p;m.scale.setScalar(.88+.18*p)},true)}
 function pillarFx(x,y,z,col){const m=new THREE.Mesh(cylG,BM(col,.6));m.position.set(x,y+5,z);addFx(m,1.2,p=>{m.scale.set(1.4*(1-p)+.2,1,1.4*(1-p)+.2);m.material.opacity=.6*(1-p)})}
 function tele(x,z,r,dur){const g=new THREE.Group(),a=new THREE.Mesh(ringG,new THREE.MeshBasicMaterial({color:0xff3355,transparent:true,opacity:.9,depthWrite:false})),f=new THREE.Mesh(circG,new THREE.MeshBasicMaterial({color:0xff3355,transparent:true,opacity:.3,depthWrite:false}));
  g.add(a,f);g.position.set(x,hgt(x,z)+.12,z);g.scale.setScalar(r);addFx(g,dur,p=>{f.scale.setScalar(Math.max(.01,p))})}
@@ -2502,7 +2517,7 @@ $('fCoreInv').addEventListener('click',e=>{const b=e.target.closest('[data-emb]'
 function openSet(){closeAll();$('sVol').value=SET.vol;$('sSens').value=SET.sens;$('sGfx').value=SET.gfx;$('sNum').checked=SET.num;$('sBgm').checked=SET.bgm!==false;$('setm').hidden=false}
 $('sVol').oninput=e=>{SET.vol=+e.target.value;saveSet()};$('sVol').onchange=()=>snd(660,.12,'triangle',.05);
 $('sSens').oninput=e=>{SET.sens=+e.target.value;saveSet()};
-$('sGfx').onchange=e=>{SET.gfx=e.target.value;applyGfx();saveSet()};
+$('sGfx').onchange=e=>{SET.gfx=e.target.value;applyGfx();CINE.relayout();saveSet()};
 $('sNum').onchange=e=>{SET.num=e.target.checked;saveSet()};
 $('sBgm').onchange=e=>{SET.bgm=e.target.checked;BGM.on=SET.bgm;saveSet()};
 $('setOpen').onclick=openSet;$('setClose').onclick=closeAll;
@@ -2696,6 +2711,146 @@ const NPCS=[];
  const elder=mkHero({color:0x3f7a5a,cape:0xd9c27a,accent:0x5ee6ff,weapon:'book',hair:0xe8e4f0});elder.g.position.set(ELDER.x,0,ELDER.z);elder.g.rotation.y=Math.atan2(SP.x-ELDER.x,SP.z-ELDER.z);scene.add(elder.g);NPCS.push(elder);
  const mas=mkHero({color:0x5a4a8a,cape:0x2a1d4a,accent:0xffd36b,weapon:'spear',body:'great',hair:0x2a2030,pal:{trim:0xffd36b}});mas.g.position.set(MASTER.x,0,MASTER.z);mas.g.rotation.y=Math.atan2(SP.x-MASTER.x,SP.z-MASTER.z);scene.add(mas.g);NPCS.push(mas);OBST.push({x:MASTER.x,z:MASTER.z,r:.7})}
 
+/* ---------- CINE: ภาพแบบเกม MMORPG ยุคใหม่ — bloom/แสงลอด/เกรดสี, ท้องฟ้า shader, หญ้าไหวลม, อนุภาคนุ่ม ---------- */
+const CINE=(()=>{
+ const GL2=R.capabilities.isWebGL2;let ok=true;
+ const mkTex=(draw,s=64)=>{const c=document.createElement('canvas');c.width=c.height=s;draw(c.getContext('2d'),s);return new THREE.CanvasTexture(c)};
+ const DOT=mkTex((x,s)=>{const g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.22,'rgba(255,255,255,.9)');g.addColorStop(.55,'rgba(255,255,255,.25)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,s,s)});
+ for(const p of[SNOW,SPORE,STARF,DUST,MOTES,PARTS]){p.material.map=DOT;p.material.size*=p===PARTS?1.7:2;p.material.needsUpdate=true}
+ sky.material.visible=false;
+
+ /* ----- ท้องฟ้า ----- */
+ const SU={top:{value:new THREE.Color()},hor:{value:new THREE.Color()},bot:{value:new THREE.Color()},sd:{value:new THREE.Vector3(1,.2,.5).normalize()},sc:{value:new THREE.Color()},st:{value:0},time:{value:0}};
+ const ZS=new THREE.Mesh(new THREE.SphereGeometry(480,40,20),new THREE.ShaderMaterial({uniforms:SU,side:THREE.BackSide,depthWrite:false,fog:false,
+  vertexShader:'varying vec3 vd;void main(){vd=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform vec3 top,hor,bot,sc,sd;uniform float st,time;varying vec3 vd;
+float h3(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
+void main(){vec3 d=normalize(vd);float y=d.y;
+ vec3 c=y>0.?mix(hor,top,pow(clamp(y*1.6,0.,1.),.6)):mix(hor,bot,clamp(-y*4.,0.,1.));
+ float s=max(dot(d,normalize(sd)),0.);
+ c+=sc*(pow(s,6.)*.28+pow(s,40.)*.45)*(1.-clamp(-y*6.,0.,1.));
+ c=mix(c,vec3(1.)+sc*.4,smoothstep(.9986,.9994,s));
+ if(st>0.){vec3 g=floor(d*260.);float n=h3(g);vec3 f=fract(d*260.)-.5;float sh=step(.9965,n)*smoothstep(.5,.0,length(f)*2.);c+=vec3(.85,.9,1.)*sh*st*(.55+.45*sin(time*2.3+n*90.))*clamp(y*5.,0.,1.);}
+ gl_FragColor=vec4(c,1.);}`}));
+ ZS.frustumCulled=false;ZS.renderOrder=-10;scene.add(ZS);
+
+ /* ----- ขอบแสง (rim light) ตัวละคร: เปิดด้วย define RIM ใน rimify() ----- */
+
+ /* ----- พาเลตต์ต่อโซน: ท้องฟ้า + เกรดสี ----- */
+ const V=(a,b,c)=>new THREE.Vector3(a,b,c);
+ const ZP={
+  0:{top:0x2a1f6e,bot:0x4a3a6a,sc:0xffa878,st:.35,sd:V(.8,.1,.55),sat:1.14,con:1.06,tint:V(1.03,.99,1.02),lift:V(.035,.015,.06),bs:.85,th:.86,ray:.45,wind:.13,tip:0xfff0a8},
+  1:{top:0x4a7cc8,bot:0x9ab0cc,sc:0xfff0d8,st:0,sd:V(.55,.22,.6),sat:1.06,con:1.05,tint:V(.98,1,1.04),lift:V(.02,.03,.06),bs:.55,th:.93,ray:.5,wind:.16,tip:0xffffff},
+  2:{top:0x0c0820,bot:0x18121f,sc:0xc49cff,st:.7,sd:V(-.45,.32,.75),sat:1.16,con:1.1,tint:V(1,.97,1.05),lift:V(.03,.01,.06),bs:1.1,th:.76,ray:.35,wind:.08,tip:0xd9a8ff},
+  3:{top:0x3a6cb8,bot:0xb88050,sc:0xffeec0,st:0,sd:V(.6,.24,-.55),sat:1.1,con:1.08,tint:V(1.05,1,.94),lift:V(.05,.03,.01),bs:.6,th:.92,ray:.6,wind:.18,tip:0xfff2c0},
+  4:{top:0x040822,bot:0x0e1436,sc:0x9fe8ff,st:1,sd:V(.4,.28,.8),sat:1.16,con:1.08,tint:V(.97,1,1.06),lift:V(.01,.03,.08),bs:1,th:.8,ray:.4,wind:.12,tip:0xaef4ff},
+  dg:{sat:1.12,con:1.12,tint:V(1.02,.98,1),lift:V(.01,0,.02),bs:1.1,th:.76,ray:0,wind:0,tip:0xffffff}};
+ let zk=null,Z=ZP[0];
+ function zoneKey(){return state==='play'&&P.dg?'dg':state==='play'?(P.zone||0):0}
+ function applyZone(k){zk=k;Z=ZP[k]||ZP[0];if(k!=='dg'){SU.top.value.setHex(Z.top);SU.bot.value.setHex(Z.bot);SU.sc.value.setHex(Z.sc);SU.st.value=Z.st;SU.sd.value.copy(Z.sd).normalize()}
+  if(CU){CU.sat.value=Z.sat;CU.con.value=Z.con;CU.tint.value.copy(Z.tint);CU.lift.value.copy(Z.lift);CU.bs.value=Z.bs;BU.th.value=Z.th}
+  GU.tipC.value.setHex(Z.tip);GU.wind.value=Z.wind;GU.lit.value=k===2?.72:k===4?.88:1;GL.cx=1e9}
+
+ /* ----- หญ้าไหวตามลม (instanced, จัดวางรอบผู้เล่นแบบ deterministic ตามช่องกริด) ----- */
+ const GMAX=coarse?7000:15000,GR=34;
+ const bg=new THREE.BufferGeometry();{const ys=[0,.35,.7,1],ws=[.075,.06,.035,0],p=[],idx=[];ys.forEach((y,i)=>{p.push(-ws[i],y,0,ws[i],y,0)});for(let i=0;i<3;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}bg.setAttribute('position',new THREE.Float32BufferAttribute(p,3));bg.setIndex(idx)}
+ const tintA=new THREE.InstancedBufferAttribute(new Float32Array(GMAX*3),3);bg.setAttribute('tint',tintA);
+ const GU=THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{time:{value:0},pp:{value:new THREE.Vector3()},wind:{value:.13},tipC:{value:new THREE.Color(0xfff0a8)},lit:{value:1}}]);
+ const grassM=new THREE.ShaderMaterial({uniforms:GU,fog:true,side:THREE.DoubleSide,
+  vertexShader:`uniform float time,wind;uniform vec3 pp;attribute vec3 tint;varying vec3 vC;varying float vH;
+#include <fog_pars_vertex>
+void main(){float h=position.y;vec4 wp=modelMatrix*instanceMatrix*vec4(position,1.);vec3 bs=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+ float w=sin(time*1.7+bs.x*.33+bs.z*.21)*.6+sin(time*3.3+bs.x*.9-bs.z*.7)*.22+.25;
+ float gust=.6+.4*sin(time*.45+bs.x*.03);
+ wp.xz+=vec2(.92,.38)*w*wind*gust*h*h*2.2;
+ vec2 dp=bs.xz-pp.xz;float dl=length(dp);float push=(1.-smoothstep(.25,1.6,dl))*(1.-step(2.5,abs(bs.y-pp.y)));
+ wp.xz+=normalize(dp+vec2(1e-4))*push*h*h*.6;wp.y-=push*h*.3;
+ vC=tint;vH=h;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`,
+  fragmentShader:`uniform vec3 tipC;uniform float lit;varying vec3 vC;varying float vH;
+#include <fog_pars_fragment>
+void main(){vec3 c=mix(vC*.78,vC*1.18,smoothstep(0.,.9,vH))+tipC*pow(vH,4.)*.22;gl_FragColor=vec4(c*lit,1.);
+#include <tonemapping_fragment>
+#include <fog_fragment>
+}`});
+ const GRASS=new THREE.InstancedMesh(bg,grassM,GMAX);GRASS.count=0;GRASS.frustumCulled=false;GRASS.receiveShadow=false;scene.add(GRASS);
+ const GL={cx:1e9,cz:1e9};
+ const hsh=(x,z,k)=>{const s=Math.sin(x*127.1+z*311.7+k*74.7)*43758.5453;return s-Math.floor(s)};
+ const GC={0:[[0x4f9a5a,.5],[0x7fc070,.42],[0x8a70c8,.08]],1:[[0xdfe8f2,.6],[0x9fb8cf,.4]],2:[[0x3f5a3a,.5],[0x56684a,.35],[0x6a4a8a,.15]],3:[[0xc8a060,.6],[0x9a8a4a,.4]],4:[[0x3a7ab0,.55],[0x4fc0d0,.3],[0x7a6ad0,.15]]};
+ const GD={0:1,1:.16,2:.8,3:.2,4:.62};
+ const CEN={1:Z2,2:Z3,3:Z4,4:Z5},LR={1:Z2LAIR,2:Z3LAIR,3:Z4LAIR,4:Z5LAIR};
+ const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_e=new THREE.Euler(),_s=new THREE.Vector3(),_p=new THREE.Vector3(),_c=new THREE.Color(),_c2=new THREE.Color();
+ function zoneAt(x,z){if(x>300)return -1;if(x<-400)return 3;if(z>900)return 4;if(z>400)return 1;if(z<-400)return 2;return 0}
+ function okAt(zn,x,z,y){if(zn<0)return false;
+  if(zn===0){const d=Math.hypot(x,z);return d>18.5&&d<97&&Math.hypot(x-LAIR.x,z-LAIR.z)>16&&Math.hypot(x-PORTAL.x,z-PORTAL.z)>6.5}
+  const c=CEN[zn],l=LR[zn],d=Math.hypot(x-c.x,z-c.z);if(d<14.5||d>84||Math.hypot(x-l.x,z-l.z)<17.5)return false;if(zn===2&&y<-.3)return false;return true}
+ function layout(px,pz){const q=SET.gfx,cell=q==='high'?.52:.78,max=q==='high'?GMAX:Math.min(GMAX,6500);
+  GL.cx=px;GL.cz=pz;let n=0;const x0=Math.floor((px-GR)/cell),x1=Math.ceil((px+GR)/cell),z0=Math.floor((pz-GR)/cell),z1=Math.ceil((pz+GR)/cell);
+  for(let i=x0;i<=x1&&n<max;i++)for(let j=z0;j<=z1&&n<max;j++){const x=(i+hsh(i,j,1))*cell,z=(j+hsh(i,j,2))*cell,dx=x-px,dz=z-pz;if(dx*dx+dz*dz>GR*GR)continue;
+   const zn=zoneAt(x,z);if(zn<0||hsh(i,j,3)>GD[zn])continue;const y=hgt(x,z);if(!okAt(zn,x,z,y))continue;
+   const hs=(.2+hsh(i,j,4)*.32)*(zn===3?.7:zn===1?.55:1)*(1-.3*Math.max(0,Math.hypot(dx,dz)/GR-.7)/.3);
+   _e.set((hsh(i,j,5)-.5)*.35,hsh(i,j,6)*TAU,(hsh(i,j,7)-.5)*.35);_q.setFromEuler(_e);_s.set(1+hsh(i,j,8)*.6,hs,1);_p.set(x,y-.03,z);_m.compose(_p,_q,_s);GRASS.setMatrixAt(n,_m);
+   const pal=GC[zn];let r=hsh(i,j,9),k=0;while(k<pal.length-1&&r>pal[k][1]){r-=pal[k][1];k++}_c.setHex(pal[k][0]);_c2.setHex(pal[(k+1)%pal.length][0]);_c.lerp(_c2,hsh(i,j,10)*.35);
+   if(zn===0&&k<2){const n=(Math.sin(x*.3)*Math.cos(z*.27)+1)/2;_c.setHex(0x3f8a62).lerp(_c2.setHex(0x8cc77a),n*.55+clamp(y/7,0,.35));const d=Math.hypot(x,z);if(d>45&&d<70)_c.lerp(_c2.setHex(0x6e6aa8),.25);if(d>68)_c.lerp(_c2.setHex(0x4f9fa6),clamp((d-68)/12,0,.65))}
+   const v=.85+hsh(i,j,11)*.3;tintA.setXYZ(n,_c.r*v,_c.g*v,_c.b*v);n++}
+  GRASS.count=n;GRASS.instanceMatrix.needsUpdate=true;tintA.needsUpdate=true}
+
+ /* ----- โพสต์โพรเซส ----- */
+ let CU=null,BU=null,rtS=null,A=[],B=[],cw=0,ch=0;const qs=new THREE.Scene(),qc=new THREE.OrthographicCamera(-1,1,1,-1,0,1),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2));quad.frustumCulled=false;qs.add(quad);
+ const VS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+ const SM=(fs,u)=>new THREE.ShaderMaterial({uniforms:u,vertexShader:VS,fragmentShader:fs,depthTest:false,depthWrite:false});
+ BU={t:{value:null},th:{value:.7},px:{value:new THREE.Vector2()}};
+ const brightM=SM(`uniform sampler2D t;uniform float th;uniform vec2 px;varying vec2 vUv;
+vec3 f(vec2 o){vec3 c=texture2D(t,vUv+o).rgb;float l=dot(c,vec3(.3,.55,.15));float m=max(c.r,max(c.g,c.b));float sat=m-min(c.r,min(c.g,c.b));return c*smoothstep(th,th+.12,max(l,m*(.55+sat*.5)));}
+void main(){gl_FragColor=vec4((f(px*vec2(-1.,-1.))+f(px*vec2(1.,-1.))+f(px*vec2(-1.,1.))+f(px))*.25,1.);}`,BU);
+ const blurU={t:{value:null},d:{value:new THREE.Vector2()}};
+ const blurM=SM(`uniform sampler2D t;uniform vec2 d;varying vec2 vUv;void main(){vec3 c=texture2D(t,vUv).rgb*.227027;
+c+=(texture2D(t,vUv+d*1.384615).rgb+texture2D(t,vUv-d*1.384615).rgb)*.316216;c+=(texture2D(t,vUv+d*3.230769).rgb+texture2D(t,vUv-d*3.230769).rgb)*.07027;gl_FragColor=vec4(c,1.);}`,blurU);
+ const copyU={t:{value:null}};const copyM=SM('uniform sampler2D t;varying vec2 vUv;void main(){gl_FragColor=texture2D(t,vUv);}',copyU);
+ CU={t:{value:null},b0:{value:null},b1:{value:null},b2:{value:null},bs:{value:1},sat:{value:1.1},con:{value:1.05},tint:{value:V(1,1,1)},lift:{value:V(0,0,0)},vig:{value:.42},gr:{value:.025},time:{value:0},sun:{value:new THREE.Vector2(.5,.5)},sunA:{value:0},sunC:{value:new THREE.Color(1,1,1)},asp:{value:1},rays:{value:1}};
+ const compM=SM(`uniform sampler2D t,b0,b1,b2;uniform float bs,sat,con,vig,gr,time,sunA,asp,rays;uniform vec3 tint,lift,sunC;uniform vec2 sun;varying vec2 vUv;
+float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec3 c=texture2D(t,vUv).rgb;
+ vec3 bl=texture2D(b0,vUv).rgb*.3+texture2D(b1,vUv).rgb*.35+texture2D(b2,vUv).rgb*.35;vec3 bb=bl*bs;c=c+bb*(1.-c*.75);
+ if(sunA>0.&&rays>0.){vec2 dl=(sun-vUv)/28.;vec2 p=vUv;float w=1.;vec3 r=vec3(0.);for(int i=0;i<28;i++){p+=dl;r+=texture2D(b2,p).rgb*w;w*=.93;}
+  float fall=1.-smoothstep(0.,1.1,length((vUv-sun)*vec2(asp,1.)));c+=r*(1./12.)*sunA*sunC*fall;}
+ float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,sat);c=(c-.5)*con+.5;c=c*tint+lift*(1.-c);
+ vec2 q=vUv-.5;c*=1.-vig*dot(q*vec2(asp*.8,1.),q*vec2(asp*.8,1.))*1.25;
+ c+=(hh(vUv*vec2(1733.,977.)+fract(time))-.5)*gr;
+ gl_FragColor=vec4(clamp(c,0.,1.),1.);}`,CU);
+ const mkRT=(w,h,depth,ms)=>{const o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,depthBuffer:depth,stencilBuffer:false};let rt;
+  if(ms&&GL2){rt=new THREE.WebGLMultisampleRenderTarget(w,h,o);rt.samples=4}else rt=new THREE.WebGLRenderTarget(w,h,o);rt.texture.generateMipmaps=false;return rt};
+ const _v2=new THREE.Vector2();
+ function ensure(){R.getDrawingBufferSize(_v2);const w=_v2.x,h=_v2.y;if(w===cw&&h===ch&&rtS)return;cw=w;ch=h;
+  if(rtS){rtS.dispose();for(const r of A.concat(B))r.dispose()}
+  rtS=mkRT(w,h,true,!coarse);A=[];B=[];let sw=Math.max(1,w>>2),sh=Math.max(1,h>>2);
+  for(let i=0;i<3;i++){A.push(mkRT(sw,sh,false));B.push(mkRT(sw,sh,false));sw=Math.max(1,sw>>1);sh=Math.max(1,sh>>1)}}
+ function pass(m,dst){quad.material=m;R.setRenderTarget(dst);R.render(qs,qc)}
+ const _sp=new THREE.Vector3(),_cd=new THREE.Vector3();
+ function render(){const q=SET.gfx;if(!ok||q==='low'){R.setRenderTarget(null);R.render(scene,cam);return}
+  try{ensure();R.setRenderTarget(rtS);R.render(scene,cam);
+   BU.t.value=rtS.texture;BU.px.value.set(1/cw,1/ch);pass(brightM,A[0]);
+   for(let i=0;i<3;i++){if(i>0){copyU.t.value=A[i-1].texture;pass(copyM,A[i])}const w=A[i].width,h=A[i].height;
+    blurU.t.value=A[i].texture;blurU.d.value.set(1/w,0);pass(blurM,B[i]);blurU.t.value=B[i].texture;blurU.d.value.set(0,1/h);pass(blurM,A[i])}
+   CU.t.value=rtS.texture;CU.b0.value=A[0].texture;CU.b1.value=A[1].texture;CU.b2.value=A[2].texture;CU.asp.value=cw/ch;CU.rays.value=q==='high'?1:0;
+   // ตำแหน่งดวงอาทิตย์บนจอ สำหรับแสงลอด (god rays)
+   CU.sunA.value=0;if(zk!=='dg'&&Z.ray>0){cam.getWorldDirection(_cd);const sd=SU.sd.value;const dt=_cd.dot(sd);
+    if(dt>.05){_sp.copy(sd).multiplyScalar(400).add(cam.position).project(cam);const sx=_sp.x*.5+.5,sy=_sp.y*.5+.5,edge=Math.max(Math.abs(_sp.x),Math.abs(_sp.y));
+     CU.sun.value.set(sx,sy);CU.sunA.value=Z.ray*clamp((1.6-edge)/.8,0,1)*clamp((dt-.05)/.3,0,1);CU.sunC.value.setHex(Z.sc)}}
+   pass(compM,null)}
+  catch(e){console.warn('CINE ปิดโพสต์โพรเซส:',e);ok=false;R.setRenderTarget(null);R.render(scene,cam)}}
+
+ function update(dt){const k=zoneKey();if(k!==zk)applyZone(k);
+  SU.time.value=T;GU.time.value=T;CU.time.value=T;SU.hor.value.copy(scene.fog.color);
+  ZS.visible=zk!=='dg';ZS.position.copy(cam.position);
+  const gOn=SET.gfx!=='low'&&zk!=='dg';GRASS.visible=gOn;
+  if(gOn){const px=state==='play'?P.x:0,pz=state==='play'?P.z:0;GU.pp.value.set(state==='play'?P.x:1e4,state==='play'?P.y:0,state==='play'?P.z:1e4);
+   if(Math.hypot(px-GL.cx,pz-GL.cz)>7)layout(px,pz)}}
+ applyZone(0);
+ return{update,render,relayout:()=>{GL.cx=1e9}};
+})();
+
 let saveT=0,last=performance.now();
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
  const rdt=dt;let gd=dt;if(HS>0){HS-=dt;gd=dt*.08}
@@ -2715,7 +2870,7 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  if(exitP)exitP.rotation.y+=dt;
  MOTES.rotation.y+=dt*.01;if(SPORE.visible)SPORE.material.opacity=.6+Math.sin(T*1.7)*.25;if(DUST.visible){DUST.rotation.y+=dt*.02;DUST.material.opacity=.45+Math.sin(T*1.3)*.2}if(STARF.visible){STARF.rotation.y-=dt*.015;STARF.material.opacity=.55+Math.sin(T*2.1)*.25}if(SKYC&&P.zone===4){SKYC.rotation.y+=dt*.4;SKYC.position.y=13+Math.sin(T*.9)*.6}if(SUNR&&P.zone===3){SUNR.rotation.z+=dt*.25;SUNR.position.y=10+Math.sin(T*.8)*.4}updBGM();MOTES.material.opacity=.62+Math.sin(T*1.3)*.18;
  sky.position.copy(cam.position);
- R.render(scene,cam)}
+ CINE.update(dt);CINE.render()}
 
 function boot(data){const s=data&&data.cls&&CL[data.cls]?data:loadLS();if(s&&s.cls&&CL[s.cls])pick=s.cls;renderMenu();
  if(data&&data.playing&&CL[data.cls]){P.cls=data.cls;startGame(data)}
