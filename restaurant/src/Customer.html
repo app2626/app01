@@ -19,6 +19,7 @@ main{padding:12px 16px}
 section>h2{padding:14px 0 8px;scroll-margin-top:118px}
 .item{display:flex;gap:12px;align-items:center;background:#fff;border-bottom:1px solid var(--line);padding:12px;width:100%;text-align:left}
 section .item:first-of-type{border-radius:var(--r) var(--r) 0 0}section .item:last-child{border-radius:0 0 var(--r) var(--r);border:0}
+.hero{width:100%;height:min(46vw,220px);object-fit:cover;border-radius:12px;margin-bottom:14px;background:var(--tint)}
 .item img{width:76px;height:76px;object-fit:cover;border-radius:8px;background:var(--tint)}
 .item.off{color:var(--mute);background:#f7f9fd}.item.off img{filter:grayscale(1);opacity:.6}
 .item .name{font-weight:600}
@@ -208,7 +209,7 @@ function itemDialog(i) {
   if (S.pending) return cartDialog();
   var max = room(i), qty = 1;
   if (!max) return toast(i.type === 'buffet_included' && buffetInCart() >= S.session.buffet.round_max ? fill(L.err.limit_buffet_round, { max: S.session.buffet.round_max }) : L.maxed);
-  var d = openDialog(html`<h2>${nm(i)}</h2>${i.desc ? html`<p class="mute">${i.desc}</p>` : ''}
+  var d = openDialog(html`${i.img ? html`<img class="hero" src="${i.img}" alt="">` : ''}<h2>${nm(i)}</h2>${i.desc ? html`<p class="mute">${i.desc}</p>` : ''}
     ${i.groups.map(function (gid) {
       var g = group(gid), radio = g.min === 1 && g.max === 1;
       return html`<fieldset style="border:0;padding:0;margin-top:16px"><legend><b>${nm(g)}</b> <span class="small mute">${hint(g)}</span></legend>${g.options.map(function (o) {
@@ -420,6 +421,8 @@ function again(id) {
   if (missed) toast(L.partial);
   if (S.cart.length) cartDialog();
 }
+/* รูปที่โหลดไม่ได้ให้ซ่อน ไม่ทิ้งกรอบว่างไว้ */
+document.addEventListener('error', function (e) { if (e.target.tagName === 'IMG') e.target.hidden = true; }, true);
 $('#q').addEventListener('input', function (e) { S.q = e.target.value; menuView(); });
 window.addEventListener('scroll', function () {
   if (S.view !== 'menu' || S.raf) return;

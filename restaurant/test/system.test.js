@@ -396,6 +396,26 @@ test('โพลที่ไม่มีอะไรเปลี่ยนต้�
   assert.equal(reads(), n);
 });
 
+test('อัปโหลดรูปเมนู: เฉพาะคนมีสิทธิ์ รับเฉพาะ JPEG และลูกค้าเห็นรูป', () => {
+  const x = shop(), jpg = Buffer.concat([Buffer.from([255, 216, 255, 224]), Buffer.alloc(200, 7), Buffer.from([255, 217])]).toString('base64');
+  const { url } = x.staff('uploadImage', { data: jpg, name: 'น้ำเปล่า' });
+  assert.match(url, /^https:\/\/lh3\.googleusercontent\.com\/d\/file\d+=w800$/);
+  const file = x.drive.get(/d\/(\w+)=/.exec(url)[1]);
+  eq(file.access, [{ role: 'reader', type: 'anyone' }]);
+  eq(x.drive.get(file.parents[0]).access, []);
+  x.staff('uploadImage', { data: jpg, name: '' });
+  assert.equal([...x.drive.values()].filter(f => /folder/.test(f.mimeType)).length, 1);
+  for (const data of [undefined, '', 'data:image/jpeg;base64,' + jpg, Buffer.alloc(300, 1).toString('base64'), Buffer.from('<svg onload=x>'.repeat(20)).toString('base64'), 'A'.repeat(1000004)]) x.err('staff.uploadImage', { s: x.s, data }, 'bad_image');
+  x.staff('adminSave', { table: 'Staff', row: { code: 'W9', name: 'w', role: 'waiter', is_active: true, new_pin: '123456' } });
+  const w = x.ok('staff.login', { code: 'W9', pin: '123456' }).s;
+  x.ok('staff.changePin', { s: w, old_pin: '123456', new_pin: '654321' });
+  x.err('staff.uploadImage', { s: w, data: jpg }, 'need_approval');
+  x.err('staff.uploadImage', { data: jpg }, 'need_login');
+  x.staff('adminSave', { table: 'MenuItems', row: { ...x.item('น้ำเปล่า'), image_url: url } });
+  x.err('staff.adminSave', { s: x.s, table: 'MenuItems', row: { ...x.item('น้ำเปล่า'), image_url: 'javascript:1' } }, 'invalid');
+  assert.equal(x.ok('customer.poll', x.join(x.open('A1'))).menu.items.find(i => i.name === 'น้ำเปล่า').img, url);
+});
+
 test('เรียกได้เฉพาะคำสั่งที่เปิดไว้', () => {
   const x = shop();
   for (const fn of ['', 'staff', 'staff.constructor', 'customer.__proto__', 'Db.all', 'staff.toString']) x.err(fn, {}, 'bad_request');

@@ -73,6 +73,7 @@ function create(opts = {}) {
     ScriptApp: { getService: () => ({ getUrl: () => opts.url || 'https://script.google.com/macros/s/TEST/exec' }) },
     Session: { getActiveUser: () => ({ getEmail: () => user.active }), getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: {
+      base64Decode: s => bytes(Buffer.from(s, 'base64')), newBlob: (b, type, name) => ({ b, type, name }),
       getUuid: () => crypto.randomUUID(),
       DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 },
       computeDigest: (_, t) => bytes(crypto.createHash('sha256').update(t).digest()),
@@ -81,13 +82,21 @@ function create(opts = {}) {
       formatDate: d => d.toISOString()
     }
   };
+  const files_ = new Map();
+  g.Drive = {
+    Files: {
+      get: id => { if (!files_.has(id)) throw new Error('not found'); return files_.get(id); },
+      create: (m, blob) => { const f = { id: 'file' + files_.size, trashed: false, ...m, blob, access: [] }; files_.set(f.id, f); return { id: f.id }; }
+    },
+    Permissions: { create: (p, id) => { files_.get(id).access.push(p); } }
+  };
   vm.createContext(g);
   const files = fs.readdirSync(SRC).filter(f => f.endsWith('.js')).sort();
   const code = files.map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n');
   const script = new vm.Script(code, { filename: 'gas.js' });
   script.runInContext(g);
   return {
-    g, book, cache, logs, clock, user, now,
+    g, book, drive: files_, cache, logs, clock, user, now,
     /** Apps Script เริ่มใหม่ทุกคำขอ จึงล้างหน่วยความจำของสคริปต์ก่อนทุกครั้ง */
     api(fn, args) { script.runInContext(g); return JSON.parse(g.api(JSON.stringify({ fn, args }))); },
     run(name) { script.runInContext(g); return g[name](); }

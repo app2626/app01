@@ -24,7 +24,7 @@ var Admin = (function () {
       f('station_id', 'สถานีครัว', 'ref', { table: 'Stations' }),
       f('option_group_ids', 'กลุ่มตัวเลือก', 'refs', { table: 'OptionGroups' }),
       f('description', 'คำอธิบาย', 'text'),
-      f('image_url', 'ลิงก์รูป (https)', 'url'),
+      f('image_url', 'รูปอาหาร', 'image'),
       f('max_qty_per_order', 'สั่งได้สูงสุดต่อครั้ง', 'int', { hint: '0 = ไม่จำกัด' }),
       f('max_qty_per_session', 'สั่งได้สูงสุดต่อโต๊ะ', 'int', { hint: '0 = ไม่จำกัด' }),
       f('is_recommended', 'เมนูแนะนำ', 'bool'), f('is_sold_out', 'ของหมด', 'bool'), SORT, ON] },
@@ -116,7 +116,7 @@ var Admin = (function () {
       }
       if (x.kind === 'time' && (!/^\d{2}:\d{2}$/.test(v) || Core.hm(v) === null)) bad(x, 'ใช้รูปแบบ 09:30');
       if (x.kind === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) bad(x, 'วันที่ไม่ถูกต้อง');
-      if (x.kind === 'url' && !/^https:\/\/[^\s"'<>\\]+$/.test(v)) bad(x, 'ต้องขึ้นต้นด้วย https');
+      if ((x.kind === 'url' || x.kind === 'image') && !/^https:\/\/[^\s"'<>\\]+$/.test(v)) bad(x, 'ต้องขึ้นต้นด้วย https');
       if (x.kind === 'ref' && !lookup(x.table).some(function (r) { return r.id === v; })) bad(x, 'ไม่พบข้อมูลที่เลือก');
       out[x.name] = v;
     });

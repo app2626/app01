@@ -18,6 +18,7 @@ function setup() {
     Db.touch('staff');
   });
   if (!Db.all('Staff').some(function (u) { return u.role === 'owner' && u.is_active; })) resetOwnerPassword();
+  Images.folder();
   console.log('ฐานข้อมูล: ' + book.getUrl());
 }
 

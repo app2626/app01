@@ -3,6 +3,7 @@
 <?!= include_('Common') ?>
 <style>
 header{background:#fff;border-bottom:3px solid var(--rim);display:flex;align-items:center;gap:4px 16px;padding:0 16px;flex-wrap:wrap}
+.thumb{width:44px;height:44px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-right:10px}.photo img{width:88px;height:88px;object-fit:cover;border-radius:8px}.photo [type=file]{position:absolute;opacity:0;width:1px;height:1px}.photo .row{margin-bottom:8px}.photo label{position:relative}.photo label:focus-within{outline:3px solid var(--rim)}
 #tabs{display:flex;gap:4px;overflow:auto hidden;scrollbar-width:none;margin-bottom:-3px}#tabs button{min-height:54px;padding:0 12px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent;white-space:nowrap}
 #tabs button.on{color:var(--rim);border-color:var(--red)}
 main{padding:16px;max-width:1500px;margin:auto}
@@ -54,7 +55,7 @@ var REQ = { utensils: 'ช้อน ส้อม ตะเกียบ', tablewa
 var SS = { open: 'กำลังทาน', bill_requested: 'เรียกเช็คบิล', statement_printed: 'รอชำระเงิน', paid: 'จ่ายแล้ว' };
 var WHY = { merchant_not_open: 'ยังไม่ถึงเวลาเปิดร้าน ลูกค้ายังสั่งไม่ได้', merchant_closed: 'นอกเวลาเปิดร้าน ลูกค้าสั่งไม่ได้', merchant_paused: 'ปิดรับออเดอร์ชั่วคราวอยู่', last_order_passed: 'เลยเวลารับออเดอร์สุดท้ายแล้ว', kitchen_offline: 'ไม่พบจอครัวออนไลน์เกิน 2 นาที ระบบปิดรับออเดอร์ให้ชั่วคราว เปิดหน้า "ครัว" บนจอในครัวเพื่อรับออเดอร์ต่อ' };
 var ERR = {
-  bad_login: 'รหัสพนักงานหรือ PIN ไม่ถูกต้อง', locked_out: 'ใส่ผิดเกิน 5 ครั้ง กรุณารอ 15 นาที', need_login: 'กรุณาเข้าสู่ระบบอีกครั้ง', no_permission: 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้', weak_pin: 'PIN ต้องเป็นตัวเลข 6 หลักขึ้นไป (ผู้จัดการและเจ้าของ: 8 ตัวขึ้นไป)', same_pin: 'กรุณาใช้รหัสใหม่ที่ไม่ซ้ำเดิม',
+  bad_image: 'ใช้รูปนี้ไม่ได้ ลองเลือกรูปอื่น', bad_login: 'รหัสพนักงานหรือ PIN ไม่ถูกต้อง', locked_out: 'ใส่ผิดเกิน 5 ครั้ง กรุณารอ 15 นาที', need_login: 'กรุณาเข้าสู่ระบบอีกครั้ง', no_permission: 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้', weak_pin: 'PIN ต้องเป็นตัวเลข 6 หลักขึ้นไป (ผู้จัดการและเจ้าของ: 8 ตัวขึ้นไป)', same_pin: 'กรุณาใช้รหัสใหม่ที่ไม่ซ้ำเดิม',
   table_busy: 'โต๊ะนี้มีลูกค้าอยู่', bad_guests: 'กรุณาใส่จำนวนลูกค้าอย่างน้อย 1 คน', session_closed: 'โต๊ะนี้ปิดไปแล้ว', session_not_open: 'พิมพ์สเตทเมนต์แล้ว สั่งเพิ่มไม่ได้', statement_locked: 'พิมพ์สเตทเมนต์แล้ว ต้องยกเลิกสเตทเมนต์ก่อนจึงแก้ได้', items_unavailable: 'บางรายการหมดหรือไม่อยู่ในเมนู', option_invalid: 'เลือกตัวเลือกของ {name} ไม่ครบ', option_sold_out: '{name}: ตัวเลือก {option} หมด',
   cart_empty: 'ยังไม่ได้เลือกเมนู', need_reason: 'กรุณาใส่เหตุผล', already_done: 'รายการนี้ทำไปแล้ว', changed_retry: 'ข้อมูลเปลี่ยนไปแล้ว กรุณาตรวจยอดล่าสุดแล้วลองใหม่', package_mismatch: 'รวมได้เฉพาะโต๊ะที่ใช้แพ็กเกจเดียวกัน', merge_discount: 'โต๊ะที่จะรวมมีส่วนลดอยู่ กรุณาเอาส่วนลดออกก่อน', pending_approval: 'มีออเดอร์รออนุมัติ กรุณาอนุมัติหรือปฏิเสธก่อน',
   has_payment: 'บิลนี้รับเงินไปแล้วบางส่วน', need_statement: 'ต้องพิมพ์สเตทเมนต์ก่อนรับเงิน', need_shift: 'กรุณาเปิดกะก่อนรับเงิน (แท็บ "กะ")', bad_amount: 'จำนวนเงินไม่ถูกต้อง', cash_short: 'เงินที่รับมาน้อยกว่ายอดที่ต้องจ่าย', need_ref: 'กรุณาใส่เลขอ้างอิงการโอน', not_paid: 'ยังชำระไม่ครบ ปิดโต๊ะไม่ได้', kitchen_pending: 'ยังมีรายการค้างในครัว',
@@ -486,7 +487,7 @@ function adminTable() {
     else {
       var rows = r.rows.slice().sort(function (a, b) { return ((b.is_active !== false) - (a.is_active !== false)) || ((a.sort || a.day_of_week || 0) - (b.sort || b.day_of_week || 0)); });
       body = html`<div class="row sp" style="margin-bottom:12px"><h2>${form.label}</h2><span class="row"><button class="btn sm" data-act="reload">โหลดใหม่จากชีต</button><button class="btn main" data-act="edit" data-id="">เพิ่ม</button></span></div>
-        <div style="overflow-x:auto"><table class="list">${rows.map(function (x) { return html`<tr><td><b>${label(form, x)}</b></td><td class="mute">${info(t, x, r.refs)}</td><td>${x.is_active === false ? html`<span class="tag">ปิดใช้</span>` : ''}${x.is_sold_out ? html`<span class="tag bad">หมด</span>` : ''}</td><td class="num"><button class="btn sm" data-act="edit" data-id="${x.id}">แก้ไข</button></td></tr>`; })}</table></div>${rows.length ? '' : html`<p class="mute">ยังไม่มีข้อมูล กด "เพิ่ม" เพื่อเริ่ม</p>`}`;
+        <div style="overflow-x:auto"><table class="list">${rows.map(function (x) { return html`<tr><td>${t === 'MenuItems' && x.image_url ? html`<img class="thumb" src="${x.image_url}" alt="" loading="lazy">` : ''}<b>${label(form, x)}</b></td><td class="mute">${info(t, x, r.refs)}</td><td>${x.is_active === false ? html`<span class="tag">ปิดใช้</span>` : ''}${x.is_sold_out ? html`<span class="tag bad">หมด</span>` : ''}</td><td class="num"><button class="btn sm" data-act="edit" data-id="${x.id}">แก้ไข</button></td></tr>`; })}</table></div>${rows.length ? '' : html`<p class="mute">ยังไม่มีข้อมูล กด "เพิ่ม" เพื่อเริ่ม</p>`}`;
     }
     $('#main')._last = '';
     put($('#main'), html`<div class="admin"><div class="menu">${menu.map(function (m) { return html`<button data-act="atab" data-v="${m[0]}" class="${m[0] === t ? 'on' : ''}">${m[1]}</button>`; })}</div><div>${body}</div></div>`);
@@ -516,8 +517,39 @@ function fieldView(x, v, refs) {
     input = html`<select name="${x.name}" ${req}>${x.kind === 'ref' ? html`<option value="">ไม่ระบุ</option>` : ''}${opts.map(function (o) { return html`<option value="${o[0]}" ${String(v) === String(o[0]) ? new Raw('selected') : ''}>${o[1]}</option>`; })}</select>`;
   } else if (x.kind === 'money' || x.kind === 'percent') input = html`<input name="${x.name}" inputmode="decimal" value="${v === '' ? '0' : String(v / 100)}">`;
   else if (x.kind === 'int') input = html`<input name="${x.name}" type="number" min="${String(x.min || 0)}" value="${v === '' ? '0' : String(v)}">`;
+  else if (x.kind === 'image') return html`<div class="field photo"><span>${x.label}</span><div class="row"><img alt="" ${v ? html`src="${v}"` : new Raw('hidden')}><label class="btn sm">เลือกรูป<input type="file" accept="image/jpeg,image/png,image/webp" data-photo></label><button type="button" class="btn sm bad" data-nophoto ${v ? '' : new Raw('hidden')}>เอารูปออก</button></div>
+    <input name="${x.name}" value="${v}" placeholder="หรือวางลิงก์รูป https" aria-label="ลิงก์รูป" autocomplete="off" maxlength="500"></div>`;
   else input = html`<input name="${x.name}" type="${x.kind === 'time' || x.kind === 'date' ? x.kind : x.kind === 'pin' ? 'password' : 'text'}" value="${x.kind === 'pin' ? '' : v}" ${req} autocomplete="${x.kind === 'pin' ? 'new-password' : 'off'}" maxlength="500">`;
   return html`<label class="field"><span>${x.label}</span>${input}${hint}</label>`;
+}
+/* ย่อรูปในเครื่องก่อนส่ง รูปจากมือถือหลาย MB จึงเหลือราว 100 KB */
+function shrink(file) {
+  return createImageBitmap(file).then(function (m) {
+    var k = Math.min(1, 800 / Math.max(m.width, m.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(m.width * k)); c.height = Math.max(1, Math.round(m.height * k));
+    var g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(m, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .82).split(',')[1];
+  }, function () { throw { error: 'bad_image' }; });
+}
+function photoField(d) {
+  var box = $('.photo', d);
+  if (!box) return;
+  var link = $('input[name]', box), img = $('img', box), pick = $('[data-photo]', box), off = $('[data-nophoto]', box), save = $('form .btn.main:not([type=button])', d);
+  function show(v) { img.hidden = off.hidden = !v; if (v) img.src = v; else img.removeAttribute('src'); }
+  link.onchange = function () { show(link.value.trim()); };
+  off.onclick = function () { link.value = ''; show(''); };
+  img.onerror = function () { img.hidden = true; };
+  pick.onchange = function () {
+    var file = pick.files[0], say = pick.parentNode.firstChild;
+    if (!file) return;
+    pick.disabled = save.disabled = true; say.nodeValue = 'กำลังส่งรูป';
+    shrink(file).then(function (data) { return call('uploadImage', { data: data, name: $('[name=name_th]', d).value }); })
+      .then(function (r) { link.value = r.url; show(r.url); toast('ได้รูปแล้ว กดบันทึกเพื่อใช้'); })
+      .catch(function (r) { if (r && r.error !== 'cancelled') toast(r && r.error ? errText(r) : ERR.other); })
+      .then(function () { pick.disabled = save.disabled = false; pick.value = ''; say.nodeValue = 'เลือกรูป'; });
+  };
 }
 function readForm(fields, f) {
   var row = {}, bad = '';
@@ -540,6 +572,7 @@ function editDialog(id) {
     if (id) row.id = id;
     return act('adminSave', { table: t, row: row }, function () { toast('บันทึกแล้ว'); adminTable(); });
   });
+  photoField(d);
   var del = $('#del', d);
   if (del) del.onclick = function () { act('adminDelete', { table: t, id: id }, function () { d.close(); toast('ลบแล้ว'); adminTable(); }); };
 }

@@ -955,6 +955,14 @@ var Api = (function () {
         return { id: target.id };
       });
     },
+    /** ไม่ใช้ล็อกกลาง เพราะการส่งไฟล์ขึ้น Drive ช้าและไม่แตะชีต */
+    uploadImage: function (a) {
+      var who = allow(a, 'admin_menu');
+      limit('img:' + who.user.id, 60, 600);
+      var bytes = Images.decode(a.data);
+      if (!bytes) no('bad_image');
+      return { url: Images.save(bytes, text(a.name, 60) || 'menu') };
+    },
     adminDelete: function (a) {
       var form = Core.own(Admin.FORMS, a.table);
       if (!form || !form.remove) no('bad_request');
