@@ -41,6 +41,7 @@ body{background:#fff}body>*:not(#print){display:none!important}
 #print .slip{break-after:page}#print .slip:last-child{break-after:auto}
 #print h2{font-size:17px;text-align:center}#print .c{text-align:center}#print .big{font-size:26px;font-weight:700;text-align:center}
 #print table{width:100%;border-collapse:collapse}#print td{vertical-align:top;padding:1px 0}#print hr{border:0;border-top:1px dashed #000;margin:6px 0}
+#print .mark{display:block;max-width:44mm;height:20mm;object-fit:contain;margin:0 auto 4px;filter:grayscale(1) contrast(1.25)}
 #print svg{width:52mm;display:block;margin:4px auto}
 }
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:up .18s ease-out}@keyframes up{from{transform:translateY(14px);opacity:.4}}}
@@ -117,9 +118,19 @@ function openDialog(raw, onClose) {
   d.showModal();
   return d;
 }
+/* ต่อคิวพิมพ์ทีละใบ รอโลโก้โหลดก่อน แต่ไม่เกิน 2.5 วินาที ถ้าโหลดไม่ได้ก็พิมพ์โดยไม่มีโลโก้ */
+var printing = Promise.resolve();
 function printSlip(raw) {
-  $('#print').innerHTML = part(raw);
-  setTimeout(function () { window.print(); }, 60);
+  printing = printing.then(function () {
+    var box = $('#print');
+    box.innerHTML = part(raw);
+    var imgs = Array.from(box.querySelectorAll('img'));
+    var ready = Promise.all(imgs.map(function (i) { return i.decode().catch(function () { i.remove(); }); }));
+    return Promise.race([ready, new Promise(function (ok) { setTimeout(ok, 2500); })]).then(function () {
+      imgs.forEach(function (i) { if (!i.complete) i.remove(); });
+      return new Promise(function (ok) { setTimeout(function () { try { window.print(); } finally { ok(); } }, 60); });
+    });
+  });
 }
 function billRows(b, L, en) {
   function r(k, v) { return html`<tr><td>${k}</td><td class="num">${v}</td></tr>`; }

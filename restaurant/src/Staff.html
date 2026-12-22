@@ -299,8 +299,9 @@ function sideView() {
 function guestsForm(a, c) {
   return html`<div class="row"><label class="field grow"><span>ผู้ใหญ่</span><input name="adults" type="number" min="0" max="99" value="${a}" required></label><label class="field grow"><span>เด็ก</span><input name="children" type="number" min="0" max="99" value="${c}" required></label></div>`;
 }
+function mark(url) { return url ? html`<img class="mark" src="${url}" alt="">` : ''; }
 function qrSlip(q) {
-  return html`<div class="slip"><h2>${q.store}</h2><p class="c">โต๊ะ</p><p class="big">${q.table}</p>${new Raw(q.qr)}<p class="c">สแกนเพื่อสั่งอาหาร / Scan to order</p><p class="c">เปิดโต๊ะ ${dateTime(q.opened_at)}</p>${q.buffet_ends_at ? html`<p class="c">หมดเวลาบุฟเฟต์ ${clock(q.buffet_ends_at)}</p>` : ''}</div>`;
+  return html`<div class="slip">${mark(q.logo)}<h2>${q.store}</h2><p class="c">โต๊ะ</p><p class="big">${q.table}</p>${new Raw(q.qr)}<p class="c">สแกนเพื่อสั่งอาหาร / Scan to order</p><p class="c">เปิดโต๊ะ ${dateTime(q.opened_at)}</p>${q.buffet_ends_at ? html`<p class="c">หมดเวลาบุฟเฟต์ ${clock(q.buffet_ends_at)}</p>` : ''}</div>`;
 }
 function qrDialog(q) {
   var d = openDialog(html`<div style="text-align:center"><span class="plate" style="font-size:1.6rem">${q.table}</span><div style="max-width:280px;margin:12px auto">${new Raw(q.qr)}</div>
@@ -309,7 +310,7 @@ function qrDialog(q) {
 }
 function billSlip(d) {
   var b = d.bill, paid = d.status === 'paid';
-  return html`<div class="slip"><h2>${b.store.name}</h2><p class="c">${b.store.address}</p><p class="c">${b.store.phone ? 'โทร ' + b.store.phone : ''}</p>${b.store.tax_id ? html`<p class="c">เลขผู้เสียภาษี ${b.store.tax_id}</p>` : ''}
+  return html`<div class="slip">${mark(b.store.logo)}<h2>${b.store.name}</h2><p class="c">${b.store.address}</p><p class="c">${b.store.phone ? 'โทร ' + b.store.phone : ''}</p>${b.store.tax_id ? html`<p class="c">เลขผู้เสียภาษี ${b.store.tax_id}</p>` : ''}
     <p class="c"><b>${paid ? 'ใบเสร็จรับเงิน' : 'ใบแจ้งยอด (ไม่ใช่ใบเสร็จ)'}</b></p>${!paid && b.printed_count > 1 ? html`<p class="c">สำเนา ครั้งที่ ${b.printed_count - 1}</p>` : ''}
     <p>โต๊ะ ${d.table} · ${d.adults + d.children} คน${paid ? html`<br>เลขที่ ${b.receipt_no}` : ''}<br>${dateTime(paid ? b.paid_at : b.printed_at)}</p><hr><table>${billRows(b, BL)}</table>
     ${paid ? html`<hr><table>${d.payments.map(function (p) { return html`<tr><td>${p.method === 'cash' ? 'เงินสด' : 'โอน'}</td><td class="num">${baht(p.received)}</td></tr>${p.change ? html`<tr><td>เงินทอน</td><td class="num">${baht(p.change)}</td></tr>` : ''}`; })}</table>` : ''}

@@ -419,6 +419,9 @@ test('อัปโหลดรูปเมนู: เฉพาะคนมีส
 test('รูปโปรไฟล์ร้าน: ลูกค้าเห็น และชื่อร้านแปลกๆ ไม่ทำหน้าเว็บพัง', () => {
   const x = shop({ store_logo: 'https://lh3.googleusercontent.com/d/abc=w800', store_name: '</script><b>ร้าน//ก' });
   eq(x.ok('customer.poll', x.join(x.open('A1'))).store.logo, 'https://lh3.googleusercontent.com/d/abc=w800');
+  const tb = x.open('A2');
+  assert.equal(tb.slip.logo, 'https://lh3.googleusercontent.com/d/abc=w800');
+  assert.equal(x.staff('detail', { id: tb.id }).bill.store.logo, 'https://lh3.googleusercontent.com/d/abc=w800');
   const js = x.run('storeJson_');
   assert.ok(!/[<\/]/.test(js));
   eq(JSON.parse(js), { name: '</script><b>ร้าน//ก', logo: 'https://lh3.googleusercontent.com/d/abc=w800' });

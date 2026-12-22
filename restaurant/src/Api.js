@@ -98,7 +98,7 @@ var Api = (function () {
       lines: b.lines, subtotal: b.subtotal, discount: b.discount, service_charge: b.service_charge, vat: b.vat,
       vat_mode: b.vat_mode, rounding: b.rounding, grand_total: b.grand_total, paid: paid, remaining: b.grand_total - paid,
       printed_at: b.printed_at || 0, printed_count: b.printed_count || 0, receipt_no: b.receipt_no || '', paid_at: b.paid_at || 0,
-      store: { name: st.store_name, address: st.store_address, phone: st.store_phone, tax_id: st.tax_id, footer: st.receipt_footer }
+      store: { name: st.store_name, logo: st.store_logo, address: st.store_address, phone: st.store_phone, tax_id: st.tax_id, footer: st.receipt_footer }
     };
   }
 
@@ -371,7 +371,7 @@ var Api = (function () {
       expires_at: b.close_at ? b.close_at + 2 * 3600000 : t + 12 * 3600000
     });
     var url = (Db.settings().public_url || ScriptApp.getService().getUrl()) + '?t=' + token;
-    return { url: url, qr: qrSvg(url), table: tableCode(s), store: Db.settings().store_name, opened_at: s.opened_at, buffet_ends_at: s.buffet_ends_at };
+    return { url: url, qr: qrSvg(url), table: tableCode(s), store: Db.settings().store_name, logo: Db.settings().store_logo, opened_at: s.opened_at, buffet_ends_at: s.buffet_ends_at };
   }
   function qrSvg(url) {
     var q = qrcode(0, 'M'), d = '';
