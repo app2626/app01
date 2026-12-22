@@ -105,6 +105,6 @@ function create(opts = {}) {
 
 function render(name, vars) {
   const read = n => fs.readFileSync(path.join(SRC, n + '.html'), 'utf8');
-  return read(name).replace(/<\?!=\s*include_\('(\w+)'\)\s*\?>/g, (_, n) => read(n)).replace(/<\?!=\s*JSON\.stringify\((\w+)\)\s*\?>/g, (_, v) => JSON.stringify(vars[v]));
+  return read(name).replace(/<\?!=\s*include_\('(\w+)'\)\s*\?>/g, (_, n) => read(n)).replace(/<\?!=\s*JSON\.stringify\((\w+)\)\s*\?>/g, (_, v) => JSON.stringify(vars[v])).replace(/<\?!=\s*(\w+)\s*\?>/g, (_, v) => vars[v]);
 }
 module.exports = { create, render };

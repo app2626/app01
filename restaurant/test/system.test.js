@@ -416,6 +416,15 @@ test('อัปโหลดรูปเมนู: เฉพาะคนมีส
   assert.equal(x.ok('customer.poll', x.join(x.open('A1'))).menu.items.find(i => i.name === 'น้ำเปล่า').img, url);
 });
 
+test('รูปโปรไฟล์ร้าน: ลูกค้าเห็น และชื่อร้านแปลกๆ ไม่ทำหน้าเว็บพัง', () => {
+  const x = shop({ store_logo: 'https://lh3.googleusercontent.com/d/abc=w800', store_name: '</script><b>ร้าน//ก' });
+  eq(x.ok('customer.poll', x.join(x.open('A1'))).store.logo, 'https://lh3.googleusercontent.com/d/abc=w800');
+  const js = x.run('storeJson_');
+  assert.ok(!/[<\/]/.test(js));
+  eq(JSON.parse(js), { name: '</script><b>ร้าน//ก', logo: 'https://lh3.googleusercontent.com/d/abc=w800' });
+  x.err('staff.adminSave', { s: x.s, table: 'Settings', row: { ...x.staff('adminList', { table: 'Settings' }).row, store_logo: 'http://x' } }, 'invalid');
+});
+
 test('เรียกได้เฉพาะคำสั่งที่เปิดไว้', () => {
   const x = shop();
   for (const fn of ['', 'staff', 'staff.constructor', 'customer.__proto__', 'Db.all', 'staff.toString']) x.err(fn, {}, 'bad_request');

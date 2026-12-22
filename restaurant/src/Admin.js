@@ -68,7 +68,7 @@ var Admin = (function () {
   };
 
   var SETTINGS_FORM = [
-    f('store_name', 'ชื่อร้าน', 'text', REQ), f('store_address', 'ที่อยู่', 'text'), f('store_phone', 'เบอร์โทร', 'text'),
+    f('store_logo', 'รูปโปรไฟล์ร้าน', 'image'), f('store_name', 'ชื่อร้าน', 'text', REQ), f('store_address', 'ที่อยู่', 'text'), f('store_phone', 'เบอร์โทร', 'text'),
     f('tax_id', 'เลขผู้เสียภาษี', 'text'), f('receipt_footer', 'ข้อความท้ายใบเสร็จ', 'text'),
     f('order_approval_mode', 'การรับออเดอร์', 'enum', { values: { auto: 'ส่งเข้าครัวทันที', staff_approve: 'พนักงานอนุมัติก่อน' } }),
     f('vat_mode', 'VAT', 'enum', { values: { include: 'ราคารวม VAT แล้ว', exclude: 'บวก VAT เพิ่ม', none: 'ไม่คิด VAT' } }),

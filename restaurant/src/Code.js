@@ -4,9 +4,18 @@ function doGet(e) {
   var token = /^[\w-]{40,60}$/.test(p.t || '') ? p.t : '';
   var page = HtmlService.createTemplateFromFile(p.t !== undefined ? 'Customer' : 'Staff');
   page.token = token;
+  page.store = token ? storeJson_() : 'null';
   return page.evaluate()
     .setTitle(p.t !== undefined ? 'สั่งอาหาร' : 'ระบบร้านอาหาร')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
+
+/** ชื่อและรูปร้านสำหรับหน้าแรกก่อนลูกค้าใส่ชื่อ แปลง < และ / กันแท็กปิดและกัน Apps Script ตัดลิงก์เป็นคอมเมนต์ */
+function storeJson_() {
+  try {
+    var st = Db.settings();
+    return JSON.stringify({ name: st.store_name, logo: st.store_logo }).replace(/[<\/\u2028\u2029]/g, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); });
+  } catch (e) { return 'null'; }
 }
 
 function include_(name) {

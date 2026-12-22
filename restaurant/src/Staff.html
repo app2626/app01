@@ -491,6 +491,7 @@ function adminTable() {
     }
     $('#main')._last = '';
     put($('#main'), html`<div class="admin"><div class="menu">${menu.map(function (m) { return html`<button data-act="atab" data-v="${m[0]}" class="${m[0] === t ? 'on' : ''}">${m[1]}</button>`; })}</div><div>${body}</div></div>`);
+    if (t === 'Settings') photoField($('#main'));
     if (t === 'Settings') $('#set').onsubmit = function (e) { e.preventDefault(); var row = readForm(S.forms.settings, e.target); if (row) act('adminSave', { table: t, row: row }, function () { toast('บันทึกแล้ว'); adminTable(); }); };
   }).catch(function (r) { toast(errText(r)); });
 }
@@ -545,7 +546,7 @@ function photoField(d) {
     var file = pick.files[0], say = pick.parentNode.firstChild;
     if (!file) return;
     pick.disabled = save.disabled = true; say.nodeValue = 'กำลังส่งรูป';
-    shrink(file).then(function (data) { return call('uploadImage', { data: data, name: $('[name=name_th]', d).value }); })
+    shrink(file).then(function (data) { return call('uploadImage', { data: data, name: $('[name=name_th],[name=store_name]', d).value }); })
       .then(function (r) { link.value = r.url; show(r.url); toast('ได้รูปแล้ว กดบันทึกเพื่อใช้'); })
       .catch(function (r) { if (r && r.error !== 'cancelled') toast(r && r.error ? errText(r) : ERR.other); })
       .then(function () { pick.disabled = save.disabled = false; pick.value = ''; say.nodeValue = 'เลือกรูป'; });

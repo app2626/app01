@@ -24,6 +24,6 @@ http.createServer((req, res) => {
   if (u.pathname !== '/') { res.statusCode = 404; return res.end(); }
   const t = u.searchParams.get('t');
   res.setHeader('content-type', 'text/html; charset=utf-8');
-  res.end(render(t !== null ? 'Customer' : 'Staff', { token: t || '' })
+  res.end(render(t !== null ? 'Customer' : 'Staff', { token: t || '', store: x.run('storeJson_') })
     .replace('<head>', '<head><meta name="viewport" content="width=device-width,initial-scale=1">' + shim));
 }).listen(port, '127.0.0.1', () => console.log(`พนักงาน: ${url}\nรหัส OWNER / ${process.env.DEMO ? 'owner-pass-1' : pass}`));

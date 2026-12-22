@@ -20,6 +20,7 @@ section>h2{padding:14px 0 8px;scroll-margin-top:118px}
 .item{display:flex;gap:12px;align-items:center;background:#fff;border-bottom:1px solid var(--line);padding:12px;width:100%;text-align:left}
 section .item:first-of-type{border-radius:var(--r) var(--r) 0 0}section .item:last-child{border-radius:0 0 var(--r) var(--r);border:0}
 .hero{width:100%;height:min(46vw,220px);object-fit:cover;border-radius:12px;margin-bottom:14px;background:var(--tint)}
+.logo{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:var(--tint)}.logo.big{width:104px;height:104px;margin:0 auto 14px;display:block}
 .item img{width:76px;height:76px;object-fit:cover;border-radius:8px;background:var(--tint)}
 .item.off{color:var(--mute);background:#f7f9fd}.item.off img{filter:grayscale(1);opacity:.6}
 .item .name{font-weight:600}
@@ -41,7 +42,7 @@ body.has-cart{padding-bottom:calc(144px + env(safe-area-inset-bottom))}
 table.bill{width:100%;border-collapse:collapse}table.bill td{padding:3px 0;vertical-align:top}table.bill hr{border:0;border-top:1px solid var(--line);margin:6px 0}
 </style></head>
 <body>
-<header hidden id="head"><div class="wrap"><span class="plate" id="table" style="font-size:1.35rem"></span><h1 class="grow" id="store"></h1><button class="btn sm" data-act="lang" id="lang"></button></div></header>
+<header hidden id="head"><div class="wrap"><span class="plate" id="table" style="font-size:1.35rem"></span><span id="logo" style="display:contents"></span><h1 class="grow" id="store"></h1><button class="btn sm" data-act="lang" id="lang"></button></div></header>
 <div id="time" hidden><div class="wrap"><span id="t1"></span><span id="t2"></span></div></div>
 <div id="tools" hidden><div class="wrap"><input type="search" id="q" autocomplete="off"><div id="cats"></div></div></div>
 <main class="wrap" id="main" aria-live="off"></main>
@@ -49,6 +50,7 @@ table.bill{width:100%;border-collapse:collapse}table.bill td{padding:3px 0;verti
 <div id="toast" popover="manual" role="status" hidden></div><div id="print"></div>
 <script>
 var TOKEN = <?!= JSON.stringify(token) ?>;
+var STORE = <?!= store ?>;
 var KEY = 'rq:' + TOKEN.slice(0, 12);
 var L = TEXT.th, lang = 'th';
 var S = { rev: {}, view: 'menu', skew: 0, cart: Store.get(KEY + ':cart') || [], device: Store.get(KEY + ':d'), pending: Store.get(KEY + ':p'), q: '', sending: false, dead: false };
@@ -70,7 +72,7 @@ function stop(code) {
 }
 
 function joinView(msg) {
-  put($('#main'), html`<div class="center"><h1 style="font-size:1.6rem">${L.welcome}</h1>
+  put($('#main'), html`<div class="center">${STORE && STORE.logo ? html`<img class="logo big" src="${STORE.logo}" alt="">` : ''}${STORE ? html`<p style="font-weight:600;font-size:1.1rem;margin-bottom:6px">${STORE.name}</p>` : ''}<h1 style="font-size:1.6rem">${L.welcome}</h1>
     <form id="join" class="panel" style="margin-top:24px;text-align:left"><label class="field"><span>${L.ask_name}</span>
     <input name="nick" maxlength="20" required autocomplete="nickname"><small>${L.ask_name_why}</small></label>
     ${msg ? html`<p class="note bad" style="margin-bottom:14px">${msg}</p>` : ''}
@@ -161,6 +163,7 @@ function render() {
   $('#nav').hidden = false;
   $('#table').textContent = L.table + ' ' + S.session.table;
   $('#store').textContent = S.store.name;
+  put($('#logo'), S.store.logo ? html`<img class="logo" src="${S.store.logo}" alt="">` : '');
   $('#lang').textContent = lang === 'th' ? 'EN' : 'ไทย';
   if (!canOrder() && S.view === 'menu') S.view = 'orders';
   $('#tools').hidden = S.view !== 'menu';

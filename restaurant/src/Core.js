@@ -12,6 +12,7 @@ var Core = (function () {
 
   var SETTINGS = {
     store_name: { t: 's', d: 'ร้านตัวอย่าง' },
+    store_logo: { t: 's', d: '' },
     store_address: { t: 's', d: '' },
     store_phone: { t: 's', d: '' },
     tax_id: { t: 's', d: '' },

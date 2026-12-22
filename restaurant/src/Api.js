@@ -231,7 +231,7 @@ var Api = (function () {
       if (fresh && known.c !== crev) out.menu = menuView(pkgOf(Db.find('Sessions', seen.sid)));
       if (out.menu) {
         var st = Db.settings();
-        out.store = { name: st.store_name, vat_mode: st.vat_mode, service_bp: st.service_charge_bp };
+        out.store = { name: st.store_name, logo: st.store_logo, vat_mode: st.vat_mode, service_bp: st.service_charge_bp };
       }
       out.branch = branch(t);
       return out;
