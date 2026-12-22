@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="th"><head><base target="_top"><meta charset="utf-8">
+<?!= include_('Common') ?>
+<?!= include_('I18n') ?>
+<style>
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.wrap{max-width:640px;margin:auto}
+header{background:#fff;border-bottom:3px solid var(--rim)}
+header .wrap{padding:10px 16px;display:flex;align-items:center;gap:12px}
+header h1{font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#time{background:var(--rim);color:#fff;font-weight:600}#time .wrap{padding:6px 16px;display:flex;justify-content:space-between;gap:12px}
+#time.warn{background:var(--red)}
+#tools{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+#tools .wrap{padding:10px 16px 0}
+#cats{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:6px -16px 0;padding:0 16px}
+#cats button{padding:8px 10px;min-height:44px;white-space:nowrap;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}
+#cats button.on{color:var(--rim);border-color:var(--rim)}
+main{padding:12px 16px}
+section>h2{padding:14px 0 8px;scroll-margin-top:118px}
+.item{display:flex;gap:12px;align-items:center;background:#fff;border-bottom:1px solid var(--line);padding:12px;width:100%;text-align:left}
+section .item:first-of-type{border-radius:var(--r) var(--r) 0 0}section .item:last-child{border-radius:0 0 var(--r) var(--r);border:0}
+.item img{width:76px;height:76px;object-fit:cover;border-radius:8px;background:var(--tint)}
+.item.off{color:var(--mute);background:#f7f9fd}.item.off img{filter:grayscale(1);opacity:.6}
+.item .name{font-weight:600}
+.plus{width:44px;height:44px;border-radius:50%;border:2px solid var(--rim);color:var(--rim);font-size:1.5rem;font-weight:600;display:grid;place-items:center;line-height:1;flex:none}
+.plus.has{background:var(--rim);color:#fff;font-size:1.05rem}
+nav{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:3}
+nav .tabs{display:flex;max-width:640px;margin:auto}
+nav .tabs button{flex:1;min-height:60px;font-weight:600;color:var(--mute);border-top:3px solid transparent}nav .tabs button.on{color:var(--rim);border-color:var(--rim)}
+#cartbar{display:block;max-width:608px;margin:8px auto;width:calc(100% - 32px)}
+#cartbar .btn{width:100%;justify-content:space-between;min-height:52px}
+body.has-cart{padding-bottom:calc(144px + env(safe-area-inset-bottom))}
+.panel{background:#fff;border-radius:var(--r);padding:14px;margin-bottom:12px}
+.line{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.line:first-child{border:0}
+.gone{text-decoration:line-through;color:var(--mute)}
+.opt{display:flex;gap:12px;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}
+.reqs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.reqs .btn{min-height:84px;flex-direction:column;gap:4px;text-align:center}
+.reqs .bill{grid-column:1/-1;min-height:60px}
+.center{text-align:center;padding:48px 24px}
+table.bill{width:100%;border-collapse:collapse}table.bill td{padding:3px 0;vertical-align:top}table.bill hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+</style></head>
+<body>
+<header hidden id="head"><div class="wrap"><span class="plate" id="table" style="font-size:1.35rem"></span><h1 class="grow" id="store"></h1><button class="btn sm" data-act="lang" id="lang"></button></div></header>
+<div id="time" hidden><div class="wrap"><span id="t1"></span><span id="t2"></span></div></div>
+<div id="tools" hidden><div class="wrap"><input type="search" id="q" autocomplete="off"><div id="cats"></div></div></div>
+<main class="wrap" id="main" aria-live="off"></main>
+<nav id="nav" hidden><div id="cartbar"></div><div class="tabs" id="tabs"></div></nav>
+<div id="toast" popover="manual" role="status" hidden></div><div id="print"></div>
+<script>
+var TOKEN = <?!= JSON.stringify(token) ?>;
+var KEY = 'rq:' + TOKEN.slice(0, 12);
+var L = TEXT.th, lang = 'th';
+var S = { rev: {}, view: 'menu', skew: 0, cart: Store.get(KEY + ':cart') || [], device: Store.get(KEY + ':d'), pending: Store.get(KEY + ':p'), q: '', sending: false, dead: false };
+
+function setLang(v) { lang = v; L = TEXT[v]; document.documentElement.lang = v; Store.set('rq:lang', v); }
+function nm(o) { return lang === 'en' && o.name_en ? o.name_en : o.name; }
+function errText(r) { return fill(L.err[r.error] || L.err.other, r.params); }
+function now() { return Date.now() + S.skew; }
+function saveCart() { Store.set(KEY + ':cart', S.cart); }
+function auth(extra) { return Object.assign({ t: TOKEN, d: S.device }, extra || {}); }
+var FATAL = ['qr_invalid', 'session_closed', 'qr_expired', 'device_blocked'];
+
+function stop(code) {
+  S.dead = true;
+  clearTimeout(S.timer);
+  document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+  ['#head', '#time', '#tools', '#nav'].forEach(function (s) { $(s).hidden = true; });
+  put($('#main'), html`<div class="center"><h2>${errText({ error: code })}</h2></div>`);
+}
+
+function joinView(msg) {
+  put($('#main'), html`<div class="center"><h1 style="font-size:1.6rem">${L.welcome}</h1>
+    <form id="join" class="panel" style="margin-top:24px;text-align:left"><label class="field"><span>${L.ask_name}</span>
+    <input name="nick" maxlength="20" required autocomplete="nickname"><small>${L.ask_name_why}</small></label>
+    ${msg ? html`<p class="note bad" style="margin-bottom:14px">${msg}</p>` : ''}
+    <button class="btn main wide">${L.start}</button></form>
+    <button class="btn sm" data-act="lang">${lang === 'th' ? 'English' : 'ภาษาไทย'}</button></div>`);
+}
+document.addEventListener('submit', function (e) {
+  e.preventDefault();
+  if (e.target.id !== 'join') return;
+  var b = $('button', e.target), nick = e.target.nick.value;
+  b.disabled = true;
+  rpc('customer.join', { t: TOKEN, d: S.device, nickname: nick, ua: navigator.userAgent }).then(function (r) {
+    S.device = r.d;
+    Store.set(KEY + ':d', r.d);
+    put($('#main'), html`<div class="center">${L.loading}</div>`);
+    poll();
+  }).catch(function (r) {
+    if (FATAL.indexOf(r.error) >= 0) return stop(r.error);
+    $('#main')._last = '';
+    joinView(errText(r));
+  });
+});
+
+function poll() {
+  clearTimeout(S.timer);
+  if (S.dead) return Promise.resolve();
+  if (S.polling) return S.polling;
+  S.polling = rpc('customer.poll', auth({ rev: S.rev, full: !S.menu })).then(function (r) {
+    S.skew = r.now - Date.now();
+    S.rev = r.rev;
+    S.branch = r.branch;
+    S.offline = false;
+    if (r.menu) { S.menu = r.menu; S.store = r.store; S.byId = {}; r.menu.items.forEach(function (i) { S.byId[i.id] = i; }); }
+    if (r.session) S.session = r.session;
+    render();
+  }).catch(function (r) {
+    if (FATAL.indexOf(r.error) >= 0) return stop(r.error);
+    if (r.error === 'need_join') { S.device = null; S.session = null; return joinView(); }
+    S.offline = true;
+    if (S.session) render(); else put($('#main'), html`<div class="center"><p>${errText(r)}</p><button class="btn main" data-act="reload" style="margin-top:16px">${L.retry}</button></div>`);
+  }).then(function () {
+    S.polling = null;
+    if (!S.dead && S.device && !document.hidden) S.timer = setTimeout(poll, 8000);
+  });
+  return S.polling;
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden && S.device) poll(); });
+
+function canOrder() { return S.session && (S.session.status === 'open' || S.session.status === 'bill_requested'); }
+function used(id) {
+  var n = 0;
+  S.session.orders.forEach(function (o) { o.items.forEach(function (i) { if (i.menu_item_id === id && i.counts) n += i.qty; }); });
+  return n;
+}
+function inCart(id) { return S.cart.reduce(function (m, l) { return m + (l.item_id === id ? l.qty : 0); }, 0); }
+function buffetInCart() { return S.cart.reduce(function (m, l) { var i = S.byId[l.item_id]; return m + (i && i.type === 'buffet_included' ? l.qty : 0); }, 0); }
+function room(item) {
+  var r = 99;
+  if (item.max_order) r = Math.min(r, item.max_order - inCart(item.id));
+  if (item.max_session) r = Math.min(r, item.max_session - used(item.id) - inCart(item.id));
+  if (item.type === 'buffet_included' && S.session.buffet && S.session.buffet.round_max) r = Math.min(r, S.session.buffet.round_max - buffetInCart());
+  return Math.max(0, r);
+}
+function hm(s) { var m = /^(\d+):(\d+)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; }
+function catOpen(c) {
+  var f = hm(c.from), t = hm(c.to);
+  if (f === null || t === null) return true;
+  var d = new Date(now() + 7 * 3600000), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return f <= t ? m >= f && m < t : m >= f || m < t;
+}
+function unit(l) {
+  var i = S.byId[l.item_id], p = i.price;
+  i.groups.forEach(function (g) { group(g).options.forEach(function (o) { if (l.options.indexOf(o.id) >= 0) p += o.extra; }); });
+  return p;
+}
+function group(id) { return S.menu.groups.filter(function (g) { return g.id === id; })[0] || { options: [], min: 0, max: 0 }; }
+function optNames(l) {
+  var out = [];
+  S.byId[l.item_id].groups.forEach(function (g) { group(g).options.forEach(function (o) { if (l.options.indexOf(o.id) >= 0) out.push(nm(o)); }); });
+  return out.join(', ');
+}
+function cartTotal() { return S.cart.reduce(function (m, l) { return m + unit(l) * l.qty; }, 0); }
+
+function render() {
+  if (!S.session || !S.menu || S.dead) return;
+  S.cart = S.cart.filter(function (l) { return S.byId[l.item_id]; });
+  $('#head').hidden = false;
+  $('#nav').hidden = false;
+  $('#table').textContent = L.table + ' ' + S.session.table;
+  $('#store').textContent = S.store.name;
+  $('#lang').textContent = lang === 'th' ? 'EN' : 'ไทย';
+  if (!canOrder() && S.view === 'menu') S.view = 'orders';
+  $('#tools').hidden = S.view !== 'menu';
+  $('#q').placeholder = L.search;
+  $('#q').setAttribute('aria-label', L.search);
+  put($('#tabs'), [['menu', L.menu], ['orders', L.orders], ['call', L.call]].map(function (t) {
+    return html`<button data-act="view" data-v="${t[0]}" class="${S.view === t[0] ? 'on' : ''}" ${t[0] === 'menu' && !canOrder() ? new Raw('disabled') : ''}>${t[1]}</button>`;
+  }));
+  var n = S.cart.reduce(function (m, l) { return m + l.qty; }, 0), show = (n > 0 || S.pending) && canOrder();
+  document.body.classList.toggle('has-cart', !!show);
+  put($('#cartbar'), show ? html`<button class="btn main" data-act="cart"><span>${L.view_cart} (${n})</span><span>${cartTotal() ? baht(cartTotal()) + ' ' + L.baht : ''}</span></button>` : '');
+  tick();
+  if (S.view === 'menu') menuView(); else if (S.view === 'orders') ordersView(); else callView();
+}
+
+function banner() {
+  if (S.offline) return html`<p class="note warn" style="margin-bottom:10px">${L.offline}</p>`;
+  if (canOrder() && !S.branch.ok) return html`<p class="note warn" style="margin-bottom:10px">${errText({ error: S.branch.reason })}</p>`;
+  return '';
+}
+function menuView() {
+  var q = S.q.toLowerCase().replace(/\s+/g, ''), cats = S.menu.categories.filter(catOpen), shown = [];
+  var body = cats.map(function (c) {
+    var items = S.menu.items.filter(function (i) { return i.cat === c.id && (!q || (i.name + i.name_en).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0); });
+    if (!items.length) return '';
+    shown.push(c);
+    return html`<section id="c-${c.id}"><h2>${nm(c)}</h2>${items.map(itemRow)}</section>`;
+  });
+  put($('#cats'), shown.map(function (c, n) { return html`<button data-act="cat" data-id="${c.id}" class="${n ? '' : 'on'}">${nm(c)}</button>`; }));
+  put($('#main'), html`${banner()}${shown.length ? body : html`<div class="center mute">${L.no_result}</div>`}`);
+}
+function itemRow(i) {
+  var full = !i.out && i.max_session && used(i.id) >= i.max_session, off = i.out || full, n = inCart(i.id);
+  return html`<button class="item ${off ? 'off' : ''}" data-act="item" data-id="${i.id}" ${off ? new Raw('disabled') : ''}>
+    ${i.img ? html`<img src="${i.img}" alt="" loading="lazy">` : ''}
+    <span class="grow"><span class="name">${nm(i)}</span> ${i.rec && !off ? html`<span class="tag">${L.rec}</span>` : ''}${i.out ? html`<span class="tag bad">${L.out}</span>` : ''}${full ? html`<span class="tag warn">${L.maxed}</span>` : ''}
+    ${i.desc ? html`<br><span class="small mute">${i.desc}</span>` : ''}<br><span class="small">${i.type === 'buffet_included' ? L.included : baht(i.price) + ' ' + L.baht}</span></span>
+    ${off ? '' : html`<span class="plus ${n ? 'has' : ''}">${n || '+'}</span>`}</button>`;
+}
+function hint(g) {
+  if (g.min === 1 && g.max === 1) return L.pick1;
+  if (!g.min) return g.max ? fill(L.pick_max, g) : L.pick_any;
+  return g.max ? fill(L.pick_range, g) : fill(L.pick_min, g);
+}
+function itemDialog(i) {
+  if (S.pending) return cartDialog();
+  var max = room(i), qty = 1;
+  if (!max) return toast(i.type === 'buffet_included' && buffetInCart() >= S.session.buffet.round_max ? fill(L.err.limit_buffet_round, { max: S.session.buffet.round_max }) : L.maxed);
+  var d = openDialog(html`<h2>${nm(i)}</h2>${i.desc ? html`<p class="mute">${i.desc}</p>` : ''}
+    ${i.groups.map(function (gid) {
+      var g = group(gid), radio = g.min === 1 && g.max === 1;
+      return html`<fieldset style="border:0;padding:0;margin-top:16px"><legend><b>${nm(g)}</b> <span class="small mute">${hint(g)}</span></legend>${g.options.map(function (o) {
+        return html`<label class="opt ${o.out ? 'mute' : ''}"><input type="${radio ? 'radio' : 'checkbox'}" name="g-${gid}" value="${o.id}" data-g="${gid}" ${o.out ? new Raw('disabled') : ''}><span class="grow">${nm(o)} ${o.out ? html`<span class="tag bad">${L.out}</span>` : ''}</span><span>${o.extra ? '+' + baht(o.extra) : ''}</span></label>`;
+      })}</fieldset>`;
+    })}
+    <label class="field" style="margin-top:16px"><span>${L.note}</span><input id="inote" maxlength="100" placeholder="${L.note_hint}"></label>
+    <div class="row sp"><span class="step"><button data-q="-1" aria-label="-">−</button><b id="iq">1</b><button data-q="1" aria-label="+">+</button></span>
+    <button class="btn main grow" id="iadd"></button></div>`);
+  function picked() { return Array.from(d.querySelectorAll('input[data-g]:checked')); }
+  function refresh() {
+    var ok = i.groups.every(function (gid) {
+      var g = group(gid), n = picked().filter(function (x) { return x.dataset.g === gid; }).length;
+      if (g.max > 1 || !g.min) d.querySelectorAll('input[type=checkbox][data-g="' + gid + '"]').forEach(function (x) { var o = g.options.filter(function (p) { return p.id === x.value; })[0]; x.disabled = o.out || (!!g.max && !x.checked && n >= g.max); });
+      return n >= g.min && (!g.max || n <= g.max);
+    });
+    var total = unit({ item_id: i.id, options: picked().map(function (x) { return x.value; }) }) * qty;
+    $('#iq', d).textContent = qty;
+    $('#iadd', d).textContent = L.add + (total ? ' · ' + baht(total) : '');
+    $('#iadd', d).disabled = !ok;
+    $('[data-q="1"]', d).disabled = qty >= max;
+    $('[data-q="-1"]', d).disabled = qty <= 1;
+  }
+  d.addEventListener('change', refresh);
+  d.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-q]');
+    if (b) { qty = Math.max(1, Math.min(max, qty + Number(b.dataset.q))); refresh(); }
+    if (e.target.id !== 'iadd') return;
+    addLine({ item_id: i.id, qty: qty, options: picked().map(function (x) { return x.value; }).sort(), note: $('#inote', d).value.trim() });
+    d.close();
+  });
+  refresh();
+}
+function addLine(l) {
+  var same = S.cart.filter(function (c) { return c.item_id === l.item_id && c.note === l.note && c.options.join() === l.options.join(); })[0];
+  if (same) same.qty += l.qty; else S.cart.push(l);
+  saveCart();
+  render();
+}
+
+function cartDialog() {
+  if (S.cartOpen) return;
+  var ask = null, msg = '';
+  var d = openDialog('', function () { S.cartOpen = null; render(); });
+  S.cartOpen = draw;
+  function draw() {
+    var locked = !!S.pending || S.sending, buffet = S.session.buffet;
+    put($('.in', d), html`<div class="row sp"><h2>${L.cart}</h2><button class="btn sm" data-close>${L.close}</button></div>
+      ${msg ? html`<p class="note bad" style="margin-top:12px" role="alert">${msg}</p>` : ''}
+      ${S.pending && !S.sending ? html`<p class="note warn" style="margin-top:12px" role="alert">${L.unsent}</p>` : ''}
+      <div style="margin:12px 0">${S.cart.length ? S.cart.map(function (l, n) {
+        var i = S.byId[l.item_id];
+        return html`<div class="line"><div class="grow"><b>${nm(i)}</b>${optNames(l) ? html`<br><span class="small mute">${optNames(l)}</span>` : ''}${l.note ? html`<br><span class="small">${l.note}</span>` : ''}
+          <br><span class="small">${unit(l) ? baht(unit(l) * l.qty) + ' ' + L.baht : L.included}</span></div>
+          ${ask === n ? html`<div class="row"><span>${L.remove_q}</span><button class="btn sm bad" data-c="rm" data-n="${n}">${L.remove}</button><button class="btn sm" data-c="keep">${L.keep}</button></div>`
+            : html`<span class="step"><button data-c="-" data-n="${n}" aria-label="-" ${locked ? new Raw('disabled') : ''}>−</button><b>${l.qty}</b><button data-c="+" data-n="${n}" aria-label="+" ${locked || !room(i) ? new Raw('disabled') : ''}>+</button></span>`}</div>`;
+      }) : html`<p class="mute">${L.empty_cart}</p>`}</div>
+      ${buffet && buffet.round_max ? html`<p class="small mute">${L.included}: ${buffetInCart()} / ${buffet.round_max}</p>` : ''}
+      ${cartTotal() ? html`<div class="row sp" style="margin:8px 0"><b>${L.subtotal}</b><b>${baht(cartTotal())} ${L.baht}</b></div>` : ''}
+      <button class="btn main wide" data-c="go" ${S.sending || !S.cart.length || (!S.branch.ok && !S.pending) ? new Raw('disabled') : ''}>${S.sending ? L.saving : S.pending ? L.retry : L.confirm}</button>
+      ${S.branch.ok ? '' : html`<p class="note warn" style="margin-top:12px">${errText({ error: S.branch.reason })}</p>`}`);
+  }
+  d.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-c]');
+    if (!b) return;
+    var n = Number(b.dataset.n), c = b.dataset.c;
+    msg = '';
+    if (c === '+') S.cart[n].qty++;
+    if (c === '-') { if (S.cart[n].qty > 1) S.cart[n].qty--; else ask = n; }
+    if (c === 'rm') { S.cart.splice(n, 1); ask = null; }
+    if (c === 'keep') ask = null;
+    saveCart();
+    if (c === 'go') {
+      var extra = S.cart.reduce(function (m, l) { return m + (S.byId[l.item_id].type === 'buffet_included' ? 0 : unit(l) * l.qty); }, 0);
+      var hasExtra = S.cart.some(function (l) { return S.byId[l.item_id].type !== 'buffet_included'; });
+      if (S.session.buffet && hasExtra && !S.pending) return confirmBox(fill(L.extra_q, { amount: baht(extra) }), L.extra_yes, function () { go(true); });
+      return go(false);
+    }
+    draw();
+  });
+  function go(extra) {
+    send(extra).then(function (r) {
+      if (r === true) { d.close(); S.view = 'orders'; toast(L.sent); poll(); return; }
+      msg = r;
+      draw();
+    });
+    draw();
+  }
+  draw();
+}
+
+function send(extra) {
+  if (S.sending) return Promise.resolve('');
+  if (!S.pending) {
+    S.pending = { key: uid(), cart: S.cart, confirmed_extra: extra };
+    Store.set(KEY + ':p', S.pending);
+  }
+  S.sending = true;
+  function attempt(n) {
+    return rpc('customer.order', auth(S.pending)).catch(function (r) {
+      var unsure = r.error === 'network' || r.error === 'server_error' || r.error === 'busy';
+      if (unsure && n < 2) return new Promise(function (ok) { setTimeout(ok, 1500 * (n + 1)); }).then(function () { return attempt(n + 1); });
+      throw r;
+    });
+  }
+  return attempt(0).then(function () {
+    clearPending();
+    S.cart = [];
+    saveCart();
+    return true;
+  }).catch(function (r) {
+    S.sending = false;
+    if (r.error === 'network' || r.error === 'server_error' || r.error === 'busy') return errText(r);
+    clearPending();
+    if (FATAL.indexOf(r.error) >= 0) { stop(r.error); return ''; }
+    if (r.error === 'items_unavailable') { S.cart = S.cart.filter(function (l) { return r.params.items.indexOf(l.item_id) < 0; }); saveCart(); }
+    poll();
+    return errText(r);
+  });
+}
+function clearPending() { S.sending = false; S.pending = null; Store.del(KEY + ':p'); }
+
+function confirmBox(text, yes, fn) {
+  var d = openDialog(html`<p style="margin-bottom:16px">${text}</p><div class="row"><button class="btn grow" data-close>${L.cancel}</button><button class="btn main grow" id="yes">${yes}</button></div>`);
+  $('#yes', d).onclick = function () { d.close(); fn(); };
+}
+
+function status(i) { return i.status === 'sending_to_kitchen' && now() - i.sent_at > 30000 ? 'order_problem' : i.status; }
+function tone(s) { return s === 'food_ready' ? 'ok' : s === 'order_problem' || s === 'cancel_item' || s === 'customer_cancel' ? 'bad' : s === 'preparing' ? 'warn' : ''; }
+function ago(ms) { var n = Math.floor((now() - ms) / 60000); return n < 1 ? L.just_now : fill(L.mins_ago, { n: n }); }
+function ordersView() {
+  var s = S.session, b = s.bill, done = s.status === 'statement_printed' || s.status === 'paid';
+  put($('#main'), html`${banner()}
+    ${done ? html`<div class="panel"><h2>${s.status === 'paid' ? L.paid : L.statement}</h2>${s.status === 'paid' ? html`<p class="mute">${L.receipt} ${b.receipt_no}</p>` : html`<p class="mute">${L.statement_hint}</p>`}
+      <table class="bill" style="margin-top:12px">${billRows(b, L, lang === 'en')}</table></div>` : ''}
+    ${s.orders.length ? '' : html`<div class="center"><h2>${L.no_orders}</h2><p class="mute">${L.no_orders_hint}</p></div>`}
+    ${!done && b.grand_total ? html`<div class="panel row sp"><b>${L.so_far}</b><b>${baht(b.grand_total)} ${L.baht}</b></div>` : ''}
+    ${s.orders.map(function (o) {
+      return html`<div class="panel"><div class="row sp"><b>${o.nickname}</b><span class="small mute">${L.order_no} ${o.no} · ${ago(o.at)}</span></div>${o.by_staff ? html`<span class="small mute">${L.by_staff}</span>` : ''}
+        ${o.items.map(function (i) {
+          var st = status(i), dead = st === 'cancel_item' || st === 'customer_cancel';
+          return html`<div class="line"><b>${i.qty}</b><div class="grow ${dead ? 'gone' : ''}">${nm(i)}${i.options.length ? html`<br><span class="small mute">${i.options.map(nm).join(', ')}</span>` : ''}${i.note ? html`<br><span class="small">${i.note}</span>` : ''}</div>
+            <div style="text-align:right"><span class="tag ${tone(st)}">${L.st[st]}</span>${i.reason ? html`<br><span class="small mute">${i.reason}</span>` : ''}</div></div>`;
+        })}
+        <div class="row" style="margin-top:8px">${o.mine && o.status === 'got_your_order' ? html`<button class="btn sm bad" data-act="cancel" data-id="${o.id}">${L.cancel_order}</button>` : ''}
+        ${canOrder() ? html`<button class="btn sm" data-act="again" data-id="${o.id}">${L.again}</button>` : ''}</div></div>`;
+    })}`);
+}
+function callView() {
+  var paid = S.session.status === 'paid', open = {};
+  S.session.requests.forEach(function (r) { open[r.type] = r.status; });
+  put($('#main'), html`${banner()}<h2 style="padding:8px 0 12px">${L.call}</h2><div class="reqs">${['utensils', 'tableware', 'refill', 'other', 'bill'].map(function (t) {
+    return html`<button class="btn ${t === 'bill' ? 'bill main' : ''}" data-act="req" data-t="${t}" ${paid || open[t] ? new Raw('disabled') : ''}><span>${L.req[t]}</span>${open[t] ? html`<span class="small">${open[t] === 'pending' ? L.req_wait : L.req_ack}</span>` : ''}</button>`;
+  })}</div>`);
+}
+function request(type, note) {
+  rpc('customer.request', auth({ type: type, note: note })).then(function () { toast(L.req_sent); S.rev = {}; poll(); }).catch(function (r) {
+    if (FATAL.indexOf(r.error) >= 0) stop(r.error); else toast(errText(r));
+  });
+}
+
+function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+function tick() {
+  var b = S.session && S.session.buffet, bar = $('#time');
+  bar.hidden = !b || !canOrder() || S.dead;
+  if (bar.hidden) return;
+  var left = b.ends_at - now(), last = b.last_order_at - now();
+  bar.className = left < b.warn_min * 60000 || last < 0 ? 'warn' : '';
+  $('#t1').textContent = left > 0 ? fill(L.time_left, { t: mmss(left) }) : left > -b.grace_min * 60000 ? fill(L.time_left, { t: '0:00' }) : L.over;
+  $('#t2').textContent = last > 0 ? fill(L.last_in, { t: mmss(last) }) : L.last_done;
+}
+setInterval(tick, 1000);
+
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-act]');
+  if (!b) return;
+  var a = b.dataset.act;
+  if (a === 'lang') { setLang(lang === 'th' ? 'en' : 'th'); if (S.session) render(); else joinView(); }
+  if (a === 'reload') poll();
+  if (a === 'view') { S.view = b.dataset.v; render(); window.scrollTo(0, 0); }
+  if (a === 'cat') { document.getElementById('c-' + b.dataset.id).querySelector('h2').scrollIntoView({ behavior: 'smooth' }); }
+  if (a === 'item') itemDialog(S.byId[b.dataset.id]);
+  if (a === 'cart') cartDialog();
+  if (a === 'cancel') confirmBox(L.cancel_order + '?', L.cancel_order, function () {
+    rpc('customer.cancelOrder', auth({ order_id: b.dataset.id })).catch(function (r) { toast(errText(r)); }).then(poll);
+  });
+  if (a === 'again') again(b.dataset.id);
+  if (a === 'req') {
+    var t = b.dataset.t;
+    if (t === 'bill') return confirmBox(L.bill_q, L.req.bill, function () { request('bill'); });
+    if (t !== 'other') return confirmBox(L.req[t], L.req_send, function () { request(t); });
+    var d = openDialog(html`<label class="field"><span>${L.req_other}</span><input id="rn" maxlength="100"></label><button class="btn main wide" id="rs">${L.req_send}</button>`);
+    $('#rs', d).onclick = function () { var v = $('#rn', d).value.trim(); if (!v) return toast(L.err.need_note); d.close(); request('other', v); };
+  }
+});
+function again(id) {
+  if (S.pending) return cartDialog();
+  var o = S.session.orders.filter(function (x) { return x.id === id; })[0], missed = false;
+  o.items.forEach(function (i) {
+    var m = S.byId[i.menu_item_id], opts = i.options.map(function (x) { return x.id; }).sort();
+    var valid = m && !m.out && m.groups.every(function (g) {
+      var gr = group(g), n = gr.options.filter(function (p) { return opts.indexOf(p.id) >= 0 && !p.out; }).length;
+      return n >= gr.min && (!gr.max || n <= gr.max);
+    }) && opts.every(function (x) { return m.groups.some(function (g) { return group(g).options.some(function (p) { return p.id === x && !p.out; }); }); });
+    var q = valid ? Math.min(i.qty, room(m)) : 0;
+    if (q < i.qty) missed = true;
+    if (q) addLine({ item_id: m.id, qty: q, options: opts, note: i.note });
+  });
+  if (missed) toast(L.partial);
+  if (S.cart.length) cartDialog();
+}
+$('#q').addEventListener('input', function (e) { S.q = e.target.value; menuView(); });
+window.addEventListener('scroll', function () {
+  if (S.view !== 'menu' || S.raf) return;
+  S.raf = requestAnimationFrame(function () {
+    S.raf = 0;
+    var cur = null;
+    document.querySelectorAll('#main section').forEach(function (s) { if (!cur || s.getBoundingClientRect().top < 140) cur = s.id.slice(2); });
+    document.querySelectorAll('#cats button').forEach(function (b) {
+      var on = b.dataset.id === cur;
+      if (on && !b.classList.contains('on')) $('#cats').scrollTo({ left: b.offsetLeft - 60, behavior: 'smooth' });
+      b.classList.toggle('on', on);
+    });
+  });
+}, { passive: true });
+
+setLang(Store.get('rq:lang') || 'th');
+if (!TOKEN) stop('qr_invalid');
+else if (!S.device) joinView();
+else {
+  put($('#main'), html`<div class="center">${L.loading}</div>`);
+  poll().then(function () { if (S.pending && S.session && !S.dead) cartDialog(); });
+}
+</script>
+</body></html>
