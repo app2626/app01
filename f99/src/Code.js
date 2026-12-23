@@ -553,6 +553,7 @@ function apiHandlerInner_(action, payload, userToken) {
         return exportBackup_(secureUser, ss);
       case 'IMPORT_BACKUP':
         return importBackup_(payload, secureUser, ss);
+      case 'TIDY_SHEETS': return tidySheets_(payload, secureUser, ss);
       case 'CLEANUP_IMAGES':
         return cleanupImages_(secureUser, ss);
       case 'SEND_WEBHOOK_SUMMARY':

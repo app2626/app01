@@ -1140,7 +1140,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.app.systemSettings.openTab('ss_docs');true"); await sleep(900);
     eq(await ev(vis), 'policies,company', 'documents tab cards'); ok(await ev("!!document.getElementById('policyBookingInput') && document.getElementById('policyBookingInput').offsetParent !== null"), 'policy editor not visible');
     await ev("window.app.systemSettings.openTab('autosetup');true"); await sleep(900);
-    eq(await ev(vis), 'backup,audit,adv,notify,cache,drive,setup', 'system tab cards');
+    eq(await ev(vis), 'backup,audit,adv,notify,cache,tidy,drive,setup', 'system tab cards');
     eq(JSON.parse(await ev("JSON.stringify(['webhookUrlInput','driveFolderIdInput','restoreBackupFileInput'].map(i=>!!document.getElementById(i).closest('details[data-sec=adv]')).concat(document.querySelector('[data-sec=adv]').open))")), [true, true, false, false], 'technical cards folded, backup outside');
     await ev("window.app.systemSettings.openTab('bookingsettings');true"); await sleep(900);
     eq(await ev("document.querySelectorAll('#ssTabContent [data-sec]').length"), 0, 'booking tab has its own form');
@@ -1387,6 +1387,15 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     eq(m.hrefs, ['#products', '#branches', '#members', '#giftmappings', '#banners', '#systemsettings']);
     const all = ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'coupons', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'systemsettings'];
     eq(m.tabs.slice().sort(), all, 'every page belongs to exactly one item'); eq(m.kids.slice().sort(), all);
+  });
+  await T('tidy sheets: report first, cancel writes nothing, confirm applies, second check is clean', async () => {
+    await ev("window.location.hash='#autosetup';true"); await sleep(1500); await ev("document.querySelector('[data-sec=adv]').open=true;document.getElementById('tidySheetsBtn').click();true"); await sleep(1200);
+    const txt = await ev("document.querySelector('.td-rep').textContent"); ok(/เรียงแท็บใหม่/.test(txt) && /ควรตรวจเอง/.test(txt), txt); await shot('tidy-sheets');
+    await ev("Swal.clickCancel();true"); await sleep(500); ok(!sheets.Orders.tabColor, 'cancel must not write');
+    await ev("document.getElementById('tidySheetsBtn').click();true"); await sleep(1200); await ev("Swal.clickConfirm();true"); await sleep(1500);
+    ok(await ev("/จัดระเบียบชีตแล้ว/.test(Swal.getTitle().textContent)")); eq(sheets.Orders.tabColor, '#0f2a43'); eq(Object.keys(sheets)[0], 'Orders');
+    await ev("Swal.close();document.getElementById('tidySheetsBtn').click();true"); await sleep(1200); ok(await ev("/เป็นระเบียบแล้ว/.test(document.querySelector('.td-rep').textContent)")); await ev("Swal.close();true");
+    const x = await ev("window.app.settingsManager.tidyReportHtml({canTidy:true,changes:[],issues:[{sheet:'<img src=x>',text:'<b>x'}]})"); ok(!/<img|<b>x/.test(x), 'sheet text is escaped');
   });
   await T('page tabs: shown above the page, follow the route, highlight the menu item, respect permissions', async () => {
     const st = async h => { await ev("window.location.hash='#" + h + "';true"); await sleep(1300); return JSON.parse(await ev("JSON.stringify({t:[...document.querySelectorAll('#pageTabs .pt-tab')].map(x=>x.textContent+(x.classList.contains('on')?'*':'')),hint:(document.querySelector('.pt-hint')||{}).textContent||'',nav:[...document.querySelectorAll('#desk-sub-admin_settings .active-link')].map(x=>x.id),title:document.getElementById('pageTitle').textContent,over:document.documentElement.scrollWidth-innerWidth,hash:location.hash})")); };

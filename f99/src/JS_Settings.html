@@ -12,7 +12,7 @@ window.app.systemSettings = {
       { id: 'ss_shop',         label: 'ร้านค้า',          type: 'autosetup', secs: ['appname', 'contact', 'loginbg'], also: ['loginbg'] },
       { id: 'bookingsettings', label: 'การจอง',          type: 'bookingsettings', pages: ['interests'] },
       { id: 'ss_docs',         label: 'เอกสารและนโยบาย', type: 'autosetup', secs: ['policies', 'company'] },
-      { id: 'autosetup',       label: 'ระบบ',            type: 'autosetup', secs: ['backup', 'audit', 'adv', 'notify', 'cache', 'drive', 'setup'], pages: ['auditlog'] }
+      { id: 'autosetup',       label: 'ระบบ',            type: 'autosetup', secs: ['backup', 'audit', 'adv', 'notify', 'cache', 'tidy', 'drive', 'setup'], pages: ['auditlog'] }
     ],
     tabFor: function(id) { return this.tabs.find(t => t.id === id || (t.also || []).indexOf(id) > -1) || null; },
     focusSec: '', // การ์ดที่ต้องเลื่อนไปหลังวาดเสร็จ (มาจาก hash เก่าใน also)
@@ -257,7 +257,7 @@ window.app.settingsManager = {
           <details data-sec="adv" class="ss-card ss-adv bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <summary class="ss-head p-6 cursor-pointer">
               <span class="text-lg font-extrabold text-slate-800">ขั้นสูง</span>
-              <span class="block text-xs text-slate-500 mt-1">แจ้งเตือน Webhook, ล้างแคช, โฟลเดอร์รูปใน Drive และ Auto Setup ใช้งานประจำวันไม่ต้องแก้ส่วนนี้</span>
+              <span class="block text-xs text-slate-500 mt-1">แจ้งเตือน Webhook, ล้างแคช, จัดระเบียบชีต, โฟลเดอร์รูปใน Drive และ Auto Setup ใช้งานประจำวันไม่ต้องแก้ส่วนนี้</span>
             </summary>
             <div class="ss-adv-body">
           <div data-sec="notify" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
@@ -290,6 +290,16 @@ window.app.settingsManager = {
               </div>
             </div>
           </div>
+          <div data-sec="tidy" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
+            <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
+              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-table text-indigo-500 mr-2"></i> ตรวจและจัดระเบียบ Google Sheet</h3>
+              <p class="text-xs text-slate-500 mt-1">เรียงแท็บและใส่สีตามกลุ่ม เติมหัวคอลัมน์ที่ว่าง เตือนก่อนแก้หัวตารางหรือประวัติ และตรวจหารหัสซ้ำ ข้อมูลในแถวไม่ถูกแก้</p>
+            </div>
+            <div class="ss-body p-8">
+              <button type="button" id="tidySheetsBtn" onclick="window.app.settingsManager.tidySheets()" class="cms-btn cms-btn-line"><i class="fas fa-magnifying-glass"></i> ตรวจชีต</button>
+            </div>
+          </div>
+
           <div data-sec="drive" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-folder text-indigo-500 mr-2"></i> โฟลเดอร์เก็บรูปอัปโหลด (Drive Folder ID)</h3>
@@ -515,6 +525,38 @@ window.app.settingsManager = {
         Swal.fire('สำเร็จ', 'ล้างแคชเรียบร้อย หน้า Pre Booking จะใช้ข้อมูลล่าสุดจากชีต', 'success');
       } catch (e) {
         Swal.fire('ระบบขัดข้อง', 'ล้างแคชไม่สำเร็จ กรุณาลองใหม่', 'error');
+      }
+    },
+    // ตรวจชีต: แสดงสิ่งที่จะเปลี่ยน + ปัญหาที่ต้องแก้เอง ก่อน แล้วจึงเขียนเมื่อกดยืนยัน (TIDY_SHEETS ใน SheetTidy.js)
+    tidyReportHtml: function(res) {
+      const esc = window.app.esc, li = x => '<li>' + (x.sheet ? '<b>' + esc(x.sheet) + '</b> ' : '') + esc(x.text) + '</li>';
+      // งานแบบเดียวกันหลายแท็บรวมเป็นบรรทัดเดียว
+      const groups = [];
+      (res.changes || []).forEach(c => {
+        const g = c.kind === 'order' || c.kind === 'header' ? null : groups.find(x => x.text === c.text);
+        if (g) g.sheet += ', ' + c.sheet; else groups.push({ text: c.text, sheet: c.sheet });
+      });
+      const issues = res.issues || [];
+      return '<div class="td-rep">'
+        + (!res.canTidy ? '<p>ระบบรุ่นนี้ไม่ได้เก็บข้อมูลใน Google Sheet จึงมีเฉพาะรายงาน</p>'
+          : '<h4>จะเปลี่ยน</h4>' + (groups.length ? '<ul>' + groups.map(li).join('') + '</ul>' : '<p>ชีตเป็นระเบียบแล้ว ไม่มีอะไรต้องเปลี่ยน</p>'))
+        + '<h4>ควรตรวจเอง (ระบบไม่แก้ให้)</h4>' + (issues.length ? '<ul>' + issues.map(li).join('') + '</ul>' : '<p>ไม่พบปัญหา</p>') + '</div>';
+    },
+    tidySheets: async function() {
+      try {
+        window.app.showLoading('กำลังตรวจชีต...');
+        const res = await window.app.api('TIDY_SHEETS', { dryRun: true });
+        if (!res || res.status !== 'success') return window.app.alertError('ตรวจชีตไม่สำเร็จ', (res && res.message) || 'เกิดข้อผิดพลาด');
+        const n = (res.changes || []).length;
+        const ask = await Swal.fire({ title: 'ผลการตรวจชีต', html: this.tidyReportHtml(res), width: 640, showCancelButton: n > 0, confirmButtonText: n ? 'จัดระเบียบชีต' : 'ปิด', cancelButtonText: 'ยกเลิก' });
+        if (!n || !ask.isConfirmed) return;
+        window.app.showLoading('กำลังจัดระเบียบชีต...');
+        const r = await window.app.api('TIDY_SHEETS', { dryRun: false });
+        if (!r || r.status !== 'success') return window.app.alertError('จัดระเบียบชีตไม่สำเร็จ', (r && r.message) || 'เกิดข้อผิดพลาด');
+        if (r.failed && r.failed.length) return window.app.alertError('ทำได้ไม่ครบ', 'สำเร็จ ' + r.done + ' รายการ ไม่สำเร็จ ' + r.failed.length + ' รายการ: ' + r.failed.slice(0, 5).map(f => (f.sheet + ' ' + f.text).trim()).join(' / ') + ' กดตรวจชีตอีกครั้งเพื่อทำส่วนที่เหลือ', 'warning');
+        Swal.fire({ icon: 'success', title: 'จัดระเบียบชีตแล้ว', text: 'เปลี่ยน ' + r.done + ' รายการ' });
+      } catch (e) {
+        window.app.alertError('ระบบขัดข้อง', (e && e.message) || 'กรุณาลองใหม่');
       }
     },
     cleanupImages: async function(btn) {

@@ -1346,5 +1346,42 @@ t('renaming a branch code that old orders use asks first, then works once confir
   } finally { sheets.Orders.rows.length = n; unwrap(delBr('RO2')); }
 });
 
+console.log('== TIDY SHEETS (2026-12-23)');
+const tidy = (dryRun, u) => api('TIDY_SHEETS', { dryRun }, u || admin);
+t('every table in TABLES_ is in exactly one tab group', () => eq(ctx.SHEET_GROUPS_.reduce((a, g) => a.concat(g.tables), []).sort(), Object.keys(ctx.TABLES_).sort()));
+t('blank headers are named only when both neighbours prove which column it is', () => {
+  const f = (l, e) => ctx.blankHeaderFills_(l, e).map(x => x.col + x.name), E = ['A', 'B', 'C', 'D'];
+  eq(f(['A', '', 'C', 'D'], E), ['2B']); eq(f(['', 'B', 'C'], E), ['1A']); eq(f(['A', '', '', 'D'], E), ['2B', '3C']); eq(f(['A', 'B', 'C', ''], E), ['4D']);
+  eq(f(['A', '', 'D', 'B'], E), []); eq(f(['X', '', 'C'], E), []); eq(f(['C', '', 'A', 'B', 'D'], E), []); eq(f(['A', 'B', 'C', 'D', ''], E), []);
+});
+t('tidy sheets: preview writes nothing, apply orders / colours / freezes / names / protects, second run has nothing to do', () => {
+  const back = snapSheets(['UI_Banners', 'Branches', 'Members']), order = Object.keys(sheets), logs = sheets.AuditLog.rows.length;
+  try {
+    const mine = ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('ขนาดรูป'); mine.rows.push(['note', 'x']); mine.hidden = true;
+    if (!sheets.UI_Banners.rows[0].includes('Details')) throw new Error('fixture'); sheets.UI_Banners.rows[0][5] = '';
+    const bh = sheets.Branches.rows[0]; const b = bh.map(() => ''); b[0] = 'Retail'; b[1] = 'DUP1'; sheets.Branches.rows.push(b, b.slice()); const b2 = b.slice(); b2[0] = 'Online'; sheets.Branches.rows.push(b2);
+    const mh = sheets.Members.rows[0], m = mh.map(() => ''); m[mh.indexOf('Username')] = 'lost1'; m[mh.indexOf('Role')] = 'Sales'; m[mh.indexOf('Branch Code')] = 'NOPE'; sheets.Members.rows.push(m);
+    sheets.Coupons && sheets.Coupons._protect('SHEET', null); // the shop's own (blocking) protection must be left alone
+    const snap = () => JSON.stringify(Object.keys(sheets).map(n => [n, sheets[n].rows, sheets[n].tabColor, sheets[n].frozen, (sheets[n].prot || []).length])), before = snap();
+    eq(tidy(true, sales).status, 'error');
+    const p = unwrap(tidy(true)); eq(snap(), before, 'preview wrote something'); ok(p.canTidy && p.changes.some(x => x.sheet === 'UI_Banners' && /F = Details/.test(x.text)), JSON.stringify(p.changes));
+    const say = p.issues.map(x => x.sheet + ':' + x.text).join('\n'); ok(/Branches:Branch Code ซ้ำ: DUP1 \(Retail\)/.test(say) && !/DUP1 \(Online\)/.test(say) && /lost1 → NOPE/.test(say) && /ขนาดรูป:/.test(say), say);
+    ok(p.issues.every(x => !/Orders/.test(x.sheet)), 'false alarm on Orders: ' + say);
+    const data = JSON.stringify(sheets.Products.rows) + JSON.stringify(sheets.Orders.rows);
+    const r = unwrap(tidy(false)); eq([r.done, r.failed.length], [p.changes.length, 0], JSON.stringify(r.failed));
+    const want = ctx.SHEET_GROUPS_.reduce((a, g) => a.concat(g.tables), []).filter(n => sheets[n]); eq(Object.keys(sheets).slice(0, want.length), want); eq(Object.keys(sheets).indexOf('ขนาดรูป') >= want.length, true); eq(sheets['ขนาดรูป'].tabColor, undefined);
+    ok(sheets['ขนาดรูป'].hidden, 'a hidden tab stays hidden'); eq(sheets.UI_Banners.rows[0][5], 'Details'); eq(sheets.Orders.tabColor, '#0f2a43'); eq(sheets.Orders.frozen, 1);
+    eq([sheets.AuditLog.prot[0].type, sheets.AuditLog.prot[0].warn, sheets.Orders.prot[0].type, sheets.Orders.prot[0].warn], ['SHEET', true, 'RANGE', true]);
+    if (sheets.Coupons) eq([sheets.Coupons.prot.length, sheets.Coupons.prot[0].warn], [1, false]);
+    eq(JSON.stringify(sheets.Products.rows) + JSON.stringify(sheets.Orders.rows), data, 'row data must not change');
+    ok(sheets.AuditLog.rows.slice(logs).some(x => x.includes('TIDY_SHEETS'))); eq(unwrap(tidy(true)).changes, []);
+    sheets.Orders.rows[0].splice(0, 2, sheets.Orders.rows[0][1], sheets.Orders.rows[0][0]); const w = unwrap(tidy(true)); sheets.Orders.rows[0].splice(0, 2, sheets.Orders.rows[0][1], sheets.Orders.rows[0][0]); ok(w.issues.some(x => x.sheet === 'Orders' && /ลำดับคอลัมน์/.test(x.text)));
+  } finally { delete sheets['ขนาดรูป']; back(); }
+});
+t('tidy sheets: one failing step does not stop the others', () => {
+  const o = sheets.Orders; o.tabColor = ''; sheets.Products.tabColor = ''; o.setTabColor = () => { throw new Error('no access'); };
+  try { const r = unwrap(tidy(false)); eq([r.done, r.failed.length, r.failed[0].sheet], [1, 1, 'Orders']); ok(/no access/.test(r.failed[0].text)); } finally { delete o.setTabColor; unwrap(tidy(false)); }
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

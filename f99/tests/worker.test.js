@@ -210,6 +210,12 @@ function t(name, fn) { tests.push({ name, fn }); }
     assert.ok(adminToken.Token);
   });
 
+  t('TIDY_SHEETS on Cloudflare: report only, never writes', async () => {
+    const r = await api('TIDY_SHEETS', { dryRun: false }, adminToken);
+    assert.strictEqual(r.status, 'success', JSON.stringify(r));
+    assert.ok(r.canTidy === false && r.dryRun === true && r.changes.length === 0 && Array.isArray(r.issues), JSON.stringify(r));
+  });
+
   t('Sales LOGIN loads Branches and resolves Channel + Branch Name (regression)', async () => {
     const bRes = await api('GET_TABLE', { tableName: 'Branches' }, adminToken);
     assert.strictEqual(bRes.status, 'success', JSON.stringify(bRes));
