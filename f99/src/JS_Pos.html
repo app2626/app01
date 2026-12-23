@@ -2624,6 +2624,9 @@ window.app.pos = {
         this.currentImageIndex = index;
         
         document.getElementById('modalProdImg').src = this.currentImages[index];
+        const many = this.currentImages.length > 1, cnt = document.getElementById('pdImgCount');
+        if (cnt) { cnt.textContent = many ? (index + 1) + '/' + this.currentImages.length : ''; cnt.classList.toggle('hidden', !many); }
+        if (many) new Image().src = this.currentImages[(index + 1) % this.currentImages.length]; // โหลดรูปถัดไปรอไว้
         
         const thumbContainer = document.getElementById('modalThumbnails');
         if (thumbContainer && this.currentImages.length > 1) {
@@ -2640,6 +2643,19 @@ window.app.pos = {
     },
     prevImage: function(e) { if(e) e.stopPropagation(); this.setModalImage(this.currentImageIndex - 1); },
     nextImage: function(e) { if(e) e.stopPropagation(); this.setModalImage(this.currentImageIndex + 1); },
+    // ปัดซ้าย/ขวาบนรูป (มือถือ): นับเฉพาะปัดแนวนอนนิ้วเดียว — เลื่อนหน้าขึ้นลงไม่โดน
+    imgTouch: function(e) {
+      if (e.type === 'touchstart') {
+        this._imgT = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+        return;
+      }
+      const t = this._imgT, p = e.changedTouches && e.changedTouches[0];
+      this._imgT = null;
+      if (!t || !p || !this.currentImages || this.currentImages.length < 2) return;
+      const dx = p.clientX - t.x, dy = p.clientY - t.y;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      if (dx < 0) this.nextImage(); else this.prevImage();
+    },
     renderRelated: function(prod) {
       const el = document.getElementById('pdRelated');
       if (!el) return;
@@ -2743,7 +2759,7 @@ window.app.pos = {
       
       if (thumbContainer) {
           if (this.currentImages.length > 1) {
-              thumbContainer.innerHTML = this.currentImages.map((u, i) => `<img src="${window.app.esc(u)}" onclick="window.app.pos.setModalImage(${i})" alt="" class="border-slate-200">`).join('');
+              thumbContainer.innerHTML = this.currentImages.map((u, i) => `<img src="${window.app.esc(u.replace('sz=w1000', 'sz=w200'))}" onclick="window.app.pos.setModalImage(${i})" alt="รูปที่ ${i + 1}" class="border-slate-200" onerror="this.onerror=null;this.src=window.app.NO_IMG;">`).join('');
               thumbContainer.classList.remove('hidden');
               if(btnPrev) btnPrev.classList.remove('hidden');
               if(btnNext) btnNext.classList.remove('hidden');
@@ -4066,7 +4082,7 @@ window.app.pos = {
         const outOfStock = stock <= 0;
         const price = parseFloat(String(p.Price || '0').replace(/[^\d.\-]/g, '')) || 0;
         const origPrice = parseFloat(String(p['Original Price'] || '0').replace(/[^\d.\-]/g, '')) || 0;
-        const img = p['Image URL'] || window.app.NO_IMG;
+        const img = window.app.formatImageUrl(p['Image URL']);
 
         return `
           <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex gap-3 items-center group transition-all hover:border-slate-300">

@@ -846,10 +846,11 @@
           <div class="pd-wrap">
             <div class="pd-top">
               <div class="pd-gallery">
-                 <div class="pd-stage group">
+                 <div class="pd-stage group" ontouchstart="window.app.pos.imgTouch(event)" ontouchend="window.app.pos.imgTouch(event)">
                     <img id="modalProdImg" src="" alt="" onerror="if(this.getAttribute('src')&&this.src!==window.app.NO_IMG)this.src=window.app.NO_IMG">
                     <button type="button" id="btnPrevImg" onclick="window.app.pos.prevImage(event)" aria-label="รูปก่อนหน้า" class="pd-nav pd-prev hidden"><i class="fas fa-chevron-left"></i></button>
                     <button type="button" id="btnNextImg" onclick="window.app.pos.nextImage(event)" aria-label="รูปถัดไป" class="pd-nav pd-next hidden"><i class="fas fa-chevron-right"></i></button>
+                    <span id="pdImgCount" class="pd-count hidden" aria-live="polite"></span>
                  </div>
                  <div id="modalThumbnails" class="pd-thumbs hidden"></div>
               </div>
@@ -1406,13 +1407,10 @@
               </div>
 
               <div>
-                <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">รูปภาพเริ่มต้น (ใช้กับทุก SKU ที่ไม่ได้แนบรูปแยกไว้ด้านล่าง)</h4>
-                <div class="flex gap-2 items-start">
-                  <input type="text" id="pgImageUrl" class="pg-input pgSharedField flex-1" placeholder="วางลิงก์รูป (URL)" oninput="const pv=document.getElementById('pgImgPreview'); if(pv){ if(this.value.trim()){ pv.src=window.app.formatImageUrl(this.value); pv.classList.remove('hidden'); } else { pv.classList.add('hidden'); } }">
-                  <button type="button" class="px-3 py-2 bg-slate-50 border border-slate-200 text-slate-600 text-xs font-bold rounded-xl hover:bg-slate-100 transition-colors shadow-sm whitespace-nowrap" onclick="document.getElementById('pgImgFileInput').click()"><i class="fas fa-upload mr-1"></i> อัปโหลดรูป</button>
-                  <input type="file" id="pgImgFileInput" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="window.app.selectImageForUpload(this, 'productGroupImage', function(localUrl){ const pv=document.getElementById('pgImgPreview'); if(pv){ pv.src=localUrl; pv.classList.remove('hidden'); } window.app.toast('เลือกรูปแล้ว — จะอัปโหลดขึ้น Drive ตอนกดบันทึก'); })">
-                </div>
-                <img id="pgImgPreview" src="" alt="ตัวอย่างรูปสินค้า" class="mt-2 h-16 w-16 object-cover rounded-lg border border-slate-200 shadow-sm hidden" onerror="this.classList.add('hidden')">
+                <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">รูปสินค้า (ใช้กับทุก SKU ที่ไม่มีรูปของตัวเอง)</h4>
+                <p class="pg-img-help">ใส่ 1 รูปหรือหลายมุมก็ได้ สูงสุด 8 รูป รูปแรกคือรูปหลัก แนะนำรูปสี่เหลี่ยมจัตุรัส 1000 x 1000 px พื้นขาว</p>
+                <div class="pg-imgs" id="pgImgs_main"></div>
+                <input type="text" id="pgImageUrl" class="pg-input pgSharedField pg-img-link" placeholder="หรือวางลิงก์รูป (URL)" aria-label="วางลิงก์รูปสินค้า" onchange="window.app.productGroup.takeLinks('main')" onpaste="setTimeout(function(){ window.app.productGroup.takeLinks('main'); }, 0)">
               </div>
 
               <div>

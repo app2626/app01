@@ -516,6 +516,13 @@ t('import: Admin only; dryRun never writes; real run adds only new valid SKUs; r
     eq(unwrap(api('IMPORT_PRODUCTS', { rows: rows, dryRun: false }, admin)).created, 0, 're-import adds nothing (idempotent)');
   } finally { sheets.Products.rows.length = before; cache.remove('TABLE_Products'); }
 });
+t('import: several image links in one cell (comma separated) are stored as they are', () => {
+  const ph = sheets.Products.rows[0], before = sheets.Products.rows.length, links = 'https://img.test/a.png, https://img.test/b.png';
+  try {
+    eq(unwrap(api('IMPORT_PRODUCTS', { rows: [{ SKU: 'IMP-IMG', Model: 'Img Import', Color: 'Black', Price: '100', Capacity: '64GB', Stock: '1', Category: 'โมบาย', 'Image URL': links }], dryRun: false }, admin)).created, 1);
+    eq(sheets.Products.rows[sheets.Products.rows.length - 1][ph.indexOf('Image URL')], links);
+  } finally { sheets.Products.rows.length = before; cache.remove('TABLE_Products'); }
+});
 t('import: existing Model keeps its shared fields (warns on price/capacity mismatch); formula text in free fields is neutralised', () => {
   const ph = sheets.Products.rows[0], before = sheets.Products.rows.length, ex = sheets.Products.rows[1];
   const exModel = ex[ph.indexOf('Model')], exPrice = ex[ph.indexOf('Price')];

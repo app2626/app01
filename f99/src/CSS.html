@@ -3649,4 +3649,35 @@
   #cartDrawer .cart-bar-quote { width: 44px; flex: 0 0 44px; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 8px; }
   html.dark .cart-bar-tot span { color: #cbd5e1; }
   html.dark .cart-bar-tot b { color: #f1f5f9; }
+
+  /* ===== รูปสินค้าหลายมุม (2026-12-24): ชุดรูปในฟอร์มสินค้า + เลขรูปในหน้ารายละเอียด ===== */
+  .pg-img-help { margin: 0 0 10px; font-size: 13px; color: #475569; }
+  .pg-imgs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+  #pgVariantRows .pg-imgs { margin-top: 10px; }
+  .pg-img { width: 96px; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #ffffff; }
+  .pg-img-pic { position: relative; height: 96px; background: #f5f6f8; }
+  .pg-img-pic img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
+  .pg-img-pic span { position: absolute; left: 4px; top: 4px; padding: 1px 6px; border-radius: 6px; background: #0f2a43; color: #ffffff; font-size: 11px; font-weight: 600; }
+  .pg-img-act { display: flex; border-top: 1px solid #e2e8f0; }
+  .pg-img-act button { flex: 1; height: 32px; font-size: 12px; color: #334155; }
+  .pg-img-act button:hover:not(:disabled) { background: #f1f5f9; }
+  .pg-img-act button:last-child { color: #be123c; }
+  .pg-img-act button:disabled { color: #cbd5e1; cursor: not-allowed; }
+  .pg-img-add { width: 96px; height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px dashed #94a3b8; border-radius: 8px; font-size: 13px; font-weight: 600; color: #0f2a43; }
+  .pg-img-add:hover { background: #f1f5f9; }
+  #pgVariantRows .pg-img, #pgVariantRows .pg-img-add { width: 80px; }
+  #pgVariantRows .pg-img-pic, #pgVariantRows .pg-img-add { height: 64px; }
+  .pg-img-note { align-self: center; margin: 0; font-size: 13px; color: #475569; }
+  .pg-img-link { width: 100%; margin-top: 10px; }
+  .pd-count { position: absolute; right: 12px; bottom: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(15, 23, 42, .72); color: #ffffff; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pd-stage { touch-action: pan-y; }
+  .pd-qty #modalProdStock { display: inline-block; white-space: nowrap; }
+  @media (max-width: 639px) { .pd-qty #modalProdStock { margin-left: 0; } }
+  @media (max-width: 639px) { .pd-thumbs:not(.hidden) { display: none; } }
+  html.dark .pg-img-help, html.dark .pg-img-note { color: #cbd5e1; }
+  html.dark .pg-img, html.dark .pg-img-act { border-color: #334155; }
+  html.dark .pg-img, html.dark .pg-img-pic { background: #1e293b; }
+  html.dark .pg-img-act button, html.dark .pg-img-add { color: #f1f5f9; }
+  html.dark .pg-img-act button:disabled { color: #64748b; }
+  html.dark .pg-img-act button:hover:not(:disabled), html.dark .pg-img-add:hover { background: #334155; }
 </style>

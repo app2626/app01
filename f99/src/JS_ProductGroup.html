@@ -28,9 +28,7 @@ window.app.productGroup = {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
-      const pv = document.getElementById('pgImgPreview');
-      if (pv) { pv.src = ''; pv.classList.add('hidden'); }
-      delete window.app.pendingImageUploads['productGroupImage'];
+      this.resetImages();
       document.getElementById('pgModalTitle').innerHTML = '<i class="fas fa-layer-group text-emerald-600 mr-2"></i>เพิ่มสินค้าใหม่ (หลายสี/ความจุ)';
       document.getElementById('pgSaveBtnLabel').textContent = 'บันทึกสินค้า';
 
@@ -38,10 +36,6 @@ window.app.productGroup = {
 
       const wrap = document.getElementById('pgVariantRows');
       if (wrap) wrap.innerHTML = '';
-      // เผื่อมีไฟล์ค้างจากรอบก่อน (เปิดฟอร์ม เลือกรูป แล้วกด "ยกเลิก" โดยไม่บันทึก) — ล้างทิ้งกันสับสน
-      Object.keys(window.app.pendingImageUploads).forEach(k => {
-        if (k.indexOf('pgVariantImage_') === 0) delete window.app.pendingImageUploads[k];
-      });
       this.setAppendMode(false); // เริ่มฟอร์มใหม่ทุกครั้งในโหมด "สร้างสินค้าใหม่" ก่อน — checkModelExists() จะสลับเองถ้าพิมพ์ Model ที่มีอยู่แล้ว
       this.addVariantRow();
       this.addVariantRow();
@@ -67,6 +61,107 @@ window.app.productGroup = {
       const m = document.getElementById('pgMore'), sp = document.getElementById('pgSpecs');
       if (m) m.open = !!openMore;
       if (sp) sp.open = false;
+    },
+
+    // ===== รูปสินค้าหลายมุม: ชุดรวม ('main') + ชุดของแต่ละ SKU ('v<เลขแถว>') =====
+    // แต่ละรูปเป็น {url} (อยู่บนเว็บแล้ว) หรือ {file, preview} (เลือกไว้ อัปโหลดตอนกดบันทึก)
+    // เก็บลงคอลัมน์ Image URL เป็นลิงก์คั่นด้วยจุลภาค รูปแรก = รูปหลัก (formatImageUrl ใช้รูปแรกเสมอ)
+    MAX_IMAGES: 8,
+    images: { main: [] },
+    splitImages: function(v) {
+      return String(v || '').split(',').map(t => t.trim()).filter(t => t && t !== '-');
+    },
+    freeImage_: function(it) { if (it && it.preview) URL.revokeObjectURL(it.preview); },
+    resetImages: function() {
+      Object.keys(this.images).forEach(k => this.images[k].forEach(it => this.freeImage_(it)));
+      this.images = { main: [] };
+      this.renderImages('main');
+    },
+    setImages: function(key, urls) {
+      (this.images[key] || []).forEach(it => this.freeImage_(it));
+      this.images[key] = urls.map(u => ({ url: u }));
+      this.renderImages(key);
+    },
+    renderImages: function(key) {
+      const box = document.getElementById('pgImgs_' + key), list = this.images[key];
+      if (!box || !list) return;
+      const locked = key === 'main' && !!this.appendMode, esc = window.app.esc;
+      const btn = (i, act, icon, label, off) => '<button type="button" data-act="' + act + i + '" aria-label="' + label + ' (รูปที่ ' + (i + 1) + ')" title="' + label + '"' + (off ? ' disabled' : '')
+        + ' onclick="window.app.productGroup.' + act + 'Image(\'' + key + '\',' + i + ')"><i class="fas ' + icon + '"></i></button>';
+      let html = list.map((it, i) => '<div class="pg-img">'
+        + '<div class="pg-img-pic"><img src="' + esc(it.preview || window.app.formatImageUrl(it.url, 'w200')) + '" alt="รูปที่ ' + (i + 1) + '" onerror="this.onerror=null;this.src=window.app.NO_IMG;">' + (i === 0 ? '<span>รูปหลัก</span>' : '') + '</div>'
+        + (locked ? '' : '<div class="pg-img-act">' + btn(i, 'prev', 'fa-chevron-left', 'เลื่อนไปก่อนหน้า', i === 0) + btn(i, 'next', 'fa-chevron-right', 'เลื่อนไปถัดไป', i === list.length - 1) + btn(i, 'remove', 'fa-xmark', 'เอารูปออก') + '</div>')
+        + '</div>').join('');
+      if (!locked && list.length < this.MAX_IMAGES) {
+        html += '<button type="button" class="pg-img-add" onclick="this.nextElementSibling.click()"><i class="fas fa-plus"></i><span>เพิ่มรูป</span></button>'
+          + '<input type="file" class="hidden" multiple accept="image/png,image/jpeg,image/webp,image/gif" onchange="window.app.productGroup.addFiles(\'' + key + '\', this)">';
+      }
+      if (key !== 'main' && !list.length) html += '<p class="pg-img-note">ยังไม่มีรูปของ SKU นี้ จะใช้ชุดรวมด้านบน</p>';
+      box.innerHTML = html;
+    },
+    moveImage_: function(key, i, d) {
+      const list = this.images[key] || [], j = i + d;
+      if (!list[i] || !list[j]) return;
+      const t = list[i]; list[i] = list[j]; list[j] = t;
+      this.renderImages(key);
+      const box = document.getElementById('pgImgs_' + key), act = d < 0 ? 'prev' : 'next';
+      const again = box.querySelector('[data-act="' + act + j + '"]:not(:disabled)') || box.querySelector('[data-act="' + (d < 0 ? 'next' : 'prev') + j + '"]');
+      if (again) again.focus();
+    },
+    prevImage: function(key, i) { this.moveImage_(key, i, -1); },
+    nextImage: function(key, i) { this.moveImage_(key, i, 1); },
+    removeImage: function(key, i) {
+      const list = this.images[key] || [];
+      this.freeImage_(list[i]);
+      list.splice(i, 1);
+      this.renderImages(key);
+    },
+    addFiles: function(key, inputEl) {
+      const files = Array.from(inputEl.files || []), list = this.images[key];
+      inputEl.value = '';
+      if (!list || !files.length) return;
+      const bad = [];
+      let over = 0;
+      files.forEach(f => {
+        const p = window.app.imageFileProblem(f);
+        if (p) { bad.push(f.name + ': ' + p); return; }
+        if (list.length >= this.MAX_IMAGES) { over++; return; }
+        list.push({ file: f, preview: URL.createObjectURL(f) });
+      });
+      this.renderImages(key);
+      if (over) bad.push('ใส่ได้ไม่เกิน ' + this.MAX_IMAGES + ' รูปต่อชุด (ไม่ได้เพิ่ม ' + over + ' รูป)');
+      if (bad.length) window.app.alertError('บางรูปไม่ได้เพิ่ม', bad.join(' / '), 'warning');
+    },
+    // ช่องวางลิงก์ -> รูปในชุด (หลายลิงก์คั่นด้วยจุลภาคหรือช่องว่าง); คืน false = มีลิงก์ที่ใช้ไม่ได้ ค้างไว้ในช่องให้แก้
+    takeLinks: function(key) {
+      const input = key === 'main' ? document.getElementById('pgImageUrl') : document.querySelector('#pgRow-' + key.slice(1) + ' .pgImage');
+      const list = this.images[key];
+      if (!input || !list || !input.value.trim()) return true;
+      if (key === 'main' && this.appendMode) { input.value = ''; return true; }
+      const links = input.value.split(/[,\s]+/).filter(Boolean);
+      const wrong = links.find(u => !/^https?:/i.test(u));
+      if (wrong) { window.app.alertError('ลิงก์รูปไม่ถูกต้อง', 'ลิงก์ต้องขึ้นต้นด้วย http หรือ https: ' + wrong); return false; }
+      const fresh = links.filter((u, i) => links.indexOf(u) === i && !list.some(it => it.url === u));
+      if (list.length + fresh.length > this.MAX_IMAGES) { window.app.alertError('รูปเกินจำนวน', 'ใส่ได้ไม่เกิน ' + this.MAX_IMAGES + ' รูปต่อชุด', 'warning'); return false; }
+      fresh.forEach(u => list.push({ url: u }));
+      input.value = '';
+      this.renderImages(key);
+      return true;
+    },
+    // อัปโหลดทีละรูปตามลำดับ; รูปที่ขึ้นแล้วกลายเป็น {url} ทันที — ถ้ารูปถัดไปพลาด กดบันทึกใหม่จะไม่อัปซ้ำ
+    uploadImages_: async function(keys) {
+      const todo = [];
+      keys.forEach(k => (this.images[k] || []).forEach(it => { if (it.file) todo.push({ key: k, it: it }); }));
+      for (let i = 0; i < todo.length; i++) {
+        window.app.showLoading('กำลังอัปโหลดรูป ' + (i + 1) + '/' + todo.length);
+        const it = todo[i].it;
+        window.app.pendingImageUploads.pgImage = it.file;
+        try { it.url = await window.app.flushImageUpload('pgImage'); }
+        finally { delete window.app.pendingImageUploads.pgImage; }
+        this.freeImage_(it);
+        delete it.file; delete it.preview;
+        this.renderImages(todo[i].key);
+      }
     },
 
     // ชื่อสินค้า (Product Name) ไม่ให้กรอกเองอีกต่อไป — สร้างอัตโนมัติจาก Model + สี ของแต่ละแถว (ตัดส่วนที่ว่างทิ้ง)
@@ -139,14 +234,10 @@ window.app.productGroup = {
       setVal('pgOs', first['OS']);
       setVal('pgConnectivity', first['Connectivity']);
       setVal('pgWarranty', first['Warranty']);
-      const defaultImg = first['Image URL'] || '';
-      document.getElementById('pgImageUrl').value = defaultImg;
-      const pv = document.getElementById('pgImgPreview');
-      if (pv) {
-        if (defaultImg.trim()) { pv.src = window.app.formatImageUrl(defaultImg); pv.classList.remove('hidden'); }
-        else { pv.src = ''; pv.classList.add('hidden'); }
-      }
-      delete window.app.pendingImageUploads['productGroupImage'];
+      document.getElementById('pgImageUrl').value = '';
+      this.resetImages();
+      const defaultImg = this.splitImages(first['Image URL']);
+      this.setImages('main', defaultImg);
       document.getElementById('pgModalTitle').innerHTML = '<i class="fas fa-edit text-emerald-600 mr-2"></i>แก้ไขสินค้า: ' + window.app.esc(model);
       document.getElementById('pgSaveBtnLabel').textContent = 'บันทึกการแก้ไข';
 
@@ -158,9 +249,6 @@ window.app.productGroup = {
 
       const wrap = document.getElementById('pgVariantRows');
       if (wrap) wrap.innerHTML = '';
-      Object.keys(window.app.pendingImageUploads).forEach(k => {
-        if (k.indexOf('pgVariantImage_') === 0) delete window.app.pendingImageUploads[k];
-      });
 
       rows.forEach(r => {
         this.addVariantRow();
@@ -169,10 +257,9 @@ window.app.productGroup = {
         rowEl.querySelector('.pgColor').value = r['Color'] || '';
         rowEl.querySelector('.pgSku').value = r['SKU'] || '';
         rowEl.querySelector('.pgStock').value = (r['Stock'] || '').toString().replace(/,/g, '');
-        const imgVal = r['Image URL'] || '';
-        rowEl.querySelector('.pgImage').value = imgVal;
-        const rowPv = document.getElementById('pgImgPreview_' + id);
-        if (rowPv && imgVal.trim()) { rowPv.src = window.app.formatImageUrl(imgVal); rowPv.classList.remove('hidden'); }
+        // รูปเหมือนชุดรวม = ถือว่าใช้ชุดรวม (เว้นว่าง) เปลี่ยนชุดรวมแล้ว SKU นี้จึงเปลี่ยนตาม
+        const own = this.splitImages(r['Image URL']);
+        this.setImages('v' + id, own.join() === defaultImg.join() ? [] : own);
         this.updateRowNamePreview(id); // ตั้งค่า color/capacity ผ่าน .value ตรงๆ ไม่ยิง oninput เอง ต้องรีเฟรชพรีวิวเองอีกที
       });
 
@@ -191,7 +278,9 @@ window.app.productGroup = {
     },
 
     setAppendMode: function(isAppend, existingRow) {
+      const lockChanged = !!this.appendMode !== !!isAppend;
       this.appendMode = isAppend;
+      if (lockChanged) this.renderImages('main'); // ชุดรวมล็อกตามฟิลด์ร่วมอื่นๆ
       const notice = document.getElementById('pgAppendNotice');
       const noticeText = document.getElementById('pgAppendNoticeText');
       const fields = document.querySelectorAll('.pgSharedField');
@@ -207,7 +296,7 @@ window.app.productGroup = {
           document.getElementById('pgPrice').value = (existingRow['Price'] || '').toString().replace(/,/g, '');
           document.getElementById('pgOriginalPrice').value = (existingRow['Original Price'] || '').toString().replace(/,/g, '');
           { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = /^\d{4}-\d{2}-\d{2}$/.test(String(existingRow['Launch Date'] || '').trim()) ? String(existingRow['Launch Date']).trim() : ''; }
-          document.getElementById('pgImageUrl').value = existingRow['Image URL'] || '';
+          this.setImages('main', this.splitImages(existingRow['Image URL']));
           const setValAp = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
           setValAp('pgDisplay', existingRow['Display']);
           setValAp('pgProcessor', existingRow['Processor']);
@@ -237,7 +326,6 @@ window.app.productGroup = {
       this.variantRows.push(id);
       const wrap = document.getElementById('pgVariantRows');
       if (!wrap) return;
-      const stateKey = 'pgVariantImage_' + id;
       const row = document.createElement('div');
       row.id = 'pgRow-' + id;
       row.className = 'border border-slate-200 rounded-xl p-3 bg-slate-50/50';
@@ -246,14 +334,13 @@ window.app.productGroup = {
           '<input type="text" class="pg-input pgSku flex-1 min-w-[110px]" placeholder="SKU *">' +
           '<input type="text" class="pg-input pgColor flex-1 min-w-[110px]" placeholder="สี เช่น Titanium Black" oninput="window.app.productGroup.updateRowNamePreview(' + id + ')">' +
           '<input type="number" class="pg-input pgStock w-24" placeholder="สต๊อก *">' +
-          '<img id="pgImgPreview_' + id + '" src="" alt="รูป SKU นี้" class="h-9 w-9 object-cover rounded-lg border border-slate-200 shadow-sm hidden flex-shrink-0" onerror="this.classList.add(\'hidden\')">' +
-          '<input type="text" class="pg-input pgImage flex-1 min-w-[160px] text-xs" placeholder="รูปภาพเฉพาะ SKU นี้ (เว้นว่าง = ใช้รูปเริ่มต้น)" oninput="const pv=document.getElementById(\'pgImgPreview_' + id + '\'); if(pv){ if(this.value.trim()){ pv.src=window.app.formatImageUrl(this.value); pv.classList.remove(\'hidden\'); } else { pv.classList.add(\'hidden\'); } }">' +
-          '<button type="button" class="px-2.5 py-2 bg-slate-50 border border-slate-200 text-slate-600 text-xs font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm whitespace-nowrap flex-shrink-0" onclick="document.getElementById(\'pgImgFile_' + id + '\').click()"><i class="fas fa-upload"></i></button>' +
-          '<input type="file" id="pgImgFile_' + id + '" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="window.app.selectImageForUpload(this, \'' + stateKey + '\', function(localUrl){ const pv=document.getElementById(\'pgImgPreview_' + id + '\'); const tx=document.querySelector(\'#pgRow-' + id + ' .pgImage\'); if(pv){ pv.src=localUrl; pv.classList.remove(\'hidden\'); } if(tx) tx.value=\'\'; window.app.toast(\'เลือกรูปแล้ว — จะอัปโหลดขึ้น Drive ตอนกดบันทึก\'); })">' +
-          '<button type="button" class="text-rose-400 hover:text-rose-600 px-1 flex-shrink-0" onclick="window.app.productGroup.removeVariantRow(' + id + ')"><i class="fas fa-trash"></i></button>' +
+          '<button type="button" class="text-rose-400 hover:text-rose-600 px-1 flex-shrink-0" aria-label="ลบ SKU แถวนี้" onclick="window.app.productGroup.removeVariantRow(' + id + ')"><i class="fas fa-trash"></i></button>' +
           '<span class="pgNamePreview text-[10px] text-slate-400 italic truncate max-w-[220px]" title="ชื่อสินค้าที่จะบันทึก (Model + สี)"></span>' +
-        '</div>';
+        '</div>' +
+        '<div class="pg-imgs" id="pgImgs_v' + id + '"></div>' +
+        '<input type="text" class="pg-input pgImage pg-img-link" placeholder="วางลิงก์รูปของ SKU นี้" aria-label="วางลิงก์รูปของ SKU นี้" onchange="window.app.productGroup.takeLinks(\'v' + id + '\')" onpaste="setTimeout(function(){ window.app.productGroup.takeLinks(\'v' + id + '\'); }, 0)">';
       wrap.appendChild(row);
+      this.setImages('v' + id, []);
       this.updateRowNamePreview(id);
     },
 
@@ -262,7 +349,8 @@ window.app.productGroup = {
       if (idx > -1) this.variantRows.splice(idx, 1);
       const row = document.getElementById('pgRow-' + id);
       if (row) row.remove();
-      delete window.app.pendingImageUploads['pgVariantImage_' + id];
+      (this.images['v' + id] || []).forEach(it => this.freeImage_(it));
+      delete this.images['v' + id];
       if (this.variantRows.length === 0) this.addVariantRow();
     },
 
@@ -298,6 +386,9 @@ window.app.productGroup = {
     },
 
     save: async function() {
+      if (this.saving) return; // อัปโหลดหลายรูปใช้เวลา — กดบันทึกซ้ำระหว่างรอต้องไม่บันทึกสองรอบ
+      // ลิงก์ที่พิมพ์ค้างอยู่ในช่องแต่ยังไม่ได้กด Enter นับเป็นรูปด้วย
+      if (!['main'].concat(this.variantRows.map(id => 'v' + id)).every(k => this.takeLinks(k))) return;
       const getVal = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
       const shared = {
         'Model': document.getElementById('pgModel').value.trim(),
@@ -307,7 +398,6 @@ window.app.productGroup = {
         'Unit': document.getElementById('pgUnit').value.trim(),
         'Category': document.getElementById('pgCategory').value,
         'Status': document.getElementById('pgStatus').value,
-        'Image URL': document.getElementById('pgImageUrl').value.trim(),
         'Display': getVal('pgDisplay'),
         'Processor': getVal('pgProcessor'),
         'RAM': getVal('pgRam'),
@@ -341,12 +431,11 @@ window.app.productGroup = {
           _rowId: id,
           color: row.querySelector('.pgColor').value.trim(),
           sku: row.querySelector('.pgSku').value.trim(),
-          stock: row.querySelector('.pgStock').value,
-          image: row.querySelector('.pgImage').value.trim()
+          stock: row.querySelector('.pgStock').value
         };
       }).filter(Boolean)
         // แถวที่ไม่ได้กรอกอะไรเลย (ฟอร์มใหม่เปิดมา 2 แถวเสมอ) ไม่นับ — สินค้าสีเดียวไม่ต้องกดลบแถวว่างก่อน
-        .filter(v => v.sku || v.color || v.stock !== '' || v.image || window.app.pendingImageUploads['pgVariantImage_' + v._rowId]);
+        .filter(v => v.sku || v.color || v.stock !== '' || (this.images['v' + v._rowId] || []).length);
 
       if (!shared['Category']) return Swal.fire('ผิดพลาด', 'กรุณาเลือกหมวดหมู่สินค้า', 'error');
       if (variants.length === 0) return Swal.fire('ผิดพลาด', 'กรุณาเพิ่มอย่างน้อย 1 SKU', 'error');
@@ -355,16 +444,14 @@ window.app.productGroup = {
         if (v.stock === '' || !Number.isInteger(Number(v.stock)) || Number(v.stock) < 0) return window.app.alertError('ผิดพลาด', 'สต๊อกของ SKU ' + v.sku + ' ไม่ถูกต้อง');
       }
 
+      this.saving = true;
       window.app.showLoading();
       try {
-        const uploadedUrl = await window.app.flushImageUpload('productGroupImage');
-        if (uploadedUrl) shared['Image URL'] = uploadedUrl;
-        // อัปโหลดรูปเฉพาะ SKU ของแต่ละแถว (ถ้ามีไฟล์ค้างของแถวนั้น) — เว้นว่าง = ใช้รูปเริ่มต้นของสินค้าตามที่กรอกด้านบน
-        for (const v of variants) {
-          const uploadedRowUrl = await window.app.flushImageUpload('pgVariantImage_' + v._rowId);
-          if (uploadedRowUrl) v.image = uploadedRowUrl;
-          delete v._rowId;
-        }
+        await this.uploadImages_(['main'].concat(variants.map(v => 'v' + v._rowId)));
+        const urls = (k) => (this.images[k] || []).map(it => it.url).join(',');
+        shared['Image URL'] = urls('main');
+        variants.forEach(v => { v.image = urls('v' + v._rowId); delete v._rowId; }); // ว่าง = ใช้ชุดรวม (server เติมให้)
+        window.app.showLoading('กำลังบันทึกสินค้า...');
         const isEditing = !!this.editingModel;
         const action = isEditing ? 'UPDATE_PRODUCT_GROUP' : 'SAVE_PRODUCT_GROUP';
         const apiPayload = isEditing
@@ -387,6 +474,8 @@ window.app.productGroup = {
       } catch (e) {
         window.app.hideLoading();
         window.app.alertError('ผิดพลาด', e.message);
+      } finally {
+        this.saving = false;
       }
     },
 

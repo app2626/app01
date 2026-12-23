@@ -996,6 +996,13 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(q.a && !q.b && q.c, JSON.stringify(q)); eq(q.v, '3'); eq(q.d, '2');
     await ev("window.app.hideModal('addToCartModal');window.app.pos.clearStoreFilters(true);true"); await sleep(400);
   });
+  await T('detail page gallery: swipe / arrows / thumbs / counter with several images, none of them with one image', async () => {
+    const r = JSON.parse(await ev("(()=>{const a=window.app,pos=a.pos,o={};const p=a.globalData.products.find(x=>x.SKU==='T3-0'),bak=p['Image URL'];const pic=c=>URL.createObjectURL(new Blob(['<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"300\" height=\"300\"><rect x=\"90\" y=\"30\" width=\"120\" height=\"240\" rx=\"16\" fill=\"'+c+'\"/></svg>'],{type:'image/svg+xml'}));p['Image URL']=['#334155','#0f2a43','#2f6fa3'].map(pic).join(',');window.__galBak=bak;pos.openAddToCartModal('T3-0');const vis=id=>getComputedStyle(document.getElementById(id)).display!=='none',cnt=()=>document.getElementById('pdImgCount').textContent;const st=document.querySelector('.pd-stage');const sw=(dx,dy)=>{const t=(x,y)=>new Touch({identifier:1,target:st,clientX:x,clientY:y});st.dispatchEvent(new TouchEvent('touchstart',{touches:[t(200,200)],changedTouches:[t(200,200)]}));st.dispatchEvent(new TouchEvent('touchend',{touches:[],changedTouches:[t(200+dx,200+dy)]}))};o.many=[vis('btnNextImg'),vis('modalThumbnails'),cnt()].join();sw(-80,5);o.s1=cnt();sw(80,0);o.s2=cnt();sw(80,0);o.s3=cnt();sw(-60,200);o.s4=cnt();document.getElementById('btnNextImg').click();o.s5=cnt();return JSON.stringify(o)})()"));
+    eq(r.many, 'true,true,1/3'); eq([r.s1, r.s2, r.s3, r.s4, r.s5], ['2/3', '1/3', '3/3', '3/3', '1/3']);
+    await sleep(400); await shot('pos-gallery');
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(400); await shot('pos-gallery-mobile'); await send('Emulation.clearDeviceMetricsOverride'); await sleep(300);
+    eq(await ev("(()=>{const a=window.app,p=a.globalData.products.find(x=>x.SKU==='T3-0');p['Image URL']='https://img.test/one.png';a.pos.openAddToCartModal('T3-0');const v=['btnPrevImg','btnNextImg','modalThumbnails','pdImgCount'].map(i=>getComputedStyle(document.getElementById(i)).display).join();p['Image URL']=window.__galBak;a.hideModal('addToCartModal');return v})()"), 'none,none,none,none');
+  });
   await T('home order: product list comes before coupons / news / recently viewed; header cart is an icon button, not an orange pill', async () => {
     const r = JSON.parse(await ev("(()=>{const g=document.getElementById('productGrid');const after=id=>{const e=document.getElementById(id);return !!e&&!!(g.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)};const before=id=>{const e=document.getElementById(id);return !!e&&!!(g.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_PRECEDING)};const cb=getComputedStyle(document.querySelector('.pos-cart-btn')).backgroundColor;return JSON.stringify({v:after('posVoucherStripWrap'),n:after('posNews'),rv:after('posRecentlyViewed'),pop:before('posPopular'),br:before('posBrands'),cb:cb})})()"));
     ok(r.v && r.n && r.rv, 'coupons/news/recent must follow the grid ' + JSON.stringify(r)); ok(r.pop && r.br, 'popular/brands must precede the grid');
@@ -1611,6 +1618,38 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     eq(rows[0][h.indexOf('SKU')], 'REG-ONE');
     await ev("window.Swal&&Swal.isVisible()&&Swal.close();true");
     ctx.apiHandler('DELETE_RECORD', { tableName: 'Products', idField: 'SKU', idValue: 'REG-ONE' }, AT);
+  });
+  await T('product images: several files + links, order, per-SKU set, failed upload keeps the form and does not re-upload, edit follows the shared set', async () => {
+    const h = sheets.Products.rows[0], col = n => h.indexOf(n), row = sku => sheets.Products.rows.find(r => r[col('SKU')] === sku), img = sku => row(sku)[col('Image URL')];
+    await ev("window.location.hash='#products';true"); await sleep(1200);
+    await ev("window.app.grid.handleAddClick();true"); await sleep(700);
+    await ev(`(async()=>{const a=window.app;window.__api=a.api;window.__up=[];window.__failAt=2;a.api=function(act,p){if(act!=='UPLOAD_IMAGE')return window.__api.apply(a,arguments);window.__up.push(p.fileName);if(window.__up.length===window.__failAt)return Promise.resolve({status:'error',message:'drive busy'});return Promise.resolve({status:'success',url:'https://img.test/'+p.fileName})};
+      window.__mk=(n,color)=>new Promise(r=>{const cv=document.createElement('canvas');cv.width=cv.height=300;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,300,300);x.fillStyle=color;x.fillRect(90,30,120,240);cv.toBlob(b=>r(new File([b],n,{type:'image/png'})))});
+      const set=(id,v)=>{document.getElementById(id).value=v};set('pgModel','Img Phone');set('pgMarketingModel','Samsung Img Phone');set('pgCapacity','128GB');set('pgPrice','9900');
+      const rs=[...document.querySelectorAll('#pgVariantRows > div')];[['IMG-A','Black'],['IMG-B','Blue']].forEach((v,i)=>{rs[i].querySelector('.pgSku').value=v[0];rs[i].querySelector('.pgColor').value=v[1];rs[i].querySelector('.pgStock').value='4'});
+      const pg=a.productGroup;pg.addFiles('main',{files:[await window.__mk('front.png','#334155'),await window.__mk('back.png','#0f2a43'),new File(['x'],'note.txt',{type:'text/plain'})],value:''});return true})()`);
+    await sleep(500);
+    ok(/note\.txt/.test(await ev("window.Swal&&Swal.isVisible()?Swal.getHtmlContainer().textContent:''")), 'a non-image file must be reported'); await ev("Swal.close();true"); await sleep(300);
+    await ev("document.getElementById('pgImageUrl').value='https://img.test/side.png';window.app.productGroup.takeLinks('main');const k='v'+window.app.productGroup.variantRows[1];document.querySelectorAll('#pgVariantRows .pgImage')[1].value='https://img.test/blue.png';true"); await sleep(200);
+    eq(await ev("document.querySelectorAll('#pgImgs_main .pg-img').length+'|'+document.getElementById('pgImageUrl').value"), '3|', 'two files + one link');
+    await ev("document.querySelector('#pgImgs_main [data-act=prev2]').click();true"); await ev("document.getElementById('pgImgs_main').scrollIntoView({block:'center'});true"); await sleep(300); await shot('product-form-images');
+    ok(await ev("[...document.querySelectorAll('#pgImgs_main .pg-img img')].every(i=>i.complete&&i.naturalWidth>0||/img.test/.test(i.src)||i.src===window.app.NO_IMG)"), 'previews broken');
+    await ev("window.app.productGroup.save();window.app.productGroup.save();true"); await sleep(1500);
+    ok(!row('IMG-A'), 'nothing may be saved when an upload fails'); ok(/drive busy/.test(await ev("Swal.isVisible()?Swal.getHtmlContainer().textContent:''")), 'error shown');
+    eq(await ev("window.__up.join()"), 'front.png,back.png', 'double click must not upload twice');
+    await ev("Swal.close();window.__failAt=0;window.app.productGroup.save();true"); await sleep(2200);
+    eq(await ev("window.__up.join()"), 'front.png,back.png,back.png', 'only the failed file is sent again');
+    eq(img('IMG-A'), 'https://img.test/front.png,https://img.test/side.png,https://img.test/back.png', 'order'); eq(img('IMG-B'), 'https://img.test/blue.png', 'own image');
+    // edit: IMG-A follows the shared set, IMG-B keeps its own
+    await ev("window.Swal&&Swal.close();window.app.api=window.__api;window.app.grid.editForm(window.app.grid.dataList.findIndex(x=>x.SKU==='IMG-A'));true"); await sleep(700);
+    eq(await ev("(()=>{const pg=window.app.productGroup;return pg.images.main.length+'|'+pg.variantRows.map(i=>pg.images['v'+i].length).join()})()"), '3|0,1');
+    await ev("window.app.productGroup.removeImage('main',0);window.app.productGroup.save();true"); await sleep(2000);
+    eq(img('IMG-A'), 'https://img.test/side.png,https://img.test/back.png'); eq(img('IMG-B'), 'https://img.test/blue.png');
+    // limits + bad link
+    await ev("window.Swal&&Swal.close();window.app.grid.handleAddClick();true"); await sleep(500);
+    eq(await ev("(()=>{const pg=window.app.productGroup,i=document.getElementById('pgImageUrl');i.value='javascript:alert(1)';const bad=pg.takeLinks('main');i.value=Array.from({length:9},(_,k)=>'https://img.test/'+k).join(',');const over=pg.takeLinks('main');i.value=Array.from({length:8},(_,k)=>'https://img.test/'+k).join(', ');const ok8=pg.takeLinks('main');return [bad,over,ok8,pg.images.main.length,!!document.querySelector('#pgImgs_main .pg-img-add')].join()})()"), 'false,false,true,8,false');
+    await ev("window.Swal&&Swal.close();window.app.hideModal('productGroupModal');true"); await sleep(300);
+    ['IMG-A', 'IMG-B'].forEach(k => ctx.apiHandler('DELETE_RECORD', { tableName: 'Products', idField: 'SKU', idValue: k }, AT));
   });
   await T('quick edit (แก้ราคา/สต๊อก): wide popup, stock is ADDED on top of the live stock (not overwritten), price-only edit keeps stock', async () => {
     const h = sheets.Products.rows[0], si = h.indexOf('SKU'), sk = h.indexOf('Stock'), pr = h.indexOf('Price');
