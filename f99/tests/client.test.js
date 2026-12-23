@@ -1148,10 +1148,17 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.app.pos.clearStoreFilters(false);true"); await sleep(250);
     eq(await ev("!!document.getElementById('storeActiveChips')"), false, 'chip row must disappear with no filters');
   });
-  await T('hero banner keeps a 3:1 box (banner art is 1200x400) and asks Drive for a large image', async () => {
-    const r = JSON.parse(await ev("(()=>{const w=document.getElementById('posHeroBannerWrap').getBoundingClientRect();return JSON.stringify({ratio:w.width/w.height,w:w.width})})()"));
-    ok(r.w > 300 && Math.abs(r.ratio - 3) < 0.05, 'hero ratio ' + JSON.stringify(r));
-    eq(await ev("window.app.formatImageUrl('https://drive.google.com/file/d/ABC123/view','w1200').endsWith('sz=w1200')"), true);
+  await T('hero banner: 4:1 on desktop, 3:1 on phones; the preload asks for the same image size as the slide; the form tells the size', async () => {
+    const ratio = async () => +(await ev("(()=>{const w=document.getElementById('posHeroBannerWrap').getBoundingClientRect();return w.width>300?w.width/w.height:0})()"));
+    const d = await ratio(); ok(Math.abs(d - 4) < 0.06, 'desktop ' + d); await shot('pos-hero-desktop');
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(500);
+    const m = await ratio(); await shot('pos-hero-mobile');
+    await send('Emulation.clearDeviceMetricsOverride'); await waitFor('innerWidth > 1000', 5000); await sleep(300);
+    ok(Math.abs(m - 3) < 0.05, 'phone ' + m);
+    const js = fs.readFileSync(SRC + 'JS.html', 'utf8') + fs.readFileSync(SRC + 'JS_Pos.html', 'utf8');
+    eq((js.match(/formatImageUrl\(b\.url, 'w1600'\)/g) || []).length, 2);
+    const f = JSON.parse(await ev("(()=>{const c=window.app.cms.cfg('banners')||window.app.cms.cfg().banners;const b=t=>({type:t,typeLabel:'x',url:''});return JSON.stringify([c.editForm(null,{}),c.editForm(b('herobanner'),{}),c.editForm(b('popupbanner'),{})].map(h=>h.includes('1800 x 600')))})()"));
+    eq(f, [true, true, false]);
   });
   await T('website mode on #pos: admin sidebar/topbar hidden, store header with brand + account menu linking to back office', async () => {
     const r = JSON.parse(await ev("JSON.stringify({site:document.documentElement.classList.contains('sf-site'),side:getComputedStyle(document.getElementById('desktopSidebar')).display,brand:getComputedStyle(document.querySelector('#posStoreHeader .sf-home')).display,top:getComputedStyle(document.getElementById('sfTopbar')).display,fs:!!document.getElementById('posFullscreenBtn')})"));

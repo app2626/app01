@@ -769,7 +769,7 @@ window.app = {
     for (let k = 0; k < n; k++) { h += '<div class="pm-skel" aria-hidden="true"><div class="skeleton mb-3" style="aspect-ratio:1/1; width:100%; border-radius:12px;"></div><div class="skeleton mb-2" style="height:10px; width:30%;"></div><div class="skeleton mb-3" style="height:14px; width:80%;"></div><div class="skeleton mb-2" style="height:18px; width:45%;"></div><div class="skeleton" style="height:10px; width:65%;"></div></div>'; }
     return h + '</div>';
   },
-  // โครงร่างทั้งหน้าร้าน: header (โลโก้ / ค้นหา / ไอคอน) + แถวเมนูหมวด + แบนเนอร์ 3:1 + การ์ด
+  // โครงร่างทั้งหน้าร้าน: header (โลโก้ / ค้นหา / ไอคอน) + แถวเมนูหมวด + แบนเนอร์ (3:1, จอคอม 4:1) + การ์ด
   bootSkeletonHtml: function() {
     const s = (cls) => '<span class="skeleton ' + cls + '"></span>';
     return '<div class="sk-boot" role="status" aria-label="กำลังโหลดหน้าร้าน">'
@@ -835,7 +835,7 @@ window.app = {
   // พรีโหลดรูป Banner ทันทีหลังได้ข้อมูล — browser จะ cache ไว้ก่อนถึงหน้า Dashboard
   preloadBanners: function() {
     const g = window.app.globalData || {};
-    (g.heroBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1200'); }); // ต้องเป็นขนาดเดียวกับที่ pos.renderPosHeroAndVouchers ขอ ไม่งั้นพรีโหลดไม่ถูกใช้
+    (g.heroBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1600'); }); // ต้องเป็นขนาดเดียวกับที่ pos.renderPosHeroAndVouchers ขอ ไม่งั้นพรีโหลดไม่ถูกใช้
     (g.gridBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1000'); });
     (g.popupBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url); });
   },

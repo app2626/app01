@@ -2601,9 +2601,10 @@
   html.dark .sf-achip:hover { background: #273449; border-color: #94a3b8; }
   html.dark .sf-achip i, html.dark .sf-achip-clear { color: #94a3b8; }
 
-  /* แบนเนอร์หลักหน้าร้าน: สัดส่วนตายตัว 3:1 เท่ารูปที่ร้านทำ (1200x400) ทุกขนาดจอ — เห็นเต็มรูป ไม่ถูกครอบตัด
-     (เดิมกำหนดความสูงตายตัว 110-320px ทำให้จอกว้างตัดบน-ล่างของรูปออกราวหนึ่งในสาม) */
+  /* แบนเนอร์หลักหน้าร้าน: 3:1 บนมือถือ/แท็บเล็ต, 4:1 ตั้งแต่ 1024px (เจ้าของ 2026-12-23: 3:1 บนจอคอมสูงเกินครึ่งจอ ดันสินค้าตกขอบ)
+     รูปแนะนำ 1800x600 (3:1) — บนจอคอมถูกครอบบน-ล่างข้างละ 1/8 จึงให้ข้อความอยู่ช่วงกลาง; แก้สัดส่วนต้องแก้ .sk-hero ให้ตรงกันด้วย */
   html.sf-site #posHeroBannerWrap { height: auto; aspect-ratio: 3 / 1; }
+  @media (min-width: 1024px) { html.sf-site #posHeroBannerWrap { aspect-ratio: 4 / 1; } }
 
   /* แดชบอร์ด: แถว "วันนี้ต้องทำ" (dashboard.renderTodo) + บรรทัดเทียบช่วงก่อนหน้าใต้ตัวเลขหลัก (dashboard.renderDeltas) */
   .dash-todo:not(.hidden) { display: block; }
@@ -3027,6 +3028,7 @@
   .sk-sel { flex: 0 0 150px; height: 36px; }
   .sk-navi + .sk-sel { margin-left: auto; }
   .sk-boot .sk-hero { width: 100%; aspect-ratio: 3 / 1; border-radius: 12px; margin-bottom: 24px; }
+  @media (min-width: 1024px) { .sk-boot .sk-hero { aspect-ratio: 4 / 1; } }
   @media (max-width: 1023px) {
     .sk-navi { display: none !important; }
     .sk-sel { flex: 1 1 0; }

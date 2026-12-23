@@ -237,7 +237,7 @@ window.app.dashboard = {
         { id: 'logo', need: false, ok: !!txt(st.LogoUrl), title: 'ใส่โลโก้ร้าน', detail: 'โลโก้แสดงที่หัวหน้าร้าน เมนู และท้ายเว็บ', href: '#ss_shop' },
         { id: 'contact', need: false, ok: !!(txt(st.ContactPhone) || txt(st.ContactLine)), title: 'ใส่ช่องทางติดต่อร้าน', detail: 'เบอร์โทรหรือ LINE แสดงที่หัวและท้ายหน้าร้าน', href: '#ss_shop' },
         { id: 'gifts', need: false, ok: (g.giftMappings || []).some(open), title: 'ตั้งชุดของแถม', detail: 'ยังไม่มีเงื่อนไขของแถมที่เปิดใช้', href: '#giftmappings' },
-        { id: 'banner', need: false, ok: (g.heroBanners || []).length > 0, title: 'ใส่แบนเนอร์หน้าร้าน', detail: 'ยังไม่มีแบนเนอร์หลักที่กำลังแสดง (ขนาด 1200x400)', href: '#banners' }
+        { id: 'banner', need: false, ok: (g.heroBanners || []).length > 0, title: 'ใส่แบนเนอร์หน้าร้าน', detail: 'ยังไม่มีแบนเนอร์หลักที่กำลังแสดง (ขนาดแนะนำ 1800x600)', href: '#banners' }
       ];
     },
     renderSetup: function() {
