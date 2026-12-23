@@ -3593,4 +3593,60 @@
   .td-rep h4:first-child { margin-top: 0; }
   .td-rep ul { list-style: disc; margin: 0; padding-left: 20px; }
   .td-rep li { margin-bottom: 4px; overflow-wrap: anywhere; }
+
+  /* ===== INTL 5 (2026-12-23): เก็บรายละเอียดหน้าร้าน ===== */
+  /* ลิ้นชักที่ปิดอยู่: ไม่มีเงาโผล่ที่ขอบขวา และกด Tab เข้าไปไม่ได้ */
+  #cartDrawer, #wishlistDrawer { transition: transform .3s cubic-bezier(.4, 0, .2, 1), visibility 0s; }
+  #cartDrawer.translate-x-full, #wishlistDrawer.translate-x-full { box-shadow: none !important; visibility: hidden; transition: transform .3s cubic-bezier(.4, 0, .2, 1), visibility 0s .3s; }
+  .is-zero.is-zero { display: none !important; }
+  #searchProduct:placeholder-shown ~ .pos-search-clear { display: none; }
+  /* หัวข้อในตารางเทียบสเปค: พื้นเข้ม = ตัวหนังสือขาว */
+  #compareModal tr.cmp-sec > td, #compareModal tr.cmp-sec > td i { color: #ffffff !important; }
+  /* แถบเทียบสเปค: left 50% ทำให้กว้างได้แค่ครึ่งจอ ปุ่มจึงล้นกรอบ */
+  #posCompareBar { width: max-content; }
+  /* แถบเลื่อนบางลงและเป็นสีเทา */
+  html.sf-site ::-webkit-scrollbar { width: 8px; height: 6px; }
+  html.sf-site ::-webkit-scrollbar-thumb, html.sf-site .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; }
+  html.sf-site ::-webkit-scrollbar-thumb:hover, html.sf-site .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  html.sf-site.dark ::-webkit-scrollbar-thumb, html.sf-site.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; }
+  @media (max-width: 1023px) {
+    html.sf-site .sf-pop-row, html.sf-site .sf-news-row { scrollbar-width: none; }
+    html.sf-site .sf-pop-row::-webkit-scrollbar, html.sf-site .sf-news-row::-webkit-scrollbar { display: none; }
+    html.sf-site #posCatTiles { margin-bottom: 8px; }
+  }
+  /* คำแนะนำระหว่างพิมพ์ค้นหา */
+  .sf-suggest { position: absolute; top: calc(100% + 6px); left: 0; width: 100%; z-index: 60; padding: 6px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 16px 32px -16px rgba(15, 23, 42, .35); max-height: min(60vh, 440px); overflow-y: auto; }
+  .sf-sg-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 8px; border-radius: 8px; text-align: left; }
+  .sf-sg-row:hover, .sf-sg-row.on { background: #f1f5f9; }
+  .sf-sg-row img { width: 40px; height: 40px; flex: 0 0 40px; object-fit: contain; border-radius: 6px; background: #f4f4f6; }
+  .sf-sg-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sf-sg-price { flex: none; font-size: 14px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+  .sf-sg-all { display: block; width: 100%; min-height: 44px; margin-top: 4px; border-top: 1px solid #e8ecf1; font-size: 13.5px; font-weight: 600; color: #0f2a43; }
+  .sf-sg-all:hover { text-decoration: underline; }
+  .sf-sg-none { margin: 0; padding: 14px 10px; font-size: 14px; color: #475569; }
+  html.dark .sf-suggest { background: #1e293b; border-color: #334155; }
+  html.dark .sf-sg-row:hover, html.dark .sf-sg-row.on { background: #334155; }
+  html.dark .sf-sg-name, html.dark .sf-sg-price, html.dark .sf-sg-all { color: #f1f5f9; }
+  html.dark .sf-sg-all { border-color: #334155; }
+  html.dark .sf-sg-none { color: #cbd5e1; }
+  /* ปุ่ม - / + ของจำนวน */
+  .pd-step { display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+  .pd-step button { width: 44px; height: 42px; font-size: 13px; color: #0f172a; }
+  .pd-step button:hover:not(:disabled) { background: #f1f5f9; }
+  .pd-step button:disabled { color: #cbd5e1; cursor: not-allowed; }
+  .pd-qty-in .pd-step input { width: 48px; height: 42px; padding: 0; border: 0; border-radius: 0; -moz-appearance: textfield; appearance: textfield; }
+  .pd-step input::-webkit-inner-spin-button, .pd-step input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  html.dark .pd-step { border-color: #475569; }
+  html.dark .pd-step button { color: #f1f5f9; }
+  html.dark .pd-step button:hover:not(:disabled) { background: #334155; }
+  html.dark .pd-step button:disabled { color: #64748b; }
+  /* แถบล่างของตะกร้า: ยอดสุทธิเห็นตลอด */
+  #cartDrawer .cart-drawer-footer { flex: 0 0 auto; height: auto; min-height: 0; max-height: none; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) !important; }
+  #cartDrawer .cart-drawer-footer > button { height: 44px; }
+  .cart-bar-tot { flex: 0 0 auto; padding-right: 4px; line-height: 1.25; }
+  .cart-bar-tot span { display: block; font-size: 12px; color: #475569; }
+  .cart-bar-tot b { font-size: 18px; font-weight: 700; color: #0f172a; white-space: nowrap; }
+  #cartDrawer .cart-bar-quote { width: 44px; flex: 0 0 44px; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 8px; }
+  html.dark .cart-bar-tot span { color: #cbd5e1; }
+  html.dark .cart-bar-tot b { color: #f1f5f9; }
 </style>

@@ -307,7 +307,7 @@ window.app.pos = {
         if (inp) inp.value = '';
         this.renderCouponChips();
         this.updateTotal();
-        window.app.toast('ใช้โค้ด ' + res.coupon.code + ' ลด ฿' + Number(res.coupon.discount).toLocaleString(), 'success');
+        window.app.toast('ใช้โค้ด ' + res.coupon.code + ' ลด ฿' + Number(res.coupon.discount).toLocaleString('en-US', window.app.MONEY), 'success');
         return true;
       } catch (e) {
         Swal.fire('ระบบขัดข้อง', 'ตรวจสอบโค้ดไม่สำเร็จ กรุณาลองใหม่', 'error');
@@ -324,7 +324,7 @@ window.app.pos = {
       const esc = window.app.esc, escJs = window.app.escAttrJs;
       box.innerHTML = (this.appliedCoupons || []).map(c =>
         '<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-black text-emerald-700"><i class="fas fa-ticket-alt"></i>' + esc(c.code) +
-        ' <span class="font-bold text-emerald-600">(' + (c.type === 'Percent' ? c.value + '%' : '฿' + Number(c.value).toLocaleString()) + ')</span>' +
+        ' <span class="font-bold text-emerald-600">(' + (c.type === 'Percent' ? c.value + '%' : '฿' + Number(c.value).toLocaleString('en-US', window.app.MONEY)) + ')</span>' +
         '<button type="button" onclick="window.app.pos.removeCoupon(\'' + escJs(c.code) + '\')" class="ml-0.5 text-rose-500 hover:text-rose-700" title="ยกเลิกโค้ด"><i class="fas fa-times"></i></button></span>'
       ).join('');
     },
@@ -494,7 +494,7 @@ window.app.pos = {
           const dType = /percent|%/i.test((p['Discount Type'] || '').toString()) ? 'Percent' : 'Fixed';
           const dVal = parseFloat((p.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0;
           const isApplied = selectedNames.includes(name);
-          const badgeVal = dType === 'Percent' ? ('ลด ' + dVal + '%') : ('ลด ฿' + dVal.toLocaleString());
+          const badgeVal = dType === 'Percent' ? ('ลด ' + dVal + '%') : ('ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY));
 
           html += '<div class="bnn-voucher-card' + (isApplied ? ' applied' : '') + ' shrink-0 w-[210px] md:w-[225px] rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer select-none" onclick="window.app.pos.applyVoucher(\'' + escJs(name) + '\')">';
           html += '  <div class="min-w-0 pl-1">';
@@ -699,7 +699,7 @@ window.app.pos = {
       html += '<span class="pm-recent-lb shrink-0">ดูล่าสุด</span>';
       items.forEach(p => {
         const img = window.app.formatImageUrl(p['Image URL']);
-        const pr = (parseFloat(String(p.Price || '0').replace(/[^\d.\-]/g, '')) || 0).toLocaleString();
+        const pr = (parseFloat(String(p.Price || '0').replace(/[^\d.\-]/g, '')) || 0).toLocaleString('en-US', window.app.MONEY);
         html += '<button type="button" onclick="window.app.pos.openAddToCartModal(\'' + escJs(p.SKU) + '\')" class="pm-recent-item shrink-0 flex items-center gap-2 text-left max-w-[210px]">'
           + '<img src="' + esc(img) + '" alt="" onerror="this.remove()" class="w-6 h-6 object-contain shrink-0">'
           + '<div class="min-w-0">'
@@ -1006,7 +1006,7 @@ window.app.pos = {
       let html = '';
       resolved.forEach(item => {
         const img = window.app.formatImageUrl(item.variant['Image URL']);
-        const pr = (parseFloat(String(item.variant.Price || '0').replace(/[^\d.\-]/g, '')) || 0).toLocaleString();
+        const pr = (parseFloat(String(item.variant.Price || '0').replace(/[^\d.\-]/g, '')) || 0).toLocaleString('en-US', window.app.MONEY);
         html += '<div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 shrink-0 max-w-[180px]">'
           + '<img src="' + esc(img) + '" alt="" onerror="this.remove()" class="w-7 h-7 object-contain bg-white rounded-md p-0.5 shrink-0">'
           + '<div class="min-w-0 flex-1">'
@@ -1038,7 +1038,7 @@ window.app.pos = {
         const k = (p.Model && p.Model !== '-') ? p.Model : ('SKU:' + p.SKU);
         if (!seenKeys.has(k)) {
           seenKeys.add(k);
-          const pr = (parseFloat(String(p.Price || '0').replace(/[^\d.\-]/g, '')) || 0).toLocaleString();
+          const pr = (parseFloat(String(p.Price || '0').replace(/[^\d.\-]/g, '')) || 0).toLocaleString('en-US', window.app.MONEY);
           candidateKeys.push({ key: k, label: window.app.titleCaseName((p.Model && p.Model !== '-') ? p.Model : p['Product Name']) + ' (฿' + pr + ')' });
         }
       });
@@ -1091,7 +1091,7 @@ window.app.pos = {
       html += '</tr></thead><tbody class="divide-y divide-slate-200 text-xs">';
 
       // ส่วนที่ 1: ราคา & โปรโมชั่น
-      html += '<tr class="bg-slate-900 text-white"><td colspan="' + (resolved.length + 1) + '" class="px-3.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-[#FF6B00]"><i class="fas fa-tags mr-1.5"></i>1. ราคาโปรโมชั่น & สิทธิพิเศษ Pre Booking</td></tr>';
+      html += '<tr class="cmp-sec bg-slate-900 text-white"><td colspan="' + (resolved.length + 1) + '" class="px-3.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-[#FF6B00]"><i class="fas fa-tags mr-1.5"></i>1. ราคาโปรโมชั่น & สิทธิพิเศษ Pre Booking</td></tr>';
 
       // ราคา Flash Sale & ส่วนลด
       html += '<tr><td class="p-3 font-extrabold text-slate-600 bg-slate-50/70">ราคา Pre Booking</td>';
@@ -1101,8 +1101,8 @@ window.app.pos = {
         const origNum = parseFloat(String(v['Original Price'] || '0').replace(/[^\d.\-]/g, '')) || 0;
         const hasSave = origNum > priceNum;
         html += '<td class="p-3 border-l border-slate-200/80">'
-          + '<div class="text-base md:text-lg font-black text-[#E11D48]">฿' + priceNum.toLocaleString() + '</div>'
-          + (hasSave ? '<div class="text-[10px] text-slate-400 line-through">฿' + origNum.toLocaleString() + '</div><span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">ประหยัด ฿' + (origNum - priceNum).toLocaleString() + '</span>' : '<span class="text-[10px] text-slate-400">ราคาพิเศษเฉพาะแคมเปญ</span>')
+          + '<div class="text-base md:text-lg font-black text-[#E11D48]">฿' + priceNum.toLocaleString('en-US', window.app.MONEY) + '</div>'
+          + (hasSave ? '<div class="text-[10px] text-slate-400 line-through">฿' + origNum.toLocaleString('en-US', window.app.MONEY) + '</div><span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">ประหยัด ฿' + (origNum - priceNum).toLocaleString('en-US', window.app.MONEY) + '</span>' : '<span class="text-[10px] text-slate-400">ราคาพิเศษเฉพาะแคมเปญ</span>')
           + '</td>';
       });
       html += '</tr>';
@@ -1113,8 +1113,8 @@ window.app.pos = {
         const priceNum = parseFloat(String(item.variant.Price || '0').replace(/[^\d.\-]/g, '')) || 0;
         if (priceNum >= 3000) {
           html += '<td class="p-3 border-l border-slate-200/80 space-y-1">'
-            + '<div class="font-bold text-indigo-700"><i class="fas fa-credit-card mr-1"></i>10 เดือน: ฿' + Math.ceil(priceNum / 10).toLocaleString() + '/ด.</div>'
-            + '<div class="text-[10px] text-slate-500">6 เดือน: ฿' + Math.ceil(priceNum / 6).toLocaleString() + '/ด. • 24 เดือน: ฿' + Math.ceil(priceNum / 24).toLocaleString() + '/ด.</div>'
+            + '<div class="font-bold text-indigo-700"><i class="fas fa-credit-card mr-1"></i>10 เดือน: ฿' + Math.ceil(priceNum / 10).toLocaleString('en-US', window.app.MONEY) + '/ด.</div>'
+            + '<div class="text-[10px] text-slate-500">6 เดือน: ฿' + Math.ceil(priceNum / 6).toLocaleString('en-US', window.app.MONEY) + '/ด. • 24 เดือน: ฿' + Math.ceil(priceNum / 24).toLocaleString('en-US', window.app.MONEY) + '/ด.</div>'
             + '</td>';
         } else {
           html += '<td class="p-3 border-l border-slate-200/80 text-slate-400">ชำระเต็มจำนวน</td>';
@@ -1136,7 +1136,7 @@ window.app.pos = {
       html += '</tr>';
 
       // ส่วนที่ 2: ข้อมูลสเปคทางเทคนิค (Hardware & Technical Specifications)
-      html += '<tr class="bg-slate-900 text-white"><td colspan="' + (resolved.length + 1) + '" class="px-3.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-[#FF6B00]"><i class="fas fa-Sliders mr-1.5"></i>2. สเปคเครื่องและคุณสมบัติทางเทคนิค (Technical Specs)</td></tr>';
+      html += '<tr class="cmp-sec bg-slate-900 text-white"><td colspan="' + (resolved.length + 1) + '" class="px-3.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-[#FF6B00]"><i class="fas fa-Sliders mr-1.5"></i>2. สเปคเครื่องและคุณสมบัติทางเทคนิค (Technical Specs)</td></tr>';
 
       const specRows = [
         { key: 'display', icon: 'fa-mobile-screen', label: 'หน้าจอแสดงผล' },
@@ -1219,7 +1219,7 @@ window.app.pos = {
         const pr = parseFloat(String(v.Price || '0').replace(/[^\d.\-]/g, '')) || 0;
         const gInfo = this.countEligibleGifts(v, currentChannel);
         lines.push((i + 1) + ') ' + window.app.titleCaseName(item.dispName) + ' (' + window.app.titleCaseName(v.Capacity || '-') + ')');
-        lines.push('   💰 ราคาพิเศษ: ฿' + pr.toLocaleString() + (pr >= 3000 ? ' (ผ่อน 0% 10 เดือน เพียง ฿' + Math.ceil(pr / 10).toLocaleString() + '/ด.)' : ''));
+        lines.push('   💰 ราคาพิเศษ: ฿' + pr.toLocaleString('en-US', window.app.MONEY) + (pr >= 3000 ? ' (ผ่อน 0% 10 เดือน เพียง ฿' + Math.ceil(pr / 10).toLocaleString('en-US', window.app.MONEY) + '/ด.)' : ''));
         lines.push('   🎁 ของแถม: ฟรี ' + gInfo.total + ' รายการ');
         lines.push('   📱 หน้าจอ: ' + sp.display);
         lines.push('   🚀 ชิปเซ็ต: ' + sp.chipset);
@@ -1244,6 +1244,108 @@ window.app.pos = {
     },
     filterTimer: null,
     // 5B.1 — debounce 250ms กันการ render การ์ดใหม่ทุก keystroke (ปุ่มล้างคำค้นเรียก filter() ตรงได้เลย)
+    searchHit_: function(p, term) {
+      return ['Product Name', 'SKU', 'Model', 'Product Group'].some(k => (p[k] || '').toString().toLowerCase().includes(term));
+    },
+    // ===== คำแนะนำระหว่างพิมพ์ในช่องค้นหา (#sfSuggest) — ใช้กฎค้นหาเดียวกับ filter, รวมเป็นรุ่นละ 1 แถว, ไม่เรียก server =====
+    SUGGEST_MAX_: 6,
+    suggestItems_: [],
+    suggestIdx_: -1,
+    suggest: function() {
+      const input = document.getElementById('searchProduct'), box = document.getElementById('sfSuggest');
+      if (!input || !box) return;
+      const term = input.value.trim().toLowerCase();
+      const ch = document.getElementById('posChannelSelect'), br = document.getElementById('posBranchSelect');
+      // ยังไม่เลือกช่องทาง/สาขา = หน้าร้านยังล็อกอยู่ จึงยังไม่แนะนำสินค้า
+      if (term.length < 2 || this.isBookingBlocked || !ch || !ch.value || !br || !br.value) return this.closeSuggest();
+      const priceOf = (p) => parseFloat(String(p.Price || '0').replace(/[^\d.\-]/g, '')) || 0;
+      const models = new Map();
+      (window.app.globalData.products || []).forEach(p => {
+        if (p.Status !== 'เปิด' || (p.Category || '').toString().includes('ของแถม')) return;
+        if (!window.app.channelOk(p.Channel, ch.value) || !this.searchHit_(p, term)) return;
+        const key = (p.Model && p.Model !== '-') ? 'M:' + p.Model : 'S:' + p.SKU;
+        const it = { sku: p.SKU, name: (p.Model && p.Model !== '-') ? (p['Marketing Model'] || p.Model) : p['Product Name'], img: p['Image URL'], price: priceOf(p), stock: this.stockOf(p) > 0 };
+        const old = models.get(key);
+        // ตัวแทนของรุ่น = ตัวที่มีของและราคาต่ำสุด
+        if (!old || (it.stock && !old.stock) || (it.stock === old.stock && it.price < old.price)) models.set(key, it);
+      });
+      const all = [...models.values()].sort((a, b) => (b.stock ? 1 : 0) - (a.stock ? 1 : 0));
+      this.suggestItems_ = all.slice(0, this.SUGGEST_MAX_);
+      this.suggestIdx_ = -1;
+      const esc = window.app.esc;
+      box.innerHTML = all.length
+        ? this.suggestItems_.map((it, i) => '<button type="button" class="sf-sg-row" id="sfSg' + i + '" role="option" aria-selected="false" tabindex="-1" onclick="window.app.pos.pickSuggest(' + i + ')">'
+            + '<img src="' + esc(window.app.formatImageUrl(it.img)) + '" alt="" onerror="this.onerror=null;this.src=window.app.NO_IMG;">'
+            + '<span class="sf-sg-name">' + window.app.pn(it.name) + '</span>'
+            + '<span class="sf-sg-price">' + (it.stock ? '฿' + it.price.toLocaleString('en-US', window.app.MONEY) : 'สินค้าหมด') + '</span></button>').join('')
+          + '<button type="button" class="sf-sg-all" tabindex="-1" onclick="window.app.pos.submitSearch()">ดูผลทั้งหมด ' + all.length + ' รุ่น</button>'
+        : '<p class="sf-sg-none">ไม่พบสินค้าที่ตรงกับคำนี้</p>';
+      // จอเล็ก: ช่องค้นหาแคบ จึงกางกล่องเต็มความกว้างจอ
+      const wrap = box.parentElement.getBoundingClientRect(), small = window.innerWidth < 640;
+      box.style.left = small ? (16 - wrap.left) + 'px' : '';
+      box.style.width = small ? (document.documentElement.clientWidth - 32) + 'px' : '';
+      box.classList.remove('hidden');
+      input.setAttribute('aria-expanded', 'true');
+      input.removeAttribute('aria-activedescendant');
+    },
+    closeSuggest: function() {
+      const input = document.getElementById('searchProduct'), box = document.getElementById('sfSuggest');
+      if (box) box.classList.add('hidden');
+      if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+      this.suggestIdx_ = -1;
+    },
+    pickSuggest: function(i) {
+      const it = this.suggestItems_[i];
+      const input = document.getElementById('searchProduct');
+      this.closeSuggest();
+      if (input) input.blur();
+      if (it) this.openAddToCartModal(it.sku);
+    },
+    // Enter / "ดูผลทั้งหมด": ปิดคำแนะนำแล้วเลื่อนไปที่ผลการค้นหา
+    submitSearch: function() {
+      const input = document.getElementById('searchProduct');
+      clearTimeout(this.filterTimer);
+      this.closeSuggest();
+      if (input) input.blur();
+      this.filter();
+      const bar = document.getElementById('storeFilterBar');
+      if (bar && input && input.value.trim()) bar.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    },
+    clearSearch: function() {
+      const input = document.getElementById('searchProduct');
+      if (input) { input.value = ''; input.focus(); }
+      this.closeSuggest();
+      this.filter();
+    },
+    onSearchKey: function(e) {
+      if (e.isComposing) return;
+      const box = document.getElementById('sfSuggest');
+      const open = !!box && !box.classList.contains('hidden');
+      if (e.key === 'Escape' && open) { e.stopPropagation(); e.preventDefault(); this.closeSuggest(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); if (open && this.suggestIdx_ >= 0) this.pickSuggest(this.suggestIdx_); else this.submitSearch(); return; }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && open && this.suggestItems_.length) {
+        e.preventDefault();
+        const n = this.suggestItems_.length;
+        this.suggestIdx_ = e.key === 'ArrowDown' ? (this.suggestIdx_ + 1) % n : (this.suggestIdx_ <= 0 ? n : this.suggestIdx_) - 1;
+        box.querySelectorAll('.sf-sg-row').forEach((r, k) => { r.classList.toggle('on', k === this.suggestIdx_); r.setAttribute('aria-selected', k === this.suggestIdx_ ? 'true' : 'false'); });
+        e.target.setAttribute('aria-activedescendant', 'sfSg' + this.suggestIdx_);
+      }
+    },
+    // ปุ่ม - / + ของจำนวนในหน้ารายละเอียดสินค้า (เพดาน = max ของช่อง: โมบาย 1 เครื่อง, อื่นๆ ตามสต๊อก)
+    stepQty: function(d) {
+      const el = document.getElementById('modalProdQty');
+      if (!el) return;
+      const max = Math.max(1, parseInt(el.max, 10) || 1);
+      el.value = Math.min(max, Math.max(1, (parseInt(el.value, 10) || 1) + d));
+      this.syncQtyBtns();
+    },
+    syncQtyBtns: function() {
+      const el = document.getElementById('modalProdQty'), minus = document.getElementById('pdQtyMinus'), plus = document.getElementById('pdQtyPlus');
+      if (!el || !minus || !plus) return;
+      const v = parseInt(el.value, 10) || 1;
+      minus.disabled = v <= 1;
+      plus.disabled = v >= Math.max(1, parseInt(el.max, 10) || 1);
+    },
     filterDebounced: function() {
       clearTimeout(this.filterTimer);
       this.filterTimer = setTimeout(() => this.filter(), 250);
@@ -1273,7 +1375,7 @@ window.app.pos = {
       const list = window.app.globalData.products.filter(p => {
         const matchType = p.Status==='เปิด';
         // ค้นได้ทั้ง ชื่อสินค้า / SKU / รุ่น / กลุ่มสินค้า (case-insensitive)
-        const matchSearch = !term || ['Product Name', 'SKU', 'Model', 'Product Group'].some(k => (p[k] || '').toString().toLowerCase().includes(term));
+        const matchSearch = !term || this.searchHit_(p, term);
         // 'ALL'/'*' = ทุกช่องทาง ใช้กับสินค้าขายปกติเท่านั้น — ของแถมที่ setupDatabase ตั้งเป็น 'ALL' ต้องไม่โผล่เป็นการ์ดขายในหน้าร้าน (พฤติกรรมเดิมของของแถมคงไว้)
         const isGiftRow = (p.Category || '').toString().includes('ของแถม');
         const matchChannel = isGiftRow ? ((currentChannel && p.Channel) ? p.Channel.includes(currentChannel) : true) : window.app.channelOk(p.Channel, currentChannel);
@@ -1382,7 +1484,7 @@ window.app.pos = {
           + '<span class="sf-pop-rank' + (it.rank <= 3 ? ' top' : '') + '">' + it.rank + '</span>'
           + '<img src="' + esc(window.app.formatImageUrl(it.img)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=window.app.NO_IMG;">'
           + '<span class="sf-pop-name">' + window.app.pn(it.name) + '</span>'
-          + '<span class="sf-pop-price">฿' + it.price.toLocaleString() + '</span></button>';
+          + '<span class="sf-pop-price">฿' + it.price.toLocaleString('en-US', window.app.MONEY) + '</span></button>';
       });
       html += '</div>';
       el.classList.remove('hidden');
@@ -1518,8 +1620,10 @@ window.app.pos = {
       const title = f.groups.length === 1 ? tc(f.groups[0]) : (f.category || 'สินค้าทั้งหมด');
       // ไทล์ไอคอนหมวด (ยังเป็นปุ่ม .sf-chip เดิม ข้อความในปุ่ม = ชื่อหมวดล้วน — ไอคอนเป็น <i> ไม่มีข้อความ); หมวดของแถมไม่ขึ้นเป็นไทล์เพราะไม่มีการ์ดขายให้กดดู (ยังเลือกได้ที่แถบตัวกรองด้านข้างเหมือนเดิม)
       const catChip = (val, label) => '<button type="button" class="sf-chip sf-tile' + (f.category === val ? ' on' : '') + '" onclick="window.app.pos.setStoreCategory(\'' + escJs(val) + '\')" aria-pressed="' + (f.category === val ? 'true' : 'false') + '"><i class="fas ' + this.catIcon(val) + ' sf-tile-ic" aria-hidden="true"></i><span class="sf-tile-lb">' + esc(label) + '</span></button>';
-      let html = '<div class="sf-catchips sf-cattiles" aria-label="หมวดสินค้า">' + catChip('', 'ทั้งหมด') + cats.filter(c => !c.includes('ของแถม')).map(c => catChip(c, c)).join('') + '</div>';
-      html += '<nav class="sf-crumb" aria-label="breadcrumb"><span>หน้าหลัก</span><i class="fas fa-chevron-right"></i><span' + (f.category ? '' : ' class="cur"') + '>สินค้าทั้งหมด</span>'
+      // ไทล์หมวดอยู่ใต้แบนเนอร์ (#posCatTiles) ก่อนชั้นสินค้า — บนมือถือเดิมต้องเลื่อนผ่านชั้นยอดนิยม/แบรนด์กว่าจะเห็น
+      const tiles = document.getElementById('posCatTiles');
+      if (tiles) tiles.innerHTML = '<div class="sf-catchips sf-cattiles" aria-label="หมวดสินค้า">' + catChip('', 'ทั้งหมด') + cats.filter(c => !c.includes('ของแถม')).map(c => catChip(c, c)).join('') + '</div>';
+      let html = '<nav class="sf-crumb" aria-label="breadcrumb"><span>หน้าหลัก</span><i class="fas fa-chevron-right"></i><span' + (f.category ? '' : ' class="cur"') + '>สินค้าทั้งหมด</span>'
         + (f.category ? '<i class="fas fa-chevron-right"></i><span' + (f.groups.length ? '' : ' class="cur"') + '>' + esc(f.category) + '</span>' : '')
         + (f.groups.length ? '<i class="fas fa-chevron-right"></i><span class="cur">' + esc(f.groups.map(tc).join(', ')) + '</span>' : '') + '</nav>';
       html += '<div class="sf-head"><h2 class="sf-h1">' + esc(title) + '</h2><span id="storeResultCount" class="sf-count"></span></div>';
@@ -1678,7 +1782,7 @@ window.app.pos = {
           + '<span class="sf-new-tag">NEW</span>'
           + '<img src="' + esc(window.app.formatImageUrl(it.img)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=window.app.NO_IMG;">'
           + '<span class="sf-pop-name">' + window.app.pn(it.name) + '</span>'
-          + '<span class="sf-pop-price">฿' + it.price.toLocaleString() + '</span></button>';
+          + '<span class="sf-pop-price">฿' + it.price.toLocaleString('en-US', window.app.MONEY) + '</span></button>';
       });
       html += '</div>';
       el.classList.remove('hidden');
@@ -1732,7 +1836,7 @@ window.app.pos = {
           const dVal = parseFloat((p.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0;
           const on = selectedNames.includes(name);
           html += '<div class="bnn-voucher-card sf-promo-coupon' + (on ? ' applied' : '') + '" onclick="window.app.pos.applyVoucher(\'' + escJs(name) + '\');window.app.pos.openPromoHub()">'
-            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(isPct ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString()) + '</div><div class="pm-v-name" title="' + esc(name) + '">' + esc(name) + '</div><div class="pm-v-note">คูปองส่วนลดท้ายบิล</div></div>'
+            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(isPct ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY)) + '</div><div class="pm-v-name" title="' + esc(name) + '">' + esc(name) + '</div><div class="pm-v-note">คูปองส่วนลดท้ายบิล</div></div>'
             + '<span class="pm-v-btn shrink-0' + (on ? ' on' : '') + '">' + (on ? '<i class="fas fa-check mr-0.5"></i>ใช้อยู่' : 'เก็บใช้') + '</span></div>';
         });
         html += '</div></section>';
@@ -1745,9 +1849,9 @@ window.app.pos = {
         pubCoupons.forEach((c, ci) => {
           const on = usedCodes.indexOf(String(c.code).toUpperCase()) !== -1;
           const dVal = Number(c.value) || 0, minSp = Number(c.minSpend) || 0;
-          const note = [minSp > 0 ? 'ขั้นต่ำ ฿' + minSp.toLocaleString() : '', c.expiry ? 'ถึง ' + c.expiry : ''].filter(Boolean).join(' · ') || 'ใช้ได้กับทุกยอดซื้อ';
+          const note = [minSp > 0 ? 'ขั้นต่ำ ฿' + minSp.toLocaleString('en-US', window.app.MONEY) : '', c.expiry ? 'ถึง ' + c.expiry : ''].filter(Boolean).join(' · ') || 'ใช้ได้กับทุกยอดซื้อ';
           html += '<div class="bnn-voucher-card sf-promo-coupon sf-promo-code' + (on ? ' applied' : '') + '" role="button" tabindex="0" onclick="window.app.pos.usePublicCoupon(' + ci + ')" onkeydown="if(event.key===\'Enter\'){window.app.pos.usePublicCoupon(' + ci + ')}">'
-            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(c.type === 'Percent' ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString()) + '</div><div class="pm-v-code">' + esc(c.code) + '</div>'
+            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(c.type === 'Percent' ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY)) + '</div><div class="pm-v-code">' + esc(c.code) + '</div>'
             + (c.description ? '<div class="pm-v-name">' + esc(c.description) + '</div>' : '') + '<div class="pm-v-note">' + esc(note) + '</div></div>'
             + '<span class="pm-v-btn shrink-0' + (on ? ' on' : '') + '">' + (on ? '<i class="fas fa-check mr-0.5"></i>ใช้อยู่' : 'ใช้โค้ด') + '</span></div>';
         });
@@ -2192,7 +2296,7 @@ window.app.pos = {
       const brandLabel = brandKey ? esc(this.brandLabel_(brandKey).toUpperCase()) : (/^[A-Za-z]{2,}$/.test(firstWord) ? esc(firstWord.toUpperCase()) : catLabel.toUpperCase());
       // parse ทนต่อเซลล์ format สกุลเงิน (เช่น "฿49,900.00") — เก็บเฉพาะตัวเลข/จุด/ลบ
       const priceNum = parseFloat(String(variant.Price || '0').replace(/[^\d.\-]/g, '')) || 0;
-      const price = priceNum.toLocaleString();
+      const price = priceNum.toLocaleString('en-US', window.app.MONEY);
       // 6C.1 — Original Price เป็นป้าย display-only ต่อ variant (ราคาคิดเงินจริงคือ Price เสมอ)
       const origNum = parseFloat(String(variant['Original Price'] || '0').replace(/[^\d.\-]/g, '')) || 0;
       const hasSave = origNum > priceNum;
@@ -2249,7 +2353,7 @@ window.app.pos = {
       // Phase 2 Smart E-Commerce Badges: ผ่อน 0% + แถมฟรี X รายการ + ปุ่มเทียบสเปค
       let installmentBadge = '';
       if (!isGift && priceNum >= 3000) {
-        installmentBadge = 'ผ่อน 0% ฿' + Math.ceil(priceNum / 10).toLocaleString() + '/ด.';
+        installmentBadge = 'ผ่อน 0% ฿' + Math.ceil(priceNum / 10).toLocaleString('en-US', window.app.MONEY) + '/ด.';
       }
       let giftCountBadge = '';
       if (!isGift) {
@@ -2317,10 +2421,10 @@ window.app.pos = {
       let rMin = priceNum, rMax = priceNum;
       if (p.isGroup) p.products.forEach(v => { const n = parseFloat(String(v.Price || '0').replace(/[^\d.\-]/g, '')) || 0; if (n < rMin) rMin = n; if (n > rMax) rMax = n; });
       const hasRange = rMax > rMin;
-      if (hasRange) card += '        <div class="mb-0.5"><span class="sf-range pm-price tabular-nums">฿' + rMin.toLocaleString() + ' - ฿' + rMax.toLocaleString() + '</span></div>';
+      if (hasRange) card += '        <div class="mb-0.5"><span class="sf-range pm-price tabular-nums">฿' + rMin.toLocaleString('en-US', window.app.MONEY) + ' - ฿' + rMax.toLocaleString('en-US', window.app.MONEY) + '</span></div>';
       card += '        <div class="pm-pricerow' + (hasRange ? ' sf-selprice' : '') + '">';
       card += hasRange ? '          รุ่นที่เลือก <b class="tabular-nums">฿' + price + '</b>' : '          <span class="pm-price tabular-nums">฿' + price + '</span>';
-      if (hasSave) card += '<span class="pm-strike tabular-nums">฿' + origNum.toLocaleString() + '</span><span class="sf-save">ประหยัด ฿' + (origNum - priceNum).toLocaleString() + '</span>';
+      if (hasSave) card += '<span class="pm-strike tabular-nums">฿' + origNum.toLocaleString('en-US', window.app.MONEY) + '</span><span class="sf-save">ประหยัด ฿' + (origNum - priceNum).toLocaleString('en-US', window.app.MONEY) + '</span>';
       card += '        </div>';
       // โปรโมชั่นรวมเป็นข้อความบรรทัดเดียว (ตัดด้วย … เมื่อยาวเกิน; ข้อความเต็มอยู่ใน title)
       const promoBits = [bundleBadge, giftCountBadge, installmentBadge].filter(Boolean);
@@ -2445,6 +2549,7 @@ window.app.pos = {
     applyCartLineToModal_: function(line) {
       const qtyEl = document.getElementById('modalProdQty');
       if (qtyEl) qtyEl.value = line.qty;
+      this.syncQtyBtns();
       const tick = (cb, qty, prefix) => { cb.checked = true; const q = document.getElementById(cb.id.replace(prefix, prefix + 'Qty')); if (q) { q.disabled = false; q.value = qty; } };
       (line.brandGifts || []).forEach(g => { const cb = [...document.querySelectorAll('#modalBrandGifts input[type="checkbox"]')].find(c => c.value === g.name); if (cb) tick(cb, g.qty, 'bgift'); });
       // ของแถมช่องทาง: ของชิ้นเดียวกันอาจอยู่ได้หลายชุด — เลือกชุดแรกที่มีของแถมเดิมครบทุกชิ้น
@@ -2564,7 +2669,7 @@ window.app.pos = {
         html += '<button type="button" class="pd-rel-card" onclick="window.app.pos.openRelated(\'' + escJs(p.SKU) + '\')">'
           + '<span class="pd-rel-img"><img src="' + esc(window.app.formatImageUrl(p['Image URL'])) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=window.app.NO_IMG;"></span>'
           + '<span class="pd-rel-name">' + window.app.pn(nm) + '</span>'
-          + '<span class="pd-rel-price tabular-nums">฿' + priceOf(p).toLocaleString() + '</span></button>';
+          + '<span class="pd-rel-price tabular-nums">฿' + priceOf(p).toLocaleString('en-US', window.app.MONEY) + '</span></button>';
       });
       el.innerHTML = html + '</div>';
       el.classList.remove('hidden');
@@ -2579,10 +2684,11 @@ window.app.pos = {
       const priceNum = prod.Price ? (parseFloat(prod.Price.toString().replace(/[^\d.\-]/g,'')) || 0) : 0;
       document.getElementById('modalProdSKU').value = prod.SKU; 
       document.getElementById('modalProdName').innerText = window.app.titleCaseName(prod['Product Name']); 
-      document.getElementById('modalProdPrice').innerText = '฿' + priceNum.toLocaleString();
+      document.getElementById('modalProdPrice').innerText = '฿' + priceNum.toLocaleString('en-US', window.app.MONEY);
       document.getElementById('modalProdStock').innerText = '(มีสินค้า: ' + prod.Stock + ')'; 
       document.getElementById('modalProdQty').value = 1; 
       document.getElementById('modalProdQty').max = (prod.Category === 'โมบาย') ? 1 : this.stockOf(prod);
+      this.syncQtyBtns();
 
       // หน้ารายละเอียดสินค้า: เส้นทาง / แบรนด์ / ราคาเดิม+ประหยัด / ปุ่มเสริม / แท็บสเปค + ผ่อนชำระ / แถบล่าง — อัปเดตทุกครั้งที่เปลี่ยนสีหรือความจุ
       {
@@ -2598,9 +2704,9 @@ window.app.pos = {
         const bKey = this.brandOf(prod);
         setHtml('pdBrand', bKey ? esc(this.brandLabel_(bKey)) : esc(cat));
         const origNum = parseFloat(String(prod['Original Price'] || '0').replace(/[^\d.\-]/g, '')) || 0;
-        setHtml('pdPriceMeta', origNum > priceNum ? '<span class="pd-strike tabular-nums">฿' + origNum.toLocaleString() + '</span><span class="pd-save">ประหยัด ฿' + (origNum - priceNum).toLocaleString() + '</span>' : '');
+        setHtml('pdPriceMeta', origNum > priceNum ? '<span class="pd-strike tabular-nums">฿' + origNum.toLocaleString('en-US', window.app.MONEY) + '</span><span class="pd-save">ประหยัด ฿' + (origNum - priceNum).toLocaleString('en-US', window.app.MONEY) + '</span>' : '');
         const canInstall = !isGiftProd && priceNum >= 3000;
-        setHtml('pdInstLine', canInstall ? '<i class="far fa-credit-card"></i> ผ่อน 0% ฿' + Math.ceil(priceNum / 10).toLocaleString() + '/เดือน นาน 10 เดือน <button type="button" onclick="window.app.pos.setDetailTab(\'install\', true)">ดูตารางผ่อน</button>' : '');
+        setHtml('pdInstLine', canInstall ? '<i class="far fa-credit-card"></i> ผ่อน 0% ฿' + Math.ceil(priceNum / 10).toLocaleString('en-US', window.app.MONEY) + '/เดือน นาน 10 เดือน <button type="button" onclick="window.app.pos.setDetailTab(\'install\', true)">ดูตารางผ่อน</button>' : '');
         const cKey = (prod.Model && prod.Model !== '-') ? prod.Model : ('SKU:' + prod.SKU);
         setHtml('pdActions', isGiftProd ? '' :
           '<button type="button" onclick="window.app.pos.openTradeInStandalone(\'' + escJs(prod.SKU) + '\')"><i class="fas fa-retweet"></i> คำนวณเก่าแลกใหม่</button>'
@@ -2615,7 +2721,7 @@ window.app.pos = {
           : '<p class="pd-empty">ยังไม่มีข้อมูลสเปคของสินค้านี้</p>');
 
         // แท็บผ่อนชำระ
-        const instOpt = (m, hot) => '<div class="pd-inst-opt' + (hot ? ' hot' : '') + '"><span>ผ่อน ' + m + ' เดือน' + (hot ? ' · ยอดนิยม' : '') + '</span><b class="tabular-nums">฿' + Math.ceil(priceNum / m).toLocaleString() + '<small>/เดือน</small></b></div>';
+        const instOpt = (m, hot) => '<div class="pd-inst-opt' + (hot ? ' hot' : '') + '"><span>ผ่อน ' + m + ' เดือน' + (hot ? ' · ยอดนิยม' : '') + '</span><b class="tabular-nums">฿' + Math.ceil(priceNum / m).toLocaleString('en-US', window.app.MONEY) + '<small>/เดือน</small></b></div>';
         setHtml('modalInstallmentBox', canInstall
           ? '<div class="pd-inst">' + instOpt(6) + instOpt(10, true) + instOpt(24) + '</div><p class="pd-hint">ผ่อน 0% สำหรับบัตรเครดิตที่ร่วมรายการ ยอดต่อเดือนเป็นการประมาณจากราคาสินค้า เงื่อนไขจริงเป็นไปตามที่สาขาแจ้ง</p>'
           : '<p class="pd-empty">สินค้านี้ไม่มีรายการผ่อนชำระ</p>');
@@ -2625,7 +2731,7 @@ window.app.pos = {
 
         // แถบล่างติดขอบจอ
         const barName = document.getElementById('pdBarName'); if (barName) barName.textContent = window.app.titleCaseName(prod['Product Name'] || '');
-        const barPrice = document.getElementById('pdBarPrice'); if (barPrice) barPrice.textContent = '฿' + priceNum.toLocaleString();
+        const barPrice = document.getElementById('pdBarPrice'); if (barPrice) barPrice.textContent = '฿' + priceNum.toLocaleString('en-US', window.app.MONEY);
         const barImg = document.getElementById('pdBarImg'); if (barImg) { barImg.style.visibility = ''; barImg.src = window.app.formatImageUrl(prod['Image URL']); }
       }
 
@@ -2890,8 +2996,8 @@ window.app.pos = {
         + '<img src="' + esc(img) + '" alt="" loading="lazy" onerror="this.onerror=null;this.style.visibility=\'hidden\'" class="w-12 h-12 object-contain rounded-lg bg-slate-50 shrink-0">'
         + '<div class="min-w-0 flex-1">'
         + '<div class="text-xs font-bold text-slate-900 leading-snug line-clamp-2">' + window.app.pn(p['Product Name']) + '</div>'
-        + '<div class="flex items-baseline gap-1.5 flex-wrap mt-0.5"><span class="text-sm font-black text-slate-900 tabular-nums">฿' + after.toLocaleString() + '</span>'
-        + (s.pct > 0 ? '<span class="text-[10px] text-slate-400 line-through tabular-nums">฿' + s.price.toLocaleString() + '</span><span class="text-[10px] font-extrabold text-rose-600 bg-rose-50 border border-rose-200 rounded px-1">ลด ' + esc(s.pct) + '% เมื่อซื้อคู่</span>' : '')
+        + '<div class="flex items-baseline gap-1.5 flex-wrap mt-0.5"><span class="text-sm font-black text-slate-900 tabular-nums">฿' + after.toLocaleString('en-US', window.app.MONEY) + '</span>'
+        + (s.pct > 0 ? '<span class="text-[10px] text-slate-400 line-through tabular-nums">฿' + s.price.toLocaleString('en-US', window.app.MONEY) + '</span><span class="text-[10px] font-extrabold text-rose-600 bg-rose-50 border border-rose-200 rounded px-1">ลด ' + esc(s.pct) + '% เมื่อซื้อคู่</span>' : '')
         + '</div></div>'
         + '<button type="button" class="sf-comp-add shrink-0 px-3 py-1.5 rounded-lg bg-white border border-[#FF6B00] text-[#E05300] text-[11px] font-black hover:bg-orange-50 transition" onclick="window.app.pos.addCompanion(\'' + escJs(p.SKU) + '\',' + (viaPrompt ? 'true' : 'false') + ')" aria-label="เพิ่ม ' + window.app.pn(p['Product Name']) + ' ลงตะกร้า"><i class="fas fa-plus mr-1"></i>เพิ่ม</button>'
         + '</div>';
@@ -2899,7 +3005,7 @@ window.app.pos = {
     renderCompanions: function() {
       const box = document.getElementById('cartCompanions');
       if (!box) return;
-      const list = this.recommendCompanions(4);
+      const list = this.recommendCompanions(2); // ในตะกร้าโชว์แค่ 2 ชิ้น ยอดรวมจะได้ไม่ตกไปไกล
       if (list.length === 0) { box.classList.add('hidden'); box.innerHTML = ''; return; }
       box.innerHTML = '<div class="sf-comp-panel">'
         + '<div class="flex items-center gap-2 mb-2"><i class="fas fa-link text-[#FF6B00]"></i><h6 class="sf-comp-h text-xs font-black uppercase tracking-wide">แนะนำซื้อคู่</h6></div>'
@@ -3017,7 +3123,7 @@ window.app.pos = {
         }
         
         if (appliedRules.length > 0) {
-            let texts = appliedRules.map(r => r.msg + ` (ลดไป ฿${r.val.toLocaleString()})`).join('<br>');
+            let texts = appliedRules.map(r => r.msg + ` (ลดไป ฿${r.val.toLocaleString('en-US', window.app.MONEY)})`).join('<br>');
             suggestBox.innerHTML = `
               <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 shadow-sm flex items-start gap-3 transition-all">
                  <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5"><i class="fas fa-magic"></i></div>
@@ -3030,7 +3136,7 @@ window.app.pos = {
             suggestBox.classList.remove('hidden');
             autoRow.classList.remove('hidden');
             autoRow.classList.add('flex');
-            if(autoDisp) autoDisp.innerText = '-฿' + totalAutoDiscount.toLocaleString();
+            if(autoDisp) autoDisp.innerText = '-฿' + totalAutoDiscount.toLocaleString('en-US', window.app.MONEY);
             this.autoDiscountDesc = appliedRules.map(r => `${r.pct}% หมวด ${r.getCat}`).join(' + ');
         } else if (suggestRules.length > 0) {
             let texts = suggestRules.join('<br><br>');
@@ -3058,7 +3164,7 @@ window.app.pos = {
       if(this.cartData.length===0){ 
           cD.innerHTML='<div class="sf-blank"><i class="fas fa-shopping-basket" aria-hidden="true"></i><p class="sf-blank-t">ยังไม่มีสินค้าในตะกร้า</p><p class="sf-blank-s">เปิดหน้าสินค้าแล้วกด "เพิ่มลงตะกร้า"</p><button type="button" class="sf-btn-2 sf-blank-btn" onclick="window.app.pos.toggleCart()">เลือกสินค้าต่อ</button></div>';
           if(cL) cL.innerText='0'; 
-          if(hdC) hdC.innerText='0';
+          this.setBadge_(hdC, 0);
           if(mobCnt) mobCnt.innerText='0';
           if(mobBar) mobBar.classList.add('hidden');
           return; 
@@ -3077,7 +3183,7 @@ window.app.pos = {
             i.brandGifts.forEach(g => gHtml+=`<div class="text-[11px] font-medium text-slate-700 mb-0.5"><i class="fas fa-check text-emerald-500 mr-1 text-[0.6rem]"></i> ` + window.app.pn(g.name) + (g.qty > 1 ? ` <span class="font-bold text-emerald-700">(x${g.qty})</span>` : '') + `</div>`);
             gHtml += '</div>';
         }
-        let pPrice = i.Price ? (parseFloat(i.Price.toString().replace(/[^\d.\-]/g,'')) || 0).toLocaleString() : '0';
+        let pPrice = i.Price ? (parseFloat(i.Price.toString().replace(/[^\d.\-]/g,'')) || 0).toLocaleString('en-US', window.app.MONEY) : '0';
         
         html+='<div class="bg-white border border-slate-200/90 p-3.5 rounded-2xl shadow-sm mb-3 relative group hover:border-amber-400 transition-all">';
         const variantTxt = [i.Color, i.Capacity].map(v => (v === null || v === undefined) ? '' : String(v).trim()).filter(v => v && v !== '-').map(window.app.titleCaseName).join(' · ');
@@ -3089,7 +3195,7 @@ window.app.pos = {
         html+=   gHtml;
         html+='  <button type="button" class="pos-cart-gift-edit" onclick="window.app.pos.editCartGifts(' + idx + ')"><i class="fas fa-gift" aria-hidden="true"></i> ' + (gHtml ? 'แก้ไขของแถม' : 'เลือกของแถม') + '</button>';
         html+='  <div class="flex justify-between items-center mt-3 pt-3 border-t border-slate-100">';
-        html+='    <div><div class="text-[#E11D48] font-black text-base md:text-lg tabular-nums">฿' + pPrice + '</div>' + (i.qty > 1 ? '<div class="text-[11px] text-slate-500 font-semibold tabular-nums">รวม ฿' + (unitNum * i.qty).toLocaleString() + ' (' + i.qty + ' ชิ้น)</div>' : '') + '</div>';
+        html+='    <div><div class="text-[#E11D48] font-black text-base md:text-lg tabular-nums">฿' + pPrice + '</div>' + (i.qty > 1 ? '<div class="text-[11px] text-slate-500 font-semibold tabular-nums">รวม ฿' + (unitNum * i.qty).toLocaleString('en-US', window.app.MONEY) + ' (' + i.qty + ' ชิ้น)</div>' : '') + '</div>';
         html+='    <div class="flex bg-slate-100 rounded-xl border border-slate-200 items-center overflow-hidden p-0.5">';
         html+='      <button aria-label="ลดจำนวน" class="w-7 h-7 flex items-center justify-center text-slate-600 bg-white rounded-lg shadow-sm hover:bg-rose-50 hover:text-[#E11D48] transition-colors" onclick="window.app.pos.updateQtyInCart(' + idx + ',-1)"><i class="fas fa-minus text-[0.65rem]"></i></button>';
         html+='      <span class="w-9 text-center text-xs font-black text-slate-900 tabular-nums">' + i.qty + '</span>';
@@ -3101,7 +3207,7 @@ window.app.pos = {
       }); 
       cD.innerHTML=html; 
       if(cL) cL.innerText=c;
-      if(hdC){ const prevC = hdC.innerText; hdC.innerText=c; if(String(prevC) !== String(c)){ hdC.classList.remove('pm-bump'); void hdC.offsetWidth; hdC.classList.add('pm-bump'); } }
+      if(hdC){ const prevC = hdC.innerText; this.setBadge_(hdC, c); if(String(prevC) !== String(c)){ hdC.classList.remove('pm-bump'); void hdC.offsetWidth; hdC.classList.add('pm-bump'); } }
       if(mobCnt) mobCnt.innerText=c;
       if(mobBar) mobBar.classList.remove('hidden');
     },
@@ -3134,9 +3240,10 @@ window.app.pos = {
       this.cartAutoDiscount = autoDiscount;
       
       let t = s - d - autoDiscount;
-      const finalTot = (t>0?t:0).toLocaleString();
-      if(document.getElementById('cartSubtotal')) document.getElementById('cartSubtotal').innerText = '฿'+s.toLocaleString(); 
-      if(document.getElementById('cartDiscount')) document.getElementById('cartDiscount').innerText = '-฿'+d.toLocaleString(); 
+      const finalTot = (t>0?t:0).toLocaleString('en-US', window.app.MONEY);
+      if(document.getElementById('cartSubtotal')) document.getElementById('cartSubtotal').innerText = '฿'+s.toLocaleString('en-US', window.app.MONEY); 
+      if(document.getElementById('cartDiscount')) document.getElementById('cartDiscount').innerText = '-฿'+d.toLocaleString('en-US', window.app.MONEY); 
+      if(document.getElementById('cartBarTotal')) document.getElementById('cartBarTotal').innerText = '฿'+finalTot;
       if(document.getElementById('cartTotal')) document.getElementById('cartTotal').innerText = '฿'+finalTot;
       if(document.getElementById('mobileStickyTotal')) document.getElementById('mobileStickyTotal').innerText = '฿'+finalTot;
       this.renderVoucherStrip();
@@ -3217,23 +3324,23 @@ window.app.pos = {
         html += '<li><img src="' + esc(window.app.formatImageUrl(i['Image URL'] || '', 'w200')) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=window.app.NO_IMG;">'
           + '<div class="co-it"><div class="co-it-n">' + window.app.pn(i['Product Name']) + '</div>'
           + (variantTxt ? '<div class="co-it-v">' + esc(variantTxt) + '</div>' : '')
-          + '<div class="co-it-v tabular-nums">' + i.qty + ' x ฿' + unit.toLocaleString() + '</div>'
+          + '<div class="co-it-v tabular-nums">' + i.qty + ' x ฿' + unit.toLocaleString('en-US', window.app.MONEY) + '</div>'
           + (gifts.length ? '<div class="co-it-g"><i class="fas fa-gift" aria-hidden="true"></i> ' + gifts.join(', ') + '</div>' : '')
-          + '</div><b class="tabular-nums">฿' + (unit * i.qty).toLocaleString() + '</b></li>';
+          + '</div><b class="tabular-nums">฿' + (unit * i.qty).toLocaleString('en-US', window.app.MONEY) + '</b></li>';
       });
-      html += '</ul><dl class="co-tot"><div><dt>ยอดรวมก่อนลด</dt><dd class="tabular-nums">฿' + sub.toLocaleString() + '</dd></div>';
+      html += '</ul><dl class="co-tot"><div><dt>ยอดรวมก่อนลด</dt><dd class="tabular-nums">฿' + sub.toLocaleString('en-US', window.app.MONEY) + '</dd></div>';
       let disc = 0;
-      this.getPromoDiscounts().forEach(x => { if (x.value > 0) { disc += x.value; html += '<div class="co-disc"><dt>' + esc(x.name) + '</dt><dd class="tabular-nums">-฿' + x.value.toLocaleString() + '</dd></div>'; } });
+      this.getPromoDiscounts().forEach(x => { if (x.value > 0) { disc += x.value; html += '<div class="co-disc"><dt>' + esc(x.name) + '</dt><dd class="tabular-nums">-฿' + x.value.toLocaleString('en-US', window.app.MONEY) + '</dd></div>'; } });
       const auto = this.cartAutoDiscount || 0;
-      if (auto > 0) { disc += auto; html += '<div class="co-disc"><dt>ส่วนลดพิเศษ (Auto Bundle)</dt><dd class="tabular-nums">-฿' + auto.toLocaleString() + '</dd></div>'; }
+      if (auto > 0) { disc += auto; html += '<div class="co-disc"><dt>ส่วนลดพิเศษ (Auto Bundle)</dt><dd class="tabular-nums">-฿' + auto.toLocaleString('en-US', window.app.MONEY) + '</dd></div>'; }
       const total = Math.max(0, sub - disc);
-      html += '<div class="co-grand"><dt>ยอดสุทธิ</dt><dd class="tabular-nums">฿' + total.toLocaleString() + '</dd></div></dl>';
+      html += '<div class="co-grand"><dt>ยอดสุทธิ</dt><dd class="tabular-nums">฿' + total.toLocaleString('en-US', window.app.MONEY) + '</dd></div></dl>';
       return { html: html, total: total };
     },
     renderCheckoutSummary: function() {
       const s = this.checkoutSummary();
       const box = document.getElementById('coSummary'); if (box) box.innerHTML = s.html;
-      const txt = '฿' + s.total.toLocaleString();
+      const txt = '฿' + s.total.toLocaleString('en-US', window.app.MONEY);
       ['coSumMini', 'coBarTotal'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = txt; });
     },
     // หน้ายืนยันหลังบันทึกใบจองสำเร็จ: เลขที่ใบจอง + สรุป + พิมพ์ / คัดลอกลิงก์ติดตาม / กลับหน้าร้าน
@@ -3248,16 +3355,12 @@ window.app.pos = {
         meta.innerHTML = '<div><span>ลูกค้า</span><b>' + esc(pay.customerName) + '</b></div>'
           + '<div><span>สาขา</span><b>' + esc(pay.branch) + '</b></div>'
           + '<div><span>ประเภท</span><b>' + esc(pay.resStatus) + '</b></div>'
-          + (dep > 0 ? '<div><span>มัดจำ</span><b class="tabular-nums">฿' + dep.toLocaleString() + (pay.receiptNo ? ' (' + esc(pay.receiptNo) + ')' : '') + '</b></div>' : '');
+          + (dep > 0 ? '<div><span>มัดจำ</span><b class="tabular-nums">฿' + dep.toLocaleString('en-US', window.app.MONEY) + (pay.receiptNo ? ' (' + esc(pay.receiptNo) + ')' : '') + '</b></div>' : '');
       }
       const sum = document.getElementById('doneSummary'); if (sum) sum.innerHTML = summaryHtml || '';
       window.app.showModal('orderDoneModal');
-      Swal.fire({
-        icon: 'success',
-        title: 'จองสินค้าสำเร็จ',
-        text: orderId ? ('เลขที่ใบจอง: ' + orderId) : 'บันทึกข้อมูลการจองเรียบร้อยแล้ว',
-        confirmButtonText: 'ตกลง'
-      });
+      // หน้านี้คือคำยืนยันแล้ว ไม่เด้งป๊อปอัปซ้ำ — ปิดแค่กล่อง "กำลังบันทึก" ที่อาจค้างอยู่
+      if (window.Swal && Swal.isVisible()) Swal.close();
     },
     printLastOrder: function() { if (this.lastOrder) window.app.printReceipt(this.lastOrder.orderId, this.lastOrder.pay); },
     copyLastOrderLink: function() { if (this.lastOrder) window.app.copyPublicTrackLink(this.lastOrder.orderId); },
@@ -3437,7 +3540,7 @@ window.app.pos = {
               <select id="tiNewProductSelect" onchange="window.app.pos.recalcTradeInModal()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-slate-900">
                 ${allDevices.map(p => {
                   const pr = parseFloat(String(p.Price || 0).replace(/[^\d.\-]/g, '')) || 0;
-                  return `<option value="${esc(p.SKU)}" data-price="${pr}" data-name="${esc(p['Product Name'])}" ${p.SKU === selectedNewSku ? 'selected' : ''}>${window.app.pn(p['Product Name'])} (฿${pr.toLocaleString()})</option>`;
+                  return `<option value="${esc(p.SKU)}" data-price="${pr}" data-name="${esc(p['Product Name'])}" ${p.SKU === selectedNewSku ? 'selected' : ''}>${window.app.pn(p['Product Name'])} (฿${pr.toLocaleString('en-US', window.app.MONEY)})</option>`;
                 }).join('')}
               </select>
             </div>
@@ -3546,18 +3649,18 @@ window.app.pos = {
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
           <div class="space-y-1 border-b md:border-b-0 md:border-r border-white/15 pb-3 md:pb-0 md:pr-3">
             <div class="text-[10px] font-bold text-slate-300 uppercase">ส่วนลดเก่าแลกใหม่รวม</div>
-            <div class="text-xl font-black text-emerald-400 tabular-nums">-฿${totalTradeDiscount.toLocaleString()}</div>
-            <div class="text-[10px] text-slate-300">ประเมินเครื่องเก่า ฿${estOldVal.toLocaleString()} + โบนัส Top-up ฿${topupVal.toLocaleString()}</div>
+            <div class="text-xl font-black text-emerald-400 tabular-nums">-฿${totalTradeDiscount.toLocaleString('en-US', window.app.MONEY)}</div>
+            <div class="text-[10px] text-slate-300">ประเมินเครื่องเก่า ฿${estOldVal.toLocaleString('en-US', window.app.MONEY)} + โบนัส Top-up ฿${topupVal.toLocaleString('en-US', window.app.MONEY)}</div>
           </div>
           <div class="space-y-1 border-b md:border-b-0 md:border-r border-white/15 pb-3 md:pb-0 md:pr-3">
             <div class="text-[10px] font-bold text-[#FF6B00] uppercase">ยอดจ่ายสุทธิหลังหักเทรดอิน</div>
-            <div class="text-2xl font-black text-[#FF6B00] tabular-nums">฿${netPayable.toLocaleString()}</div>
-            <div class="text-[10px] text-slate-300">จากราคาเครื่องใหม่ ฿${newPrice.toLocaleString()}</div>
+            <div class="text-2xl font-black text-[#FF6B00] tabular-nums">฿${netPayable.toLocaleString('en-US', window.app.MONEY)}</div>
+            <div class="text-[10px] text-slate-300">จากราคาเครื่องใหม่ ฿${newPrice.toLocaleString('en-US', window.app.MONEY)}</div>
           </div>
           <div class="space-y-1">
             <div class="text-[10px] font-bold text-slate-300 uppercase"><i class="fas fa-credit-card text-[#FF6B00] mr-1"></i>ผ่อน 0% หลังหักเทรดอิน</div>
-            <div class="text-sm font-black text-white">10 เดือน: <span class="text-[#FF6B00]">฿${Math.ceil(netPayable / 10).toLocaleString()}</span>/ด.</div>
-            <div class="text-[10px] text-slate-300">6 เดือน: ฿${Math.ceil(netPayable / 6).toLocaleString()}/ด. • 24 เดือน: ฿${Math.ceil(netPayable / 24).toLocaleString()}/ด.</div>
+            <div class="text-sm font-black text-white">10 เดือน: <span class="text-[#FF6B00]">฿${Math.ceil(netPayable / 10).toLocaleString('en-US', window.app.MONEY)}</span>/ด.</div>
+            <div class="text-[10px] text-slate-300">6 เดือน: ฿${Math.ceil(netPayable / 6).toLocaleString('en-US', window.app.MONEY)}/ด. • 24 เดือน: ฿${Math.ceil(netPayable / 24).toLocaleString('en-US', window.app.MONEY)}/ด.</div>
           </div>
         </div>
       `;
@@ -3567,7 +3670,7 @@ window.app.pos = {
       if (!this.lastTradeInCalc) return;
       this.activeTradeIn = Object.assign({}, this.lastTradeInCalc);
       const t = this.activeTradeIn;
-      const noteStr = `[เทรดอิน: ${t.oldModel} เกรด ${t.grade} ลด ฿${t.totalTradeDiscount.toLocaleString()} (ประเมิน ฿${t.estOldVal.toLocaleString()} + Top-up ฿${t.topupVal.toLocaleString()}) เหลือจ่ายสุทธิ ฿${t.netPayable.toLocaleString()}]`;
+      const noteStr = `[เทรดอิน: ${t.oldModel} เกรด ${t.grade} ลด ฿${t.totalTradeDiscount.toLocaleString('en-US', window.app.MONEY)} (ประเมิน ฿${t.estOldVal.toLocaleString('en-US', window.app.MONEY)} + Top-up ฿${t.topupVal.toLocaleString('en-US', window.app.MONEY)}) เหลือจ่ายสุทธิ ฿${t.netPayable.toLocaleString('en-US', window.app.MONEY)}]`;
       const remEl = document.getElementById('coRemark');
       if (remEl) {
         remEl.value = remEl.value ? (remEl.value.trim() + '\n' + noteStr) : noteStr;
@@ -3647,17 +3750,17 @@ window.app.pos = {
         '----------------------------------------'
       ];
       items.forEach((it, idx) => {
-        txtLines.push((idx + 1) + '. ' + it.name + ' x' + it.qty + ' = ฿' + (it.price * it.qty).toLocaleString());
+        txtLines.push((idx + 1) + '. ' + it.name + ' x' + it.qty + ' = ฿' + (it.price * it.qty).toLocaleString('en-US', window.app.MONEY));
         const allG = [...(it.brandGifts || []), ...(it.channelGifts || [])];
         if (allG.length > 0) {
           txtLines.push('   🎁 ของแถมฟรี: ' + allG.map(g => g.name + (g.qty > 1 ? ' x' + g.qty : '')).join(', '));
         }
       });
-      if (promoDiscount > 0) txtLines.push('🏷️ ส่วนลดโปรโมชัน: -฿' + promoDiscount.toLocaleString());
-      if (tradeInVal > 0 && this.activeTradeIn) txtLines.push('🔄 ส่วนลดเก่าแลกใหม่ (' + this.activeTradeIn.oldModel + '): -฿' + tradeInVal.toLocaleString());
-      txtLines.push('💰 ยอดสุทธิที่ต้องชำระ: ฿' + netTotal.toLocaleString());
+      if (promoDiscount > 0) txtLines.push('🏷️ ส่วนลดโปรโมชัน: -฿' + promoDiscount.toLocaleString('en-US', window.app.MONEY));
+      if (tradeInVal > 0 && this.activeTradeIn) txtLines.push('🔄 ส่วนลดเก่าแลกใหม่ (' + this.activeTradeIn.oldModel + '): -฿' + tradeInVal.toLocaleString('en-US', window.app.MONEY));
+      txtLines.push('💰 ยอดสุทธิที่ต้องชำระ: ฿' + netTotal.toLocaleString('en-US', window.app.MONEY));
       if (netTotal >= 3000) {
-        txtLines.push('💳 ผ่อน 0% นาน 10 เดือน: เพียง ฿' + Math.ceil(netTotal / 10).toLocaleString() + '/เดือน (หรือ 24 เดือน ฿' + Math.ceil(netTotal / 24).toLocaleString() + '/เดือน)');
+        txtLines.push('💳 ผ่อน 0% นาน 10 เดือน: เพียง ฿' + Math.ceil(netTotal / 10).toLocaleString('en-US', window.app.MONEY) + '/เดือน (หรือ 24 เดือน ฿' + Math.ceil(netTotal / 24).toLocaleString('en-US', window.app.MONEY) + '/เดือน)');
       }
       this.currentQuoteText = txtLines.join('\n');
 
@@ -3695,8 +3798,8 @@ window.app.pos = {
                       ` : ''}
                     </div>
                     <div class="text-right shrink-0">
-                      <div class="text-base font-black text-[#E11D48] tabular-nums">฿${(it.price * it.qty).toLocaleString()}</div>
-                      ${it.origPrice > it.price ? `<div class="text-[10px] text-slate-400 line-through">฿${(it.origPrice * it.qty).toLocaleString()}</div>` : ''}
+                      <div class="text-base font-black text-[#E11D48] tabular-nums">฿${(it.price * it.qty).toLocaleString('en-US', window.app.MONEY)}</div>
+                      ${it.origPrice > it.price ? `<div class="text-[10px] text-slate-400 line-through">฿${(it.origPrice * it.qty).toLocaleString('en-US', window.app.MONEY)}</div>` : ''}
                     </div>
                   </div>
                 `;
@@ -3704,30 +3807,30 @@ window.app.pos = {
             </div>
 
             <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5 text-xs">
-              <div class="flex justify-between text-slate-600 font-bold"><span>ราคารวมสินค้า</span><span>฿${subtotal.toLocaleString()}</span></div>
-              ${promoDiscount > 0 ? `<div class="flex justify-between text-[#E11D48] font-bold"><span>ส่วนลดคูปอง / โปรโมชัน ${promoLabel ? '(' + esc(promoLabel) + ')' : ''}</span><span>-฿${promoDiscount.toLocaleString()}</span></div>` : ''}
-              ${tradeInVal > 0 && this.activeTradeIn ? `<div class="flex justify-between text-emerald-700 font-bold"><span>ส่วนลดเก่าแลกใหม่ (${esc(this.activeTradeIn.oldModel)} เกรด ${esc(this.activeTradeIn.grade)})</span><span>-฿${tradeInVal.toLocaleString()}</span></div>` : ''}
+              <div class="flex justify-between text-slate-600 font-bold"><span>ราคารวมสินค้า</span><span>฿${subtotal.toLocaleString('en-US', window.app.MONEY)}</span></div>
+              ${promoDiscount > 0 ? `<div class="flex justify-between text-[#E11D48] font-bold"><span>ส่วนลดคูปอง / โปรโมชัน ${promoLabel ? '(' + esc(promoLabel) + ')' : ''}</span><span>-฿${promoDiscount.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
+              ${tradeInVal > 0 && this.activeTradeIn ? `<div class="flex justify-between text-emerald-700 font-bold"><span>ส่วนลดเก่าแลกใหม่ (${esc(this.activeTradeIn.oldModel)} เกรด ${esc(this.activeTradeIn.grade)})</span><span>-฿${tradeInVal.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
               <div class="flex justify-between items-center pt-2 border-t border-slate-200">
                 <span class="text-sm font-black text-slate-900">ยอดชำระสุทธิ (Net Total)</span>
-                <span class="text-xl font-black text-[#E11D48] tabular-nums">฿${netTotal.toLocaleString()}</span>
+                <span class="text-xl font-black text-[#E11D48] tabular-nums">฿${netTotal.toLocaleString('en-US', window.app.MONEY)}</span>
               </div>
             </div>
 
             ${netTotal >= 3000 ? `
               <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3">
-                <div class="text-[11px] font-black text-slate-800 mb-2 flex items-center gap-1.5"><i class="fas fa-credit-card text-indigo-600"></i> ตารางผ่อนชำระ 0% (คำนวณจากยอดสุทธิ ฿${netTotal.toLocaleString()})</div>
+                <div class="text-[11px] font-black text-slate-800 mb-2 flex items-center gap-1.5"><i class="fas fa-credit-card text-indigo-600"></i> ตารางผ่อนชำระ 0% (คำนวณจากยอดสุทธิ ฿${netTotal.toLocaleString('en-US', window.app.MONEY)})</div>
                 <div class="grid grid-cols-3 gap-2 text-center">
                   <div class="bg-white rounded-lg p-2 border border-amber-200">
                     <div class="text-[10px] font-bold text-slate-500">ผ่อน 6 เดือน</div>
-                    <div class="text-xs font-black text-slate-900">฿${Math.ceil(netTotal / 6).toLocaleString()}/ด.</div>
+                    <div class="text-xs font-black text-slate-900">฿${Math.ceil(netTotal / 6).toLocaleString('en-US', window.app.MONEY)}/ด.</div>
                   </div>
                   <div class="bg-[#141416] text-white rounded-lg p-2 border border-[#FF6B00]">
                     <div class="text-[10px] font-bold text-[#FF6B00]">ผ่อน 10 เดือน (0%)</div>
-                    <div class="text-xs font-black text-white">฿${Math.ceil(netTotal / 10).toLocaleString()}/ด.</div>
+                    <div class="text-xs font-black text-white">฿${Math.ceil(netTotal / 10).toLocaleString('en-US', window.app.MONEY)}/ด.</div>
                   </div>
                   <div class="bg-white rounded-lg p-2 border border-amber-200">
                     <div class="text-[10px] font-bold text-slate-500">ผ่อน 24 เดือน</div>
-                    <div class="text-xs font-black text-slate-900">฿${Math.ceil(netTotal / 24).toLocaleString()}/ด.</div>
+                    <div class="text-xs font-black text-slate-900">฿${Math.ceil(netTotal / 24).toLocaleString('en-US', window.app.MONEY)}/ด.</div>
                   </div>
                 </div>
               </div>
@@ -3824,12 +3927,12 @@ window.app.pos = {
                   <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-1 text-xs">
                     <div class="text-[11px] text-slate-500 font-bold">สาขารับเครื่อง: <strong class="text-slate-800">${esc(o.branch)} (${esc(o.channel)})</strong> • วันที่จอง: ${esc(o.timestamp)}</div>
                     <div class="pt-1 font-bold text-slate-800">
-                      ${o.items.map(it => `<div>📱 ${window.app.pn(it.name)} x${it.qty} <span class="text-[#E11D48]">(฿${it.net.toLocaleString()})</span></div>`).join('')}
+                      ${o.items.map(it => `<div>📱 ${window.app.pn(it.name)} x${it.qty} <span class="text-[#E11D48]">(฿${it.net.toLocaleString('en-US', window.app.MONEY)})</span></div>`).join('')}
                     </div>
                     ${o.gifts.length > 0 ? `<div class="text-[11px] text-emerald-700 font-semibold">🎁 ของแถม: ${o.gifts.map(g => window.app.pn(g.name) + (g.qty > 1 ? ' x' + g.qty : '')).join(', ')}</div>` : ''}
                     <div class="pt-1.5 border-t border-slate-200 flex justify-between items-center">
-                      <span class="text-[11px] font-bold text-slate-500">เงินมัดจำแล้ว: <strong class="text-emerald-600">฿${(o.deposit || 0).toLocaleString()}</strong></span>
-                      <span class="text-sm font-black text-[#E11D48]">ยอดสุทธิ: ฿${(o.netTotal || 0).toLocaleString()}</span>
+                      <span class="text-[11px] font-bold text-slate-500">เงินมัดจำแล้ว: <strong class="text-emerald-600">฿${(o.deposit || 0).toLocaleString('en-US', window.app.MONEY)}</strong></span>
+                      <span class="text-sm font-black text-[#E11D48]">ยอดสุทธิ: ฿${(o.netTotal || 0).toLocaleString('en-US', window.app.MONEY)}</span>
                     </div>
                   </div>
                 </div>
@@ -3907,11 +4010,17 @@ window.app.pos = {
       }
     },
 
+    // ป้ายตัวเลขบนหัวเว็บ: 0 = ซ่อนป้าย (ตัวเลขยังอยู่ใน DOM)
+    setBadge_: function(el, n) {
+      if (!el) return;
+      el.textContent = n;
+      el.classList.toggle('is-zero', !(Number(n) > 0));
+    },
     updateWishlistBadges: function() {
       const count = (this.wishlist || []).length;
       const b1 = document.getElementById('posWishlistCountBadge');
       const b2 = document.getElementById('wishlistDrawerCount');
-      if (b1) b1.textContent = count;
+      this.setBadge_(b1, count);
       if (b2) b2.textContent = count;
     },
 
@@ -3968,8 +4077,8 @@ window.app.pos = {
                    <span>${window.app.pn(p.Capacity || '-')}</span> • <span>${window.app.pn(p.Color || '-')}</span>
                 </div>
                 <div class="flex items-baseline gap-1.5 mt-1">
-                   <span class="text-xs font-black text-[#E11D48] tabular-nums">฿${price.toLocaleString()}</span>
-                   ${origPrice > price ? `<span class="text-[10px] text-slate-400 line-through tabular-nums">฿${origPrice.toLocaleString()}</span>` : ''}
+                   <span class="text-xs font-black text-[#E11D48] tabular-nums">฿${price.toLocaleString('en-US', window.app.MONEY)}</span>
+                   ${origPrice > price ? `<span class="text-[10px] text-slate-400 line-through tabular-nums">฿${origPrice.toLocaleString('en-US', window.app.MONEY)}</span>` : ''}
                 </div>
                 <div class="text-[9px] font-bold mt-0.5 ${outOfStock ? 'text-rose-500' : 'text-emerald-600'}">
                    ${outOfStock ? '<i class="fas fa-times-circle mr-0.5"></i>สินค้าหมด' : '<i class="fas fa-check-circle mr-0.5"></i>พร้อมจอง (' + stock + ')'}
