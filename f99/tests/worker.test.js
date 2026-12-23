@@ -312,6 +312,9 @@ function t(name, fn) { tests.push({ name, fn }); }
     }, adminToken);
     assert.strictEqual(saveSet.status, 'success', JSON.stringify(saveSet));
 
+    // ประวัติสถานะที่มีอยู่ก่อนต้องไม่ถูกใบจองใหม่เขียนทับ (CHECKOUT เคยไม่โหลด OrderStatusLog แล้วสร้างตารางใหม่ทับแถวแรก)
+    const oldLog = [['OrderID', 'Timestamp', 'From', 'To', 'By'], ['OLD-1', '2026-01-01', '', 'Pending', 'x'], ['OLD-2', '2026-01-02', '', 'Pending', 'x']];
+    assert.strictEqual((await api('IMPORT_BACKUP', { backup: { sheets: { OrderStatusLog: oldLog } } }, adminToken)).status, 'success');
     const co = await api('CHECKOUT', {
       customerName: 'ลูกค้าทดสอบ',
       contactPhone: '0812345678',
@@ -322,6 +325,8 @@ function t(name, fn) { tests.push({ name, fn }); }
     }, salesToken);
     assert.strictEqual(co.status, 'success', JSON.stringify(co));
     assert.ok(co.orderId, 'orderId returned');
+    const log = (await api('GET_TABLE', { tableName: 'OrderStatusLog' }, adminToken)).data.map(r => r.OrderID);
+    assert.deepStrictEqual(log, ['OLD-1', 'OLD-2', co.orderId], 'status history kept');
   });
 
   t('branch delete guard sees Members and Orders on D1: staff blocks it, old orders ask first', async () => {

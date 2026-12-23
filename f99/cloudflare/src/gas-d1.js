@@ -180,6 +180,7 @@ export class D1GasEnv {
   }
 
   async load(sheetFilter) {
+    this.loadedOnly = Array.isArray(sheetFilter) && sheetFilter.length > 0 ? sheetFilter : null;
     const now = Date.now();
     const sheetStmt = Array.isArray(sheetFilter) && sheetFilter.length > 0
       ? this.db.prepare(`SELECT sheet_name, row_idx, row_json FROM sheet_rows WHERE sheet_name IN (${sheetFilter.map(() => '?').join(', ')}) ORDER BY sheet_name, row_idx`).bind(...sheetFilter)
@@ -297,6 +298,8 @@ export class D1GasEnv {
     const ss = {
       getSheetByName: (n) => self.sheets[n] || null,
       insertSheet: (n) => {
+        // ตารางที่ไม่ได้โหลดอาจมีข้อมูลอยู่แล้ว สร้างใหม่ = เขียนทับแถวแรกๆ ของจริง — ต้องเพิ่มชื่อใน sheetsForAction (worker.js) แทน
+        if (self.loadedOnly && !self.loadedOnly.includes(n)) throw new Error('ตาราง ' + n + ' ไม่ได้ถูกโหลดสำหรับคำสั่งนี้');
         const sh = new Sheet(n, [], markDirty);
         self.sheets[n] = sh;
         self.dirtySheets.add(n);

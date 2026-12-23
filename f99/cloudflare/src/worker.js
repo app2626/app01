@@ -56,7 +56,7 @@ function sheetsForAction(action, payload) {
       ];
     case 'CHECKOUT':
       return [
-        'Members', 'Products', 'Branches', 'Orders', 'InventoryLog',
+        'Members', 'Products', 'Branches', 'Channels', 'Orders', 'OrderStatusLog', 'InventoryLog',
         'Promotions', 'AutoPromotions', 'GiftMappings', 'Coupons', 'Settings', 'AuditLog'
       ];
     case 'SET_ORDER_STATUS':
