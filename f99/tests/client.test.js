@@ -508,32 +508,10 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     r.cards.forEach((c, i) => { ok(c.startsWith((i + 1) + '|'), 'rank order ' + c); ok(c.includes(r.skus[i]), 'cheapest in-stock variant expected ' + r.skus[i] + ' in ' + c); });
     ok(r.fewHidden && r.back && r.searchHidden && r.afterSearch && r.catHidden && r.afterClear && r.page2Hidden && r.page1 && r.soldOutSkipped && r.nullOk && r.weirdOk, JSON.stringify(r));
   });
-  await T('trust strip: 4 items under the hero, branch count from distinct Branch Codes, hidden while searching/filtering/page 2+, last item opens order tracking', async () => {
-    const r = JSON.parse(await P(`(()=>{ const a=window.app,pos=a.pos,g=a.globalData; const out={};
-      const el=document.getElementById('posTrust'), shown=()=>!el.classList.contains('hidden');
-      pos.clearStoreFilters(true); document.getElementById('searchProduct').value=''; pos.filter();
-      out.shown=shown(); out.items=el.querySelectorAll(':scope > li').length; out.grid=getComputedStyle(el).display;
-      out.inHero=!!document.getElementById('posEcomHeroZone').contains(el);
-      const codes=new Set(g.branches.map(b=>String(b['Branch Code']||'').trim().toUpperCase()).filter(c=>c&&c!=='ALL'));
-      out.expect=codes.size; out.text=document.getElementById('posTrustBranches').textContent;
-      document.getElementById('searchProduct').value='zzz'; pos.filter(); out.searchHidden=!shown(); document.getElementById('searchProduct').value=''; pos.filter(); out.back=shown();
-      pos.storePage=2; pos.renderPopularShelf(); out.page2Hidden=!shown(); pos.storePage=1; pos.renderPopularShelf();
-      const saved=g.branches; g.branches=[{'Branch Code':'ALL'}]; pos.renderTrustStrip(); out.fallback=document.getElementById('posTrustBranches').textContent; g.branches=saved; pos.renderTrustStrip();
-      out.btn=(el.querySelector('.sf-trust-btn')||{}).getAttribute ? el.querySelector('.sf-trust-btn').getAttribute('onclick') : '';
-      return JSON.stringify(out); })()`));
-    ok(r.shown && r.inHero && r.items === 4 && r.grid === 'grid', JSON.stringify(r));
-    ok(r.expect >= 2 && r.text === r.expect.toLocaleString('th-TH') + ' สาขาให้เลือก', 'branch text ' + r.text + ' / ' + r.expect);
-    ok(r.searchHidden && r.back && r.page2Hidden, JSON.stringify(r));
-    eq(r.fallback, 'เลือกสาขาที่สะดวก');
-    ok(/openOrderTrackModal\(\)/.test(r.btn), r.btn);
-    const hideFixed = "(()=>{window.__trustHidden=[...document.querySelectorAll('body *')].filter(e=>{const cs=getComputedStyle(e);return cs.position==='fixed'&&cs.opacity!=='0'&&!e.contains(document.getElementById('posTrust'))}).map(e=>{const v=e.style.opacity;e.style.opacity='0';return [e,v]});return true})()";
-    const showFixed = "(()=>{(window.__trustHidden||[]).forEach(([e,v])=>{e.style.opacity=v});window.__trustHidden=null;return true})()";
-    await P("(()=>{const e=document.getElementById('posEcomHeroZone');e.scrollIntoView({block:'start'});window.scrollBy(0,-130);return true})()"); await sleep(300);
-    await P(hideFixed); await shot('pos-trust-desktop'); await P(showFixed);
-    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(500);
-    await P("(()=>{const e=document.getElementById('posEcomHeroZone');e.scrollIntoView({block:'start'});window.scrollBy(0,-90);return true})()"); await sleep(300);
-    await P(hideFixed); await shot('pos-trust-mobile'); await P(showFixed);
-    await send('Emulation.clearDeviceMetricsOverride'); await waitFor('innerWidth > 1000', 5000); await sleep(300);
+  await T('no benefits strip under the hero (owner 2026-12-23); order tracking is still in the top bar', async () => {
+    const r = JSON.parse(await P(`(()=>{ const z=document.getElementById('posEcomHeroZone'); return JSON.stringify({strip:!!document.getElementById('posTrust'),inZone:/ประกันศูนย์|ล็อกราคา/.test(z.textContent),track:!!document.querySelector('#sfTopbar button[onclick*="openOrderTrackModal"]')}); })()`));
+    ok(!r.strip && !r.inZone && r.track, JSON.stringify(r));
+    await P("(()=>{document.getElementById('posEcomHeroZone').scrollIntoView({block:'start'});window.scrollBy(0,-130);return true})()"); await sleep(300); await shot('pos-under-hero');
   });
   await T('font: the page body uses the Thai font first', async () => {
     const r = JSON.parse(await P("JSON.stringify({body:getComputedStyle(document.body).fontFamily})"));

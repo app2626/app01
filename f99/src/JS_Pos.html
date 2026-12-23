@@ -1349,24 +1349,7 @@ window.app.pos = {
 
     // ชั้น "ยอดนิยมตอนนี้": รุ่นที่ถูกจองมากสุด (server ส่ง globalData.popularModels = ชื่อรุ่นเรียงอันดับ ไม่มีตัวเลขยอด/ข้อมูลลูกค้า)
     // โชว์เฉพาะหน้าแรกที่ยังไม่ค้น/ไม่กรอง และเฉพาะรุ่นที่ขายได้ในช่องทางนี้และมีของ — ต้องได้ >= 3 รุ่นถึงโชว์ (น้อยกว่านั้นดูโล่ง ไม่น่าเชื่อถือ)
-    // แถบความมั่นใจใต้แบนเนอร์ (#posTrust) — เรียกจากต้น renderPopularShelf เพราะมีจุดเรียกครบทุกครั้งที่หน้าแรกเปลี่ยน (filter / เปลี่ยนหน้า)
-    renderTrustStrip: function() {
-      const el = document.getElementById('posTrust');
-      if (!el) return;
-      const searchEl = document.getElementById('searchProduct');
-      const idle = !(searchEl && searchEl.value.trim() !== '') && !this.storeFiltersActive() && (this.storePage || 1) === 1;
-      el.classList.toggle('hidden', !idle);
-      const codes = {};
-      ((window.app.globalData || {}).branches || []).forEach(b => {
-        const c = String(b['Branch Code'] || '').trim().toUpperCase();
-        if (c && c !== 'ALL') codes[c] = true;
-      });
-      const n = Object.keys(codes).length;
-      const tx = document.getElementById('posTrustBranches');
-      if (tx) tx.textContent = n >= 2 ? n.toLocaleString('th-TH') + ' สาขาให้เลือก' : 'เลือกสาขาที่สะดวก';
-    },
     renderPopularShelf: function() {
-      this.renderTrustStrip();
       const el = document.getElementById('posPopular');
       if (!el) return;
       const esc = window.app.esc, escJs = window.app.escAttrJs;
