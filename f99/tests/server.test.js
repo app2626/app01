@@ -1301,5 +1301,50 @@ t('a branch code with staff cannot be renamed; other fields can, and so can the 
   unwrap(rename()); ok(brRow('RN2') && !brRow('RN1')); unwrap(delBr('RN2'));
 });
 
+console.log('== IMPORT: UPDATE EXISTING ROWS (2026-12-23)');
+const snapSheets = names => { const k = names.map(n => sheets[n].rows.map(r => r.slice())); return () => names.forEach((n, i) => { sheets[n].rows.length = 0; k[i].forEach(r => sheets[n].rows.push(r)); cache.remove('TABLE_' + n); }); };
+t('import products with update: only changed cells are written, blank = unchanged, stock / model never touched, preview = result', () => {
+  const back = snapSheets(['Products']);
+  try {
+    unwrap(api('SAVE_PRODUCT_GROUP', { shared: { Model: 'UPD M', 'Marketing Model': 'UPD PHONE 5G', 'Product Group': 'UPD', Capacity: '128GB', Price: 1000, 'Original Price': 1200, Category: 'โมบาย', Status: 'เปิด', Channel: 'ALL' }, variants: [{ sku: 'UPD-1', color: 'Black', stock: 7 }, { sku: 'UPD-2', color: 'Blue', stock: 8 }] }, admin));
+    const row = sku => tbl('Products').find(p => p.SKU === sku), raw = () => JSON.stringify(sheets.Products.rows);
+    const rows = [{ SKU: 'UPD-1', Model: 'upd m', Price: '1,500', Color: 'Red', Stock: '99', 'Original Price': '' }, { SKU: 'UPD-2', 'Marketing Model': 'Upd Phone 5G', Price: '1000' }, { SKU: 'UPD-3', Model: 'UPD M', Color: 'Green', Stock: '3' }, { SKU: 'UPD-1', Price: '1' }];
+    { const off = unwrap(api('IMPORT_PRODUCTS', { rows, dryRun: true }, admin)); eq([off.updated, off.created, off.skippedCount + off.errorCount], [0, 1, 3], 'without update nothing existing changes'); }
+    const before = raw(), dry = unwrap(api('IMPORT_PRODUCTS', { rows, dryRun: true, update: true }, admin)); eq(raw(), before, 'dryRun writes nothing');
+    eq([dry.created, dry.updated, dry.sameCount, dry.skippedCount, dry.errorCount, dry.stockIgnored], [1, 1, 1, 1, 0, 1], JSON.stringify(dry));
+    eq(dry.changes, [{ line: 2, sku: 'UPD-1', diffs: [{ col: 'Price', from: '1000', to: '1500' }, { col: 'Color', from: 'Black', to: 'Red' }] }]);
+    const real = unwrap(api('IMPORT_PRODUCTS', { rows, dryRun: false, update: true }, admin)); eq([real.created, real.updated], [1, 1]);
+    const a = row('UPD-1'); eq([Number(a.Price), a.Color, Number(a.Stock), Number(a['Original Price']), a.Model], [1500, 'Red', 7, 1200, 'UPD M']); ok(/Red/i.test(a['Product Name']), a['Product Name']);
+    eq(row('UPD-2')['Marketing Model'], 'UPD PHONE 5G', 'title-cased export is not a change'); eq(Number(row('UPD-3').Price), 1500, 'new SKU follows the updated model price');
+    const bad = unwrap(api('IMPORT_PRODUCTS', { rows: [{ SKU: 'UPD-1', Model: 'Other' }, { SKU: 'UPD-2', Price: 'abc' }, { SKU: 'UPD-3', Status: 'maybe' }], dryRun: true, update: true }, admin)); eq([bad.errorCount, bad.updated], [3, 0]);
+    const w = unwrap(api('IMPORT_PRODUCTS', { rows: [{ SKU: 'UPD-1', Category: 'แท็บเล็ต' }], dryRun: true, update: true }, admin)); eq(w.warningCount, 1, 'category differs inside one model');
+    const f = unwrap(api('IMPORT_PRODUCTS', { rows: [{ SKU: 'UPD-1', 'Product Group': '=HYPERLINK(1)' }], dryRun: false, update: true }, admin)); eq(f.updated, 1); ok(sheets.Products.rows.some(r => r.includes("'=HYPERLINK(1)")), 'formula guard');
+    eq(api('IMPORT_PRODUCTS', { rows, dryRun: false, update: true }, sales).status, 'error');
+  } finally { back(); }
+});
+t('import branches / gifts with update; members never update', () => {
+  const back = snapSheets(['Branches', 'GiftMappings', 'Members']);
+  const upd = (table, rows, dryRun) => unwrap(api('IMPORT_RECORDS', { table, rows, update: true, dryRun: dryRun === true }, admin));
+  try {
+    newBr('IU1'); newBr('IU2'); sheets.Branches.rows.push(['Online', 'IU2', 'online', '', '', '', '', '']); cache.remove('TABLE_Branches');
+    const r = upd('Branches', [{ 'Branch Code': 'IU1', 'Branch Name': 'ใหม่', Area: '' }, { 'Branch Code': 'IU2', Channel: 'Online', Province: 'P1' }, { 'Branch Code': 'IU2', Channel: 'Retail', Province: 'P2' }, { 'Branch Code': 'IU2', Province: 'x' }, { 'Branch Code': 'IU3', Channel: 'Retail', 'Branch Name': 'n3' }]);
+    eq([r.created, r.updated, r.errorCount], [1, 3, 1], JSON.stringify(r)); eq(brRow('IU1')['Branch Name'], 'ใหม่'); eq(brRow('IU1').Channel, 'Retail');
+    eq(tbl('Branches').filter(b => b['Branch Code'] === 'IU2').map(b => b.Channel + ':' + b.Province).sort(), ['Online:P1', 'Retail:P2']);
+    eq(upd('Branches', [{ 'Branch Code': 'IU1', 'Branch Name': 'ใหม่' }], true).sameCount, 1);
+    const id = tbl('GiftMappings')[0]['Mapping ID'], g = upd('GiftMappings', [{ 'Mapping ID': id, Status: 'ปิด' }]); eq(g.updated, 1); eq(tbl('GiftMappings')[0].Status, 'ปิด');
+    eq(upd('GiftMappings', [{ 'Mapping ID': id, Status: 'zzz' }], true).errorCount, 1);
+    const m = tbl('Members').find(x => x.Role === 'Sales'), pw = m.Password, mr = upd('Members', [{ Username: m.Username, Role: 'Admin', Name: 'hacked', 'Branch Code': 'ALL', Password: 'NewPass123' }]);
+    eq([mr.updated, mr.skippedCount], [0, 1]); const m2 = tbl('Members').find(x => x.Username === m.Username); eq([m2.Role, m2.Password], ['Sales', pw]);
+  } finally { back(); }
+});
+t('renaming a branch code that old orders use asks first, then works once confirmed', () => {
+  newBr('RO1'); const h = sheets.Orders.rows[0], n = sheets.Orders.rows.length, r = h.map(() => ''); r[h.indexOf('OrderID')] = 'ORO-1'; r[h.indexOf('Branch Code')] = 'RO1'; sheets.Orders.rows.push(r);
+  try {
+    const d = Object.assign({}, brRow('RO1'), { 'Branch Code': 'RO2', _orig: { id: 'RO1', channel: 'Retail' } });
+    const a = saveBr(d); eq([a.status, a.orderCount], ['confirm', 1]); ok(brRow('RO1') && !brRow('RO2'));
+    unwrap(api('SAVE_RECORD', { tableName: 'Branches', idField: 'Branch Code', data: d, confirmed: true }, admin)); ok(brRow('RO2') && !brRow('RO1'));
+  } finally { sheets.Orders.rows.length = n; unwrap(delBr('RO2')); }
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

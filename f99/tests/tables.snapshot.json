@@ -386,7 +386,8 @@
     "Province",
     "Type Name"
    ],
-   "cache": "TABLE_Branches"
+   "cache": "TABLE_Branches",
+   "allowUpdate": true
   },
   "Channels": {
    "idField": "Channel ID",
@@ -431,7 +432,8 @@
     "prefix": "GM-",
     "pad": 3
    },
-   "cache": "TABLE_GiftMappings"
+   "cache": "TABLE_GiftMappings",
+   "allowUpdate": true
   },
   "Target": {
    "idField": "Area",

@@ -54,7 +54,7 @@ function include(filename) {
 //   cache      อ่านผ่านแคช TABLE_<ชื่อ>; bulkDelete / bulkStatus = ทำหลายรายการพร้อมกันได้
 //   free       คอลัมน์ข้อความอิสระที่ต้องกันสูตร (ห้ามใส่คอลัมน์ตัวเลข/ตัวเลือก)
 //   text       คอลัมน์ที่ต้องเป็นเซลล์ข้อความเมื่อกู้ข้อมูลสำรอง (รหัส / เบอร์ / วันที่แบบข้อความ)
-//   importCsv  นำเข้า CSV ได้ + กติกาเฉพาะ (free ในนี้ = ใช้แทน free ของตาราง)
+//   importCsv  นำเข้า CSV / วางจาก Excel ได้ + กติกาเฉพาะ (free ในนี้ = ใช้แทน free ของตาราง, allowUpdate = แก้ไขรายการเดิมได้เมื่อผู้ใช้เลือก)
 var ROLES_ALL_ = ['Admin', 'Manager', 'Sales'];
 var TABLES_ = {
   Products: {
@@ -71,14 +71,14 @@ var TABLES_ = {
   Branches: {
     headers: ["Channel", "Branch Code", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"],
     create: 'core', read: ROLES_ALL_, id: 'Branch Code', edit: true, cache: true, bulkDelete: true,
-    free: ["Channel", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"], text: ['Branch Code', 'Area'], importCsv: {}
+    free: ["Channel", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"], text: ['Branch Code', 'Area'], importCsv: { allowUpdate: true }
   },
   GiftMappings: {
     headers: ["Mapping ID", "Target Mobile (SKU or Group)", "Channel", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3", "Status"],
     create: 'core', read: ROLES_ALL_, id: 'Mapping ID', edit: true, cache: true, bulkDelete: true, bulkStatus: true,
     free: ["Target Mobile (SKU or Group)", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3"], text: ['Mapping ID'],
     // ในไฟล์ CSV ช่อง Channel เป็นข้อความที่พิมพ์เอง (ในฟอร์มเป็นช่องติ๊ก)
-    importCsv: { free: ["Target Mobile (SKU or Group)", "Channel", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3"], autoId: { prefix: 'GM-', pad: 3 } }
+    importCsv: { free: ["Target Mobile (SKU or Group)", "Channel", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3"], autoId: { prefix: 'GM-', pad: 3 }, allowUpdate: true }
   },
   Orders: {
     headers: () => ORDERS_HEADERS_, create: 'core', read: ROLES_ALL_,
@@ -513,7 +513,7 @@ function apiHandlerInner_(action, payload, userToken) {
         }
         return { status: 'success', data: tableData };
       case 'GET_ALL_DATA': return getAllInitialData_(ss, secureUser.Role === 'Admin', secureUser);
-      case 'SAVE_RECORD': return saveRecord_(payload.tableName, payload.data, payload.idField, secureUser, ss);
+      case 'SAVE_RECORD': return saveRecord_(payload.tableName, payload.data, payload.idField, secureUser, ss, payload.confirmed === true);
       case 'DELETE_RECORDS': return deleteRecords_(payload, secureUser, ss);
       case 'BULK_SET_STATUS': return bulkSetStatus_(payload, secureUser, ss);
       case 'DELETE_RECORD': return deleteRecord_(payload.tableName, payload.idValue, secureUser, ss, payload.confirmed === true);
@@ -2206,6 +2206,27 @@ function isSciNotation_(v) { return /^[0-9]+(\.[0-9]+)?E\+[0-9]+$/i.test((v === 
 var PRODUCT_IMPORT_MAX_ROWS_ = 1000;
 var PRODUCT_IMPORT_REPORT_CAP_ = 200;
 var PRODUCT_IMPORT_SHARED_FIELDS_ = ['Marketing Model', 'Product Group', 'Capacity', 'Price', 'Original Price', 'Unit', 'Category', 'Channel', 'Image URL'].concat(PRODUCT_SPEC_COLS_);
+// ===== นำเข้าแบบแก้ไขรายการเดิม (payload.update === true, 2026-12-23) =====
+// ช่องว่างในไฟล์ = ไม่เปลี่ยนค่า; เขียนเฉพาะช่องที่ค่าต่างจริง (ไม่เขียนทั้งแถว ค่าอื่น เช่น สต๊อก จึงไม่ถูกทับ)
+// ยิ่งเขียนน้อยยิ่งดี: รวมช่องที่ติดกันในคอลัมน์เดียวเป็นการเขียนครั้งเดียว; edits = [{ row (1-based), vals: { คอลัมน์: ค่า } }]
+function writeImportEdits_(sheet, headers, edits, textCols) {
+  headers.forEach((h, c) => {
+    const cells = edits.filter(e => Object.prototype.hasOwnProperty.call(e.vals, h)).sort((a, b) => a.row - b.row);
+    for (let i = 0; i < cells.length;) {
+      let j = i + 1;
+      while (j < cells.length && cells[j].row === cells[j - 1].row + 1) j++;
+      const rng = sheet.getRange(cells[i].row, c + 1, j - i, 1);
+      if (textCols.indexOf(h) > -1) rng.setNumberFormat('@');
+      rng.setValues(cells.slice(i, j).map(e => [e.vals[h]]));
+      i = j;
+    }
+  });
+}
+// ข้อความในไฟล์ต่างจากค่าในชีตหรือไม่ (' ที่ sanitizeSheetText_ เติมไว้กันสูตรไม่นับ)
+function importTextDiffers_(value, current) { return cellText_(value).replace(/^'/, '') !== cellText_(current).replace(/^'/, ''); }
+
+// คอลัมน์ของสินค้าเดิมที่แก้ผ่านการนำเข้าได้ — ไม่มี Stock (อาจทับยอดที่เพิ่งถูกจอง ใช้หน้าแก้ราคา/สต๊อกด่วน) และเปลี่ยน Model ไม่ได้
+var PRODUCT_IMPORT_UPDATE_COLS_ = PRODUCT_IMPORT_SHARED_FIELDS_.concat(['Color', 'Status', PRODUCT_LAUNCH_COL_]);
 function importProducts_(payload, secureUser, ss) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -2214,7 +2235,7 @@ function importProducts_(payload, secureUser, ss) {
     const rowsIn = Array.isArray(payload && payload.rows) ? payload.rows : [];
     if (rowsIn.length === 0) throw new Error("ไม่พบข้อมูลสินค้าในไฟล์");
     if (rowsIn.length > PRODUCT_IMPORT_MAX_ROWS_) throw new Error("นำเข้าได้ครั้งละไม่เกิน " + PRODUCT_IMPORT_MAX_ROWS_ + " แถว (ไฟล์มี " + rowsIn.length + " แถว)");
-    const dryRun = !!(payload && payload.dryRun === true);
+    const dryRun = !!(payload && payload.dryRun === true), update = payload.update === true;
 
     ensureProductSpecColumns_(ss);
     const sheet = ss.getSheetByName("Products");
@@ -2227,15 +2248,54 @@ function importProducts_(payload, secureUser, ss) {
     const existingSkus = {}, sharedByModel = {};
     for (let i = 1; i < data.length; i++) {
       const s = (data[i][skuIdx] || '').toString().trim();
-      if (s) existingSkus[s] = true;
+      if (s) (existingSkus[s] = existingSkus[s] || []).push(i);
       const m = (data[i][modelIdx] || '').toString().trim();
       if (m && !sharedByModel[m]) { const o = {}; headers.forEach((h, c) => { o[h] = data[i][c]; }); sharedByModel[m] = o; }
     }
 
     const num = (v) => { const t = (v === null || v === undefined ? '' : v).toString().replace(/[,\s฿]/g, ''); return t === '' ? NaN : Number(t); };
     const seenSku = {}, outRows = [], skipped = [], errors = [], warnings = [];
-    let skippedCount = 0, errorCount = 0, warningCount = 0;
+    const edits = [], changes = [];
+    let skippedCount = 0, errorCount = 0, warningCount = 0, changeCount = 0, sameCount = 0, stockIgnored = 0;
     const note = (list, cnt, item) => { if (list.length < PRODUCT_IMPORT_REPORT_CAP_) list.push(item); return cnt + 1; };
+
+    // แถวของ SKU ที่มีอยู่แล้ว (โหมดแก้ไขรายการเดิม): เก็บเฉพาะช่องที่ต่างจากในชีต
+    const updateRow = (line, sku, get, fail) => {
+      if (existingSkus[sku].length > 1) return fail('SKU นี้มีหลายแถวในชีต ระบุไม่ได้ว่าจะแก้แถวไหน');
+      const i = existingSkus[sku][0], cur = h => data[i][headers.indexOf(h)], model = cellText_(cur('Model'));
+      if (get('Model') && get('Model').toLowerCase() !== model.replace(/^'/, '').toLowerCase()) return fail('เปลี่ยน Model ของ SKU เดิมทางนี้ไม่ได้ (ในระบบคือ ' + model + ')');
+      const vals = {}, diffs = [];
+      for (const h of PRODUCT_IMPORT_UPDATE_COLS_) {
+        const raw = get(h);
+        if (raw === '' || headers.indexOf(h) === -1) continue;
+        let v = sanitizeSheetText_(raw), from = cellText_(cur(h)), differs;
+        if (h === 'Price' || h === 'Original Price') {
+          v = num(raw);
+          if (isNaN(v) || v < 0) return fail((h === 'Price' ? 'ราคา' : 'ราคาก่อนลด (Original Price)') + 'ไม่ถูกต้อง');
+          differs = v !== (num(from) || 0);
+        } else if (h === 'Status') {
+          if (raw !== 'เปิด' && raw !== 'ปิด') return fail("สถานะต้องเป็น 'เปิด' หรือ 'ปิด'");
+          differs = raw !== from;
+        } else if (h === PRODUCT_LAUNCH_COL_) {
+          v = importLaunchDate_(raw);
+          if (v === null) return fail('วันเปิดตัว (Launch Date) ไม่ถูกต้อง — ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01');
+          from = bannerDateStr_(cur(h)); differs = v !== from;
+        } else {
+          differs = importTextDiffers_(v, from);
+          // ปุ่ม Export CSV แปลง Marketing Model เป็นตัวใหญ่เฉพาะตัวแรกของคำ — ไฟล์ที่ส่งออกแล้วนำกลับมาต้องไม่ถูกนับว่าเปลี่ยน
+          if (h === 'Marketing Model' && cellText_(v).toLowerCase() === from.toLowerCase()) differs = false;
+        }
+        if (differs) { vals[h] = v; diffs.push({ col: h, from: from, to: v.toString() }); }
+      }
+      const stockIn = get('Stock').replace(/[,\s]/g, '');
+      if (stockIn !== '' && Number(stockIn) !== (num(cur('Stock')) || 0)) stockIgnored++;
+      if (!diffs.length) { sameCount++; return; }
+      if (vals['Color'] !== undefined) vals['Product Name'] = sanitizeSheetText_(buildAutoProductName_(model, vals['Color']));
+      edits.push({ row: i + 1, model: model, vals: vals });
+      changeCount = note(changes, changeCount, { line: line, sku: sku, diffs: diffs });
+      // SKU ใหม่ของรุ่นเดียวกันในไฟล์เดียวกันใช้ค่าที่เพิ่งแก้ (ยกเว้นค่าเฉพาะ SKU)
+      if (sharedByModel[model]) Object.keys(vals).forEach(h => { if (['Color', 'Status', 'Image URL', 'Product Name'].indexOf(h) === -1) sharedByModel[model][h] = vals[h]; });
+    };
 
     rowsIn.forEach((r, idx) => {
       const line = idx + 2; // แถว 1 = หัวตาราง
@@ -2251,6 +2311,11 @@ function importProducts_(payload, secureUser, ss) {
       if (!sku) return fail('ไม่มี SKU');
       if (sku.length > 64 || /^[=+\-@]/.test(sku) || /[\u0000-\u001f]/.test(sku)) return fail('SKU ไม่ถูกต้อง (ยาวเกิน 64 ตัวอักษร หรือขึ้นต้นด้วย = + - @)');
       if (isSciNotation_(sku)) return fail('SKU เป็นเลขวิทยาศาสตร์ (' + sku + ') — Excel แปลงตัวเลขยาวจนข้อมูลเดิมหาย กู้คืนไม่ได้ ให้ตั้งคอลัมน์ SKU เป็นข้อความ (Text) ก่อนวางข้อมูล แล้วนำเข้าใหม่');
+      if (update && existingSkus[sku]) {
+        if (seenSku[sku]) { skippedCount = note(skipped, skippedCount, { line: line, sku: sku, reason: 'SKU ซ้ำกันในไฟล์' }); return; }
+        seenSku[sku] = true;
+        return updateRow(line, sku, get, fail);
+      }
       const model = sanitizeSheetText_(get('Model'));
       if (!model) return fail('ไม่มี Model');
       if (isSciNotation_(model)) return fail('Model เป็นเลขวิทยาศาสตร์ (' + model + ') — Excel แปลงตัวเลขยาวจนข้อมูลเดิมหาย ให้ตั้งคอลัมน์ Model เป็นข้อความ (Text) ก่อนวางข้อมูล');
@@ -2297,6 +2362,24 @@ function importProducts_(payload, secureUser, ss) {
       outRows.push(headers.map(h => rowObj[h] !== undefined ? rowObj[h] : ''));
     });
 
+    // ฟิลด์ของรุ่นที่แก้แค่บาง SKU จนไม่ตรงกันในรุ่นเดียว — ไม่ห้าม แต่เตือน (หน้าร้านรวม SKU ตาม Model)
+    const warnedModels = {};
+    ['Category', 'Product Group', 'Channel'].forEach(h => edits.filter(e => e.vals[h] !== undefined && !warnedModels[e.model + '|' + h]).forEach(e => {
+      warnedModels[e.model + '|' + h] = true;
+      const ci = headers.indexOf(h), after = {};
+      for (let i = 1; i < data.length; i++) {
+        if (cellText_(data[i][modelIdx]) !== e.model) continue;
+        const ed = edits.find(x => x.row === i + 1);
+        after[cellText_(ed && ed.vals[h] !== undefined ? ed.vals[h] : data[i][ci]).replace(/^'/, '')] = true;
+      }
+      if (Object.keys(after).length > 1) warningCount = note(warnings, warningCount, { line: '-', sku: e.model, reason: h + ' ของรุ่นนี้จะไม่เหมือนกันทุก SKU ใส่ให้ครบทุก SKU ของรุ่นในไฟล์' });
+    }));
+
+    if (!dryRun && edits.length > 0) {
+      writeImportEdits_(sheet, headers, edits, [PRODUCT_LAUNCH_COL_]);
+      clearTableCache_("Products");
+      logAudit_(secureUser.Username, "IMPORT_PRODUCTS", "Updated " + edits.length + " SKU(s) from import: " + edits.slice(0, 10).map(e => cellText_(data[e.row - 1][skuIdx])).join(','));
+    }
     if (!dryRun && outRows.length > 0) {
       const startRow = sheet.getLastRow() + 1;
       // SKU/Model เป็นข้อความเสมอ — ไม่ให้ Sheets ตีความรหัสตัวเลขยาวเป็นตัวเลข (ปัดเป็น 8.65E+13 / เสียความแม่นยำเกิน 15 หลัก)
@@ -2306,7 +2389,7 @@ function importProducts_(payload, secureUser, ss) {
       clearTableCache_("Products");
       logAudit_(secureUser.Username, "IMPORT_PRODUCTS", "Imported " + outRows.length + " SKU(s) from CSV (skipped " + skippedCount + ", rejected " + errorCount + ")");
     }
-    return { status: 'success', dryRun: dryRun, total: rowsIn.length, created: outRows.length, skippedCount: skippedCount, errorCount: errorCount, warningCount: warningCount, skipped: skipped, errors: errors, warnings: warnings };
+    return { status: 'success', dryRun: dryRun, total: rowsIn.length, created: outRows.length, update: update, updated: edits.length, changes: changes, sameCount: sameCount, stockIgnored: stockIgnored, skippedCount: skippedCount, errorCount: errorCount, warningCount: warningCount, skipped: skipped, errors: errors, warnings: warnings };
   } catch (e) {
     return { status: 'error', message: e.toString() };
   } finally {
@@ -2341,6 +2424,7 @@ function importRecords_(payload, secureUser, ss) {
     if (rowsIn.length > PRODUCT_IMPORT_MAX_ROWS_) throw new Error("นำเข้าได้ครั้งละไม่เกิน " + PRODUCT_IMPORT_MAX_ROWS_ + " แถว (ไฟล์มี " + rowsIn.length + " แถว)");
     const dryRun = payload.dryRun === true;
     const replace = !!(spec.allowReplace && payload.replace === true);
+    const update = !!(spec.allowUpdate && payload.update === true);
 
     if (table === 'GiftMappings') ensureGiftSetColumns_(ss);
     // ชีตเสริมที่ยังไม่มี (เช่น Channels) สร้างให้ก่อน — เป็นชีตเปล่ามีแต่หัวคอลัมน์ จึงสร้างได้แม้เป็นรอบ dryRun
@@ -2358,7 +2442,7 @@ function importRecords_(payload, secureUser, ss) {
     for (let i = 1; i < data.length; i++) {
       const v = (data[i][idIdx] || '').toString().trim();
       if (!v) continue;
-      existing[idKey(v)] = true;
+      (existing[idKey(v)] = existing[idKey(v)] || []).push(i);
       const m = autoRe ? autoRe.exec(v) : null;
       if (m) maxAuto = Math.max(maxAuto, parseInt(m[1], 10));
     }
@@ -2379,8 +2463,39 @@ function importRecords_(payload, secureUser, ss) {
     if (table === 'Channels') colValues('Channels', 'Channel Name').forEach(v => { knownChannelNames[v.toLowerCase()] = true; });
 
     const seen = {}, outRows = [], skipped = [], errors = [], warnings = [], generated = [];
-    let skippedCount = 0, errorCount = 0, warningCount = 0, generatedCount = 0;
+    const edits = [], changes = [];
+    let skippedCount = 0, errorCount = 0, warningCount = 0, generatedCount = 0, changeCount = 0, sameCount = 0;
     const note = (list, cnt, item) => { if (list.length < PRODUCT_IMPORT_REPORT_CAP_) list.push(item); return cnt + 1; };
+
+    const unknownChannels = v => cellText_(v).split(/[,;\n]+/).map(t => t.trim()).filter(t => t && !/^(\*|all|ทั้งหมด)$/i.test(t) && !knownChannels[t.toLowerCase()]);
+    // แถวของรหัสที่มีอยู่แล้ว (โหมดแก้ไขรายการเดิม — Branches / GiftMappings)
+    const updateRow = (line, id, key, get, fail, warn) => {
+      let hits = existing[key], seenKey = key;
+      const at = (i, h) => cellText_(data[i][headers.indexOf(h)]);
+      if (table === 'Branches' && hits.length > 1) { // รหัสเดียวหลายช่องทาง = แถวละช่องทาง ต้องใช้ Channel ชี้แถว
+        hits = hits.filter(i => at(i, 'Channel').toLowerCase() === get('Channel').toLowerCase());
+        seenKey = key + '|' + get('Channel').toLowerCase();
+      }
+      if (hits.length !== 1) return fail(spec.idField + ' นี้มีหลายแถวในชีต' + (table === 'Branches' ? ' ใส่ Channel ให้ตรงกับแถวที่จะแก้' : ' ระบุไม่ได้ว่าจะแก้แถวไหน'));
+      if (seen[seenKey]) { skippedCount = note(skipped, skippedCount, { line: line, sku: id, reason: spec.idField + ' ซ้ำกันในไฟล์' }); return; }
+      const i = hits[0], vals = {}, diffs = [];
+      const put = (h, v) => { if (headers.indexOf(h) > -1 && importTextDiffers_(v, at(i, h))) { vals[h] = v; diffs.push({ col: h, from: at(i, h), to: v }); } };
+      spec.free.forEach(h => { if (get(h) !== '') put(h, sanitizeSheetText_(get(h))); });
+      if (table === 'GiftMappings') {
+        if (get('Status') !== '') {
+          const st = statusFromInput_(get('Status'));
+          if (st === null) return fail("Status ต้องเป็น 'เปิด' หรือ 'ปิด' (หรือเว้นว่าง = ไม่เปลี่ยน)");
+          put('Status', st);
+        }
+        const now = h => vals[h] !== undefined ? vals[h] : at(i, h);
+        if (now('Status') !== 'ปิด' && (!now('Target Mobile (SKU or Group)') || !['Brand Gifts'].concat(GIFT_SET_COLS_).some(h => now(h)))) return fail('เงื่อนไขที่เปิดใช้ต้องมีสินค้าเป้าหมายและของแถมอย่างน้อยหนึ่งช่อง');
+      }
+      seen[seenKey] = true;
+      if (vals['Channel'] !== undefined) unknownChannels(vals['Channel']).forEach(t => warn("Channel '" + t + "' ยังไม่มีในระบบ ตรวจตัวสะกดอีกครั้ง"));
+      if (!diffs.length) { sameCount++; return; }
+      edits.push({ row: i + 1, id: id, vals: vals });
+      changeCount = note(changes, changeCount, { line: line, sku: id, diffs: diffs });
+    };
 
     rowsIn.forEach((r, idx) => {
       const line = idx + 2;
@@ -2396,6 +2511,7 @@ function importRecords_(payload, secureUser, ss) {
         if (isSciNotation_(id)) return fail(spec.idField + ' เป็นเลขวิทยาศาสตร์ (' + id + ') — Excel แปลงตัวเลขยาวจนข้อมูลเดิมหาย ให้ตั้งคอลัมน์เป็นข้อความ (Text) ก่อนวางข้อมูล แล้วนำเข้าใหม่');
       }
       const key = needsAutoId ? '' : idKey(id);
+      if (update && !needsAutoId && existing[key]) return updateRow(line, id, key, get, fail, warn);
       if (!needsAutoId && seen[key]) { skippedCount = note(skipped, skippedCount, { line: line, sku: id, reason: spec.idField + ' ซ้ำกันในไฟล์' }); return; }
       if (!needsAutoId && !replace && existing[key]) { skippedCount = note(skipped, skippedCount, { line: line, sku: id, reason: 'มี ' + spec.idField + ' นี้ในระบบแล้ว' + (spec.ciId ? ' (ไม่สนตัวพิมพ์เล็ก/ใหญ่)' : '') }); return; }
 
@@ -2463,6 +2579,11 @@ function importRecords_(payload, secureUser, ss) {
       outRows.push(headers.map(h => obj[h] !== undefined ? obj[h] : ''));
     });
 
+    if (!dryRun && edits.length > 0) {
+      writeImportEdits_(sheet, headers, edits, []);
+      clearTableCache_(table);
+      logAudit_(secureUser.Username, "IMPORT_" + table.toUpperCase(), "Updated " + edits.length + " " + table + " row(s) from import: " + edits.slice(0, 10).map(e => e.id).join(','));
+    }
     if (!dryRun && outRows.length > 0) {
       if (replace) {
         for (let r = sheet.getLastRow(); r >= 2; r--) sheet.deleteRow(r);
@@ -2474,7 +2595,7 @@ function importRecords_(payload, secureUser, ss) {
       clearTableCache_(table);
       logAudit_(secureUser.Username, "IMPORT_" + table.toUpperCase(), "Imported " + outRows.length + " " + table + " row(s) from CSV" + (replace ? " (replaced existing)" : "") + " (skipped " + skippedCount + ", rejected " + errorCount + ")");
     }
-    const res = { status: 'success', table: table, dryRun: dryRun, replace: replace, total: rowsIn.length, created: outRows.length, skippedCount: skippedCount, errorCount: errorCount, warningCount: warningCount, skipped: skipped, errors: errors, warnings: warnings, generatedCount: generatedCount };
+    const res = { status: 'success', table: table, dryRun: dryRun, replace: replace, total: rowsIn.length, created: outRows.length, update: update, updated: edits.length, changes: changes, sameCount: sameCount, skippedCount: skippedCount, errorCount: errorCount, warningCount: warningCount, skipped: skipped, errors: errors, warnings: warnings, generatedCount: generatedCount };
     if (!dryRun && generated.length > 0) res.generatedPasswords = generated; // แสดงครั้งเดียวหลังนำเข้า — ไม่เก็บไว้ที่ใด
     return res;
   } catch (e) {
@@ -2888,13 +3009,13 @@ function branchStaffMsg_(ss, want, what) {
   const staff = getTableDataAsJson_(ss.getSheetByName("Members"), true).filter(m => want[cellText_(m['Branch Code'])]).map(m => cellText_(m.Username));
   return staff.length ? what + "ไม่ได้ ยังมีผู้ใช้งาน " + staff.length + " บัญชีผูกอยู่: " + staff.slice(0, 5).join(', ') + (staff.length > 5 ? ' ...' : '') + " กรุณาย้ายผู้ใช้งานไปสาขาอื่นก่อน" : '';
 }
-// ก่อนลบสาขา: codes = รหัสที่จะไม่เหลือแถวในชีต Branches แล้ว (รหัสเดียวมีได้หลายแถว แถวละช่องทาง)
+// ก่อนลบสาขา หรือเปลี่ยนรหัสสาขา (renaming): codes = รหัสที่จะไม่เหลือแถวในชีต Branches แล้ว (รหัสเดียวมีได้หลายแถว แถวละช่องทาง)
 // มีพนักงานผูกอยู่ = error; มีใบจองเก่า = status 'confirm' ให้หน้าเว็บถามก่อน แล้วส่ง confirmed:true มาอีกครั้ง; ไม่มีอะไรติด = null
-function branchDeleteBlock_(ss, codes, confirmed) {
+function branchDeleteBlock_(ss, codes, confirmed, renaming) {
   if (!codes.length) return null;
   const want = {};
   codes.forEach(c => { want[c] = true; });
-  const staffMsg = branchStaffMsg_(ss, want, "ลบสาขา");
+  const staffMsg = branchStaffMsg_(ss, want, renaming ? "เปลี่ยนรหัสสาขา" : "ลบสาขา");
   if (staffMsg) return { status: 'error', message: staffMsg };
   if (confirmed) return null;
   const os = ss.getSheetByName("Orders");
@@ -2904,10 +3025,10 @@ function branchDeleteBlock_(ss, codes, confirmed) {
   const n = os.getLastRow() - 1, ids = os.getRange(2, idI + 1, n, 1).getDisplayValues(), brs = os.getRange(2, brI + 1, n, 1).getDisplayValues(), seen = {};
   for (let i = 0; i < n; i++) if (want[cellText_(brs[i][0])]) seen[cellText_(ids[i][0])] = true;
   const orderCount = Object.keys(seen).length;
-  return orderCount ? { status: 'confirm', orderCount: orderCount, message: "สาขาที่จะลบมีใบจองเดิม " + orderCount + " ใบ ใบจองจะยังอยู่ แต่รายงานจะไม่พบชื่อและแอเรียของสาขานี้" } : null;
+  return orderCount ? { status: 'confirm', orderCount: orderCount, message: (renaming ? "รหัสสาขาเดิมมีใบจอง " + orderCount + " ใบ ใบจองจะยังใช้รหัสเดิม" : "สาขาที่จะลบมีใบจองเดิม " + orderCount + " ใบ ใบจองจะยังอยู่") + " แต่รายงานจะไม่พบชื่อและแอเรียของใบจองเหล่านั้น" } : null;
 }
 
-function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
+function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -2935,8 +3056,8 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
       if (newId !== origId && data.some((r, i) => i > 0 && cellText_(r[idIndex]) === newId)) throw new Error("เปลี่ยน " + idField + " เป็น \"" + newId + "\" ไม่ได้ เพราะมีรายการอื่นใช้อยู่แล้ว");
       // เปลี่ยนรหัสสาขาที่ยังมีพนักงาน = พนักงานหลุดจากสาขา (Members อ้างรหัสเดิม) — ห้ามเหมือนการลบ เว้นแต่รหัสเดิมยังเหลือแถวอื่น (อีกช่องทาง)
       if (tableName === 'Branches' && newId !== origId && data.filter((r, i) => i > 0 && cellText_(r[idIndex]) === origId).length === 1) {
-        const staffMsg = branchStaffMsg_(ss, { [origId]: true }, "เปลี่ยนรหัสสาขา");
-        if (staffMsg) throw new Error(staffMsg);
+        const block = branchDeleteBlock_(ss, [origId], confirmed, true);
+        if (block) return block;
       }
     } else if (newId) {
       if (data.some((r, i) => i > 0 && cellText_(r[idIndex]) === newId)) throw new Error("มีรายการที่ใช้ " + idField + " \"" + newId + "\" อยู่แล้ว — หากต้องการแก้ไขรายการเดิม กรุณากดปุ่มแก้ไขที่รายการนั้นแทน");

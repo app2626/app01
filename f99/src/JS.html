@@ -1996,81 +1996,9 @@ window.app = {
         case 'banners': case 'news': case 'newscats':
           window.app.cms.open(hash);
           break;
-        case 'products': 
-          window.app.grid.init('Products', 'SKU', [
-            { key: 'SKU', label: 'SKU', type: 'text' }, 
-            { key: 'Product Name', label: 'ชื่อสินค้า', type: 'text' },
-            { key: 'Model', label: 'รุ่น (Model)', type: 'text' },
-            { key: 'Marketing Model', label: 'ชื่อรุ่นทางการตลาด', type: 'text' },
-            { key: 'Product Group', label: 'กลุ่มสินค้า', type: 'text' },
-            { key: 'Capacity', label: 'ความจุ', type: 'text' }, 
-            { key: 'Color', label: 'สี', type: 'text' },
-            { key: 'Image URL', label: 'รูปสินค้า', type: 'text' }, 
-            { key: 'Price', label: 'ราคา', type: 'number' },
-            { key: 'Original Price', label: 'ราคาเดิม (เว้นว่างถ้าไม่ลดราคา)', type: 'number' },
-            { key: 'Stock', label: 'สต็อก', type: 'number' },
-            { key: 'Unit', label: 'หน่วย', type: 'text' },
-            { key: 'Category', label: 'หมวดหมู่', type: 'select', options: ['โมบาย', 'แท็บเล็ต', 'อุปกรณ์เสริม', 'สมาร์ทวอทช์', 'หูฟัง', 'ของแถมแบรนด์', 'ของแถมช่องทาง'] },
-            { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] },
-            { key: 'Channel', label: 'ช่องทางที่ขาย', type: 'multi_select_channel' },
-            { key: 'Display', label: 'หน้าจอ (Display)', type: 'text' },
-            { key: 'Processor', label: 'ชิปประมวลผล (Processor)', type: 'text' },
-            { key: 'RAM', label: 'หน่วยความจำ (RAM)', type: 'text' },
-            { key: 'Rear Camera', label: 'กล้องหลัง (Rear Camera)', type: 'text' },
-            { key: 'Front Camera', label: 'กล้องหน้า (Front Camera)', type: 'text' },
-            { key: 'Battery', label: 'แบตเตอรี่ (Battery)', type: 'text' },
-            { key: 'OS', label: 'ระบบปฏิบัติการ (OS)', type: 'text' },
-            { key: 'Connectivity', label: 'การเชื่อมต่อ (Connectivity)', type: 'text' },
-            { key: 'Warranty', label: 'การรับประกัน (Warranty)', type: 'text' },
-            { key: 'Launch Date', label: 'วันเปิดตัว (Launch Date)', type: 'text' }
-          ]); break;
-        case 'autopromotions':
-          // ดรอปดาวน์หมวดหมู่: รวมหมวดที่รู้จัก (ตรงกับ Category ของ Products) + หมวดเดิมที่เคยบันทึกไว้ในชีตนี้อยู่แล้ว (เผื่อพิมพ์ค่าอื่นไว้ก่อนหน้า)
-          // กันปัญหา select เด้งไปเลือกตัวเลือกแรกเงียบๆ ตอนเปิดฟอร์มแก้ไขแถวที่มีค่าไม่ตรงกับลิสต์ที่รู้จัก
-          var apKnownCats = ['โมบาย', 'แท็บเล็ต', 'อุปกรณ์เสริม', 'สมาร์ทวอทช์', 'หูฟัง', 'ของแถมแบรนด์', 'ของแถมช่องทาง'];
-          var apExisting = window.app.globalData.autoPromotions || [];
-          var apCatOptions = Array.from(new Set([
-            ...apKnownCats,
-            ...apExisting.map(r => (r['Buy Category'] || '').toString().trim()),
-            ...apExisting.map(r => (r['Get Discount Category'] || '').toString().trim())
-          ].filter(Boolean)));
-          // idField ต้องเป็น Rule ID (ไม่ซ้ำ) — เดิมใช้ Buy Category ซึ่งหลายกติกาซ้ำกันได้ ทำให้แก้/ลบโดนแถวแรกที่ตรงแทนแถวที่เลือก
-          window.app.grid.init('AutoPromotions', 'Rule ID', [
-            { key: 'Rule ID', label: 'รหัสกติกา (สร้างอัตโนมัติ เช่น AP-001)', type: 'text' },
-            { key: 'Buy Category', label: 'หมวดหมู่สินค้าที่ซื้อ', type: 'select', options: apCatOptions },
-            { key: 'Get Discount Category', label: 'หมวดหมู่สินค้าที่ได้ส่วนลด', type: 'select', options: apCatOptions },
-            { key: 'Discount Percent', label: 'เปอร์เซ็นต์ส่วนลด (%)', type: 'number' },
-            { key: 'Message Suggest', label: 'ข้อความเชียร์ขาย (แสดงก่อนลูกค้าได้ส่วนลด)', type: 'text', hint: 'พิมพ์ข้อความธรรมดาได้เลย ต้องการตัวหนาให้ครอบด้วย <b>...</b>' },
-            { key: 'Message Apply', label: 'ข้อความเมื่อได้รับส่วนลดแล้ว', type: 'text', hint: 'พิมพ์ข้อความธรรมดาได้เลย ต้องการตัวหนาให้ครอบด้วย <b>...</b>' },
-            { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] },
-            { key: 'Channel', label: 'ช่องทางที่ร่วมรายการ (เว้นว่าง = ทุกช่องทาง)', type: 'multi_select_channel' }
-          ], window.app.user.Role === 'Manager'); break; // Manager: อ่านได้ แก้ไม่ได้ (backend เป็น Admin-only)
-        case 'giftmappings': 
-          window.app.grid.init('GiftMappings', 'Mapping ID', [
-            { key: 'Mapping ID', label: 'รหัสเงื่อนไข (สร้างอัตโนมัติ เช่น GM-001)', type: 'text' },
-            { key: 'Target Mobile (SKU or Group)', label: 'ใช้กับสินค้า (รุ่น / กลุ่มสินค้า / SKU หรือ * = ทุกรุ่น)', type: 'text' }, 
-            { key: 'Channel', label: 'ช่องทางการขาย', type: 'multi_select_channel' }, 
-            { key: 'Brand Gifts', label: 'ของแถมแบรนด์', type: 'multi_select_brand_gifts' }, 
-            { key: 'Channel Gifts', label: 'ของแถมช่องทาง ชุดที่ 1', type: 'multi_select_channel_gifts' },
-            { key: 'Channel Gifts 2', label: 'ของแถมช่องทาง ชุดที่ 2 (ลูกค้าเลือกรับได้ชุดเดียว)', type: 'multi_select_channel_gifts', fold: true },
-            { key: 'Channel Gifts 3', label: 'ของแถมช่องทาง ชุดที่ 3', type: 'multi_select_channel_gifts', fold: true },
-            { key: 'Status', label: 'สถานะการใช้', type: 'select', options: ['เปิด', 'ปิด'] }
-        ], window.app.user.Role === 'Manager'); break; // Manager: อ่านได้ แก้ไม่ได้ (backend เป็น Admin-only)
-        case 'interests': window.app.grid.init('Interests', 'Interest Name', [{ key: 'Interest Name', label: 'ความสนใจ', type: 'text' }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]); break;
-        case 'branches': window.app.grid.init('Branches', 'Branch Code', [{ key: 'Channel', label: 'ช่องทางขาย (เลือกจากรายการ หรือพิมพ์ชื่อช่องทางใหม่ได้เลย)', type: 'suggest', options: window.app.channelNames() }, { key: 'Branch Code', label: 'รหัสสาขา', type: 'text' }, { key: 'Branch Name', label: 'ชื่อสาขา', type: 'text' }, { key: 'Area', label: 'แอเรีย (Area)', type: 'suggest', fold: true }, { key: 'Mall', label: 'ห้าง (Mall)', type: 'suggest', fold: true }, { key: 'Region', label: 'ภาค (Region)', type: 'suggest', fold: true }, { key: 'Province', label: 'จังหวัด', type: 'suggest', fold: true }, { key: 'Type Name', label: 'ประเภทสาขา', type: 'suggest', fold: true }]); break;
-        case 'channels': window.app.grid.init('Channels', 'Channel ID', [{ key: 'Channel ID', label: 'รหัสช่องทาง (สร้างอัตโนมัติ เช่น CH-01)', type: 'text' }, { key: 'Channel Name', label: 'ชื่อช่องทาง', type: 'text' }, { key: 'Description', label: 'คำอธิบาย', type: 'text' }]); break;
-        case 'members': window.app.grid.init('Members', 'Username', [
-            { key: 'Username', label: 'ชื่อผู้ใช้ (Username)', type: 'text' }, 
-            { key: 'Password', label: 'รหัสผ่าน (เว้นว่างถ้าไม่เปลี่ยน · ตั้งใหม่อย่างน้อย 8 ตัวอักษร)', type: 'password' }, 
-            { key: 'Role', label: 'บทบาท', type: 'select', options: [{ value: 'Sales', label: 'Sales - พนักงานขาย (เห็นเฉพาะสาขาตัวเอง)' }, { value: 'Manager', label: 'Manager - ผู้จัดการ (เห็นทุกสาขา ดูรายงานได้)' }, { value: 'Admin', label: 'Admin - ผู้ดูแลระบบ (ทำได้ทุกอย่าง)' }] }, 
-            { key: 'Name', label: 'ชื่อ-สกุล', type: 'text' }, 
-            { key: 'Branch Code', label: 'สาขา', type: 'select', options: window.app.branchOptions() },
-            { key: 'Accessible Menus', label: 'เมนูที่เข้าได้ (ไม่ติ๊กเลย = ตามบทบาท)', type: 'multi_select_menu' }
-        ]); break;
-        case 'promotions': window.app.grid.init('Promotions', 'Promo ID', [{ key: 'Promo ID', label: 'รหัสโปรโมชัน (สร้างอัตโนมัติ เช่น P-001)', type: 'text' }, { key: 'Promo Name', label: 'ชื่อโปรโมชัน', type: 'text' }, { key: 'Discount Type', label: 'ประเภทส่วนลด', type: 'select', options: [{ value: 'Fixed', label: 'ลดเป็นบาท' }, { value: 'Percent', label: 'ลดเป็นเปอร์เซ็นต์ (%)' }] }, { key: 'Value', label: 'มูลค่า (บาท หรือ %)', type: 'number' }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]); break;
-        case 'coupons': window.app.grid.init('Coupons', 'Code', [{ key: 'Code', label: 'โค้ดคูปอง (เช่น NEWYEAR500)', type: 'text' }, { key: 'Description', label: 'รายละเอียด', type: 'text' }, { key: 'Discount Type', label: 'ประเภทส่วนลด', type: 'select', options: [{ value: 'Fixed', label: 'ลดเป็นบาท' }, { value: 'Percent', label: 'ลดเป็นเปอร์เซ็นต์ (%)' }] }, { key: 'Value', label: 'มูลค่า (บาท หรือ %)', type: 'number' }, { key: 'Min Spend', label: 'ยอดซื้อขั้นต่ำ', type: 'number' }, { key: 'Max Uses', label: 'ใช้ได้สูงสุด (0 = ไม่จำกัด)', type: 'number' }, { key: 'Used Count', label: 'ใช้ไปแล้ว', type: 'number' }, { key: 'Start Date', label: 'วันเริ่มใช้ (เว้นว่าง = ใช้ได้ทันที)', type: 'date' }, { key: 'Expiry Date', label: 'วันหมดอายุ (เว้นว่าง = ไม่หมดอายุ)', type: 'date' }, { key: 'Show On Store', label: 'แสดงโค้ดหน้าร้าน (หน้าโปรโมชั่นทั้งหมด)', type: 'select', options: ['ปิด', 'เปิด'] }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]); break;
-        case 'inventorylog': window.app.grid.init('InventoryLog', 'Log ID', [{ key: 'Log ID', label: 'รหัสบันทึก', type: 'readonly' }, { key: 'Timestamp', label: 'วันเวลา', type: 'readonly' }, { key: 'SKU', label: 'SKU', type: 'readonly' }, { key: 'Action', label: 'การทำรายการ', type: 'readonly' }, { key: 'Qty', label: 'จำนวน', type: 'readonly' }, { key: 'Branch Code', label: 'สาขา', type: 'readonly' }, { key: 'User', label: 'ผู้ใช้', type: 'readonly' }], true); break;
-        case 'auditlog': window.app.grid.init('AuditLog', 'Log ID', [{ key: 'Log ID', label: 'รหัสบันทึก', type: 'readonly' }, { key: 'Timestamp', label: 'วันเวลา', type: 'readonly' }, { key: 'User', label: 'ผู้ใช้', type: 'readonly' }, { key: 'Action', label: 'การทำรายการ', type: 'readonly' }, { key: 'Details', label: 'รายละเอียด', type: 'readonly' }], true); break;
+        case 'products': case 'autopromotions': case 'giftmappings': case 'interests': case 'branches': case 'channels':
+        case 'members': case 'promotions': case 'coupons': case 'inventorylog': case 'auditlog':
+          window.app.grid.init.apply(window.app.grid, window.app.gridDef(hash)); break;
         case 'invoice': 
             const tInv = document.getElementById('tmpl-invoice');
             if(tInv) {
@@ -2084,6 +2012,89 @@ window.app = {
       console.error(err);
       window.app.alertError('ข้อผิดพลาดระบบ', err.message);
     }
+  },
+
+  // นิยามตารางของแต่ละหน้า: [ชื่อชีต, คอลัมน์รหัส, คอลัมน์ในตาราง/ฟอร์ม, อ่านอย่างเดียว]
+  // ใช้ทั้งหน้าตาราง (route) และฟอร์มที่เปิดจากหน้า "เริ่มต้นใช้งาน" (setupGuide.add)
+  gridDef: function(id) {
+    switch (id) {
+    case 'products': 
+      return ['Products', 'SKU', [
+        { key: 'SKU', label: 'SKU', type: 'text' }, 
+        { key: 'Product Name', label: 'ชื่อสินค้า', type: 'text' },
+        { key: 'Model', label: 'รุ่น (Model)', type: 'text' },
+        { key: 'Marketing Model', label: 'ชื่อรุ่นทางการตลาด', type: 'text' },
+        { key: 'Product Group', label: 'กลุ่มสินค้า', type: 'text' },
+        { key: 'Capacity', label: 'ความจุ', type: 'text' }, 
+        { key: 'Color', label: 'สี', type: 'text' },
+        { key: 'Image URL', label: 'รูปสินค้า', type: 'text' }, 
+        { key: 'Price', label: 'ราคา', type: 'number' },
+        { key: 'Original Price', label: 'ราคาเดิม (เว้นว่างถ้าไม่ลดราคา)', type: 'number' },
+        { key: 'Stock', label: 'สต็อก', type: 'number' },
+        { key: 'Unit', label: 'หน่วย', type: 'text' },
+        { key: 'Category', label: 'หมวดหมู่', type: 'select', options: ['โมบาย', 'แท็บเล็ต', 'อุปกรณ์เสริม', 'สมาร์ทวอทช์', 'หูฟัง', 'ของแถมแบรนด์', 'ของแถมช่องทาง'] },
+        { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] },
+        { key: 'Channel', label: 'ช่องทางที่ขาย', type: 'multi_select_channel' },
+        { key: 'Display', label: 'หน้าจอ (Display)', type: 'text' },
+        { key: 'Processor', label: 'ชิปประมวลผล (Processor)', type: 'text' },
+        { key: 'RAM', label: 'หน่วยความจำ (RAM)', type: 'text' },
+        { key: 'Rear Camera', label: 'กล้องหลัง (Rear Camera)', type: 'text' },
+        { key: 'Front Camera', label: 'กล้องหน้า (Front Camera)', type: 'text' },
+        { key: 'Battery', label: 'แบตเตอรี่ (Battery)', type: 'text' },
+        { key: 'OS', label: 'ระบบปฏิบัติการ (OS)', type: 'text' },
+        { key: 'Connectivity', label: 'การเชื่อมต่อ (Connectivity)', type: 'text' },
+        { key: 'Warranty', label: 'การรับประกัน (Warranty)', type: 'text' },
+        { key: 'Launch Date', label: 'วันเปิดตัว (Launch Date)', type: 'text' }
+      ]];
+    case 'autopromotions':
+      // ดรอปดาวน์หมวดหมู่: รวมหมวดที่รู้จัก (ตรงกับ Category ของ Products) + หมวดเดิมที่เคยบันทึกไว้ในชีตนี้อยู่แล้ว (เผื่อพิมพ์ค่าอื่นไว้ก่อนหน้า)
+      // กันปัญหา select เด้งไปเลือกตัวเลือกแรกเงียบๆ ตอนเปิดฟอร์มแก้ไขแถวที่มีค่าไม่ตรงกับลิสต์ที่รู้จัก
+      var apKnownCats = ['โมบาย', 'แท็บเล็ต', 'อุปกรณ์เสริม', 'สมาร์ทวอทช์', 'หูฟัง', 'ของแถมแบรนด์', 'ของแถมช่องทาง'];
+      var apExisting = window.app.globalData.autoPromotions || [];
+      var apCatOptions = Array.from(new Set([
+        ...apKnownCats,
+        ...apExisting.map(r => (r['Buy Category'] || '').toString().trim()),
+        ...apExisting.map(r => (r['Get Discount Category'] || '').toString().trim())
+      ].filter(Boolean)));
+      // idField ต้องเป็น Rule ID (ไม่ซ้ำ) — เดิมใช้ Buy Category ซึ่งหลายกติกาซ้ำกันได้ ทำให้แก้/ลบโดนแถวแรกที่ตรงแทนแถวที่เลือก
+      return ['AutoPromotions', 'Rule ID', [
+        { key: 'Rule ID', label: 'รหัสกติกา (สร้างอัตโนมัติ เช่น AP-001)', type: 'text' },
+        { key: 'Buy Category', label: 'หมวดหมู่สินค้าที่ซื้อ', type: 'select', options: apCatOptions },
+        { key: 'Get Discount Category', label: 'หมวดหมู่สินค้าที่ได้ส่วนลด', type: 'select', options: apCatOptions },
+        { key: 'Discount Percent', label: 'เปอร์เซ็นต์ส่วนลด (%)', type: 'number' },
+        { key: 'Message Suggest', label: 'ข้อความเชียร์ขาย (แสดงก่อนลูกค้าได้ส่วนลด)', type: 'text', hint: 'พิมพ์ข้อความธรรมดาได้เลย ต้องการตัวหนาให้ครอบด้วย <b>...</b>' },
+        { key: 'Message Apply', label: 'ข้อความเมื่อได้รับส่วนลดแล้ว', type: 'text', hint: 'พิมพ์ข้อความธรรมดาได้เลย ต้องการตัวหนาให้ครอบด้วย <b>...</b>' },
+        { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] },
+        { key: 'Channel', label: 'ช่องทางที่ร่วมรายการ (เว้นว่าง = ทุกช่องทาง)', type: 'multi_select_channel' }
+      ], window.app.user.Role === 'Manager']; // Manager: อ่านได้ แก้ไม่ได้ (backend เป็น Admin-only)
+    case 'giftmappings': 
+      return ['GiftMappings', 'Mapping ID', [
+        { key: 'Mapping ID', label: 'รหัสเงื่อนไข (สร้างอัตโนมัติ เช่น GM-001)', type: 'text' },
+        { key: 'Target Mobile (SKU or Group)', label: 'ใช้กับสินค้า (รุ่น / กลุ่มสินค้า / SKU หรือ * = ทุกรุ่น)', type: 'text' }, 
+        { key: 'Channel', label: 'ช่องทางการขาย', type: 'multi_select_channel' }, 
+        { key: 'Brand Gifts', label: 'ของแถมแบรนด์', type: 'multi_select_brand_gifts' }, 
+        { key: 'Channel Gifts', label: 'ของแถมช่องทาง ชุดที่ 1', type: 'multi_select_channel_gifts' },
+        { key: 'Channel Gifts 2', label: 'ของแถมช่องทาง ชุดที่ 2 (ลูกค้าเลือกรับได้ชุดเดียว)', type: 'multi_select_channel_gifts', fold: true },
+        { key: 'Channel Gifts 3', label: 'ของแถมช่องทาง ชุดที่ 3', type: 'multi_select_channel_gifts', fold: true },
+        { key: 'Status', label: 'สถานะการใช้', type: 'select', options: ['เปิด', 'ปิด'] }
+    ], window.app.user.Role === 'Manager']; // Manager: อ่านได้ แก้ไม่ได้ (backend เป็น Admin-only)
+    case 'interests': return ['Interests', 'Interest Name', [{ key: 'Interest Name', label: 'ความสนใจ', type: 'text' }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]];
+    case 'branches': return ['Branches', 'Branch Code', [{ key: 'Channel', label: 'ช่องทางขาย (เลือกจากรายการ หรือพิมพ์ชื่อช่องทางใหม่ได้เลย)', type: 'suggest', options: window.app.channelNames() }, { key: 'Branch Code', label: 'รหัสสาขา', type: 'text' }, { key: 'Branch Name', label: 'ชื่อสาขา', type: 'text' }, { key: 'Area', label: 'แอเรีย (Area)', type: 'suggest', fold: true }, { key: 'Mall', label: 'ห้าง (Mall)', type: 'suggest', fold: true }, { key: 'Region', label: 'ภาค (Region)', type: 'suggest', fold: true }, { key: 'Province', label: 'จังหวัด', type: 'suggest', fold: true }, { key: 'Type Name', label: 'ประเภทสาขา', type: 'suggest', fold: true }]];
+    case 'channels': return ['Channels', 'Channel ID', [{ key: 'Channel ID', label: 'รหัสช่องทาง (สร้างอัตโนมัติ เช่น CH-01)', type: 'text' }, { key: 'Channel Name', label: 'ชื่อช่องทาง', type: 'text' }, { key: 'Description', label: 'คำอธิบาย', type: 'text' }]];
+    case 'members': return ['Members', 'Username', [
+        { key: 'Username', label: 'ชื่อผู้ใช้ (Username)', type: 'text' }, 
+        { key: 'Password', label: 'รหัสผ่าน (เว้นว่างถ้าไม่เปลี่ยน · ตั้งใหม่อย่างน้อย 8 ตัวอักษร)', type: 'password' }, 
+        { key: 'Role', label: 'บทบาท', type: 'select', options: [{ value: 'Sales', label: 'Sales - พนักงานขาย (เห็นเฉพาะสาขาตัวเอง)' }, { value: 'Manager', label: 'Manager - ผู้จัดการ (เห็นทุกสาขา ดูรายงานได้)' }, { value: 'Admin', label: 'Admin - ผู้ดูแลระบบ (ทำได้ทุกอย่าง)' }] }, 
+        { key: 'Name', label: 'ชื่อ-สกุล', type: 'text' }, 
+        { key: 'Branch Code', label: 'สาขา', type: 'select', options: window.app.branchOptions() },
+        { key: 'Accessible Menus', label: 'เมนูที่เข้าได้ (ไม่ติ๊กเลย = ตามบทบาท)', type: 'multi_select_menu' }
+    ]];
+    case 'promotions': return ['Promotions', 'Promo ID', [{ key: 'Promo ID', label: 'รหัสโปรโมชัน (สร้างอัตโนมัติ เช่น P-001)', type: 'text' }, { key: 'Promo Name', label: 'ชื่อโปรโมชัน', type: 'text' }, { key: 'Discount Type', label: 'ประเภทส่วนลด', type: 'select', options: [{ value: 'Fixed', label: 'ลดเป็นบาท' }, { value: 'Percent', label: 'ลดเป็นเปอร์เซ็นต์ (%)' }] }, { key: 'Value', label: 'มูลค่า (บาท หรือ %)', type: 'number' }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]];
+    case 'coupons': return ['Coupons', 'Code', [{ key: 'Code', label: 'โค้ดคูปอง (เช่น NEWYEAR500)', type: 'text' }, { key: 'Description', label: 'รายละเอียด', type: 'text' }, { key: 'Discount Type', label: 'ประเภทส่วนลด', type: 'select', options: [{ value: 'Fixed', label: 'ลดเป็นบาท' }, { value: 'Percent', label: 'ลดเป็นเปอร์เซ็นต์ (%)' }] }, { key: 'Value', label: 'มูลค่า (บาท หรือ %)', type: 'number' }, { key: 'Min Spend', label: 'ยอดซื้อขั้นต่ำ', type: 'number' }, { key: 'Max Uses', label: 'ใช้ได้สูงสุด (0 = ไม่จำกัด)', type: 'number' }, { key: 'Used Count', label: 'ใช้ไปแล้ว', type: 'number' }, { key: 'Start Date', label: 'วันเริ่มใช้ (เว้นว่าง = ใช้ได้ทันที)', type: 'date' }, { key: 'Expiry Date', label: 'วันหมดอายุ (เว้นว่าง = ไม่หมดอายุ)', type: 'date' }, { key: 'Show On Store', label: 'แสดงโค้ดหน้าร้าน (หน้าโปรโมชั่นทั้งหมด)', type: 'select', options: ['ปิด', 'เปิด'] }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]];
+    case 'inventorylog': return ['InventoryLog', 'Log ID', [{ key: 'Log ID', label: 'รหัสบันทึก', type: 'readonly' }, { key: 'Timestamp', label: 'วันเวลา', type: 'readonly' }, { key: 'SKU', label: 'SKU', type: 'readonly' }, { key: 'Action', label: 'การทำรายการ', type: 'readonly' }, { key: 'Qty', label: 'จำนวน', type: 'readonly' }, { key: 'Branch Code', label: 'สาขา', type: 'readonly' }, { key: 'User', label: 'ผู้ใช้', type: 'readonly' }], true];
+    case 'auditlog': return ['AuditLog', 'Log ID', [{ key: 'Log ID', label: 'รหัสบันทึก', type: 'readonly' }, { key: 'Timestamp', label: 'วันเวลา', type: 'readonly' }, { key: 'User', label: 'ผู้ใช้', type: 'readonly' }, { key: 'Action', label: 'การทำรายการ', type: 'readonly' }, { key: 'Details', label: 'รายละเอียด', type: 'readonly' }], true];
+    }
+    return null;
   },
 
   // ตารางละเอียดของ Orders (ทุกคอลัมน์ ทุกแถว — แก้รายละเอียด / ลบ / ส่งออก CSV) เรียกจาก window.app.orders.showTable

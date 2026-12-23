@@ -1,17 +1,39 @@
 <script>
 // หน้า "เริ่มต้นใช้งาน" (#setupguide, Admin เท่านั้น) — เรียงขั้นตอนตั้งค่าตามลำดับที่ต้องทำจริง:
-// ช่องทางขาย -> สาขา -> ผู้ใช้งาน -> สินค้า -> ของแถม/โปรโมชั่น -> ช่วงเวลารับจอง -> หน้าตาร้าน -> ทดลองจอง
+// สาขา (พร้อมช่องทางขาย) -> ผู้ใช้งาน -> สินค้า -> ของแถม/โปรโมชั่น -> ช่วงเวลารับจอง -> หน้าตาร้าน -> ทดลองจอง
 // สถานะแต่ละขั้นมาจาก dashboard.setupItems() (รายการตรวจเดียวกับการ์ดบนแดชบอร์ด) + channelNames() — ไม่มีกติกาซ้ำที่นี่
 // ขั้น "ผู้ใช้งาน" ต้องถาม server (GET_TABLE Members) เพราะ GET_ALL_DATA ไม่ส่งรายชื่อสมาชิกมา
 // ข้อความที่มาจากชีต (ชื่อช่องทาง, รายละเอียดของรายการตรวจ) ผ่าน esc() ทุกจุด; ลิงก์เป็น #id ธรรมดา (ตัวดักคลิกใน init พาไปเอง)
+// ขั้นที่มี table: ปุ่ม "เพิ่มทีละรายการ" / "วางจาก Excel" เปิดฟอร์มเดียวกับหน้าตารางทับหน้านี้ (โครงฟอร์มคัดลอกจาก tmpl-datagrid ไว้ใน #sgForms)
 window.app.setupGuide = {
   staff: null,   // จำนวนผู้ใช้งานที่ไม่ใช่ Admin; null = ยังไม่รู้
   seq: 0,
 
   init: function() {
     this.staff = null;
+    const content = document.getElementById('page-content'); if (!content) return;
+    content.innerHTML = '<div id="sgView"></div><div id="sgForms"></div>';
+    const tmpl = document.getElementById('tmpl-datagrid'), forms = document.getElementById('sgForms');
+    ['formModal', 'productGroupModal'].forEach(id => { const el = tmpl && tmpl.content.getElementById(id); if (el) forms.appendChild(document.importNode(el, true)); });
     this.render();
     this.loadStaff();
+  },
+  // หลังบันทึกจากหน้านี้: คำนวณสถานะขั้นใหม่ (ตำแหน่งเลื่อนเดิม จึงยังอยู่ที่ขั้นเดิม)
+  refresh: function() { this.render(); this.loadStaff(); },
+
+  // เปิดฟอร์มเพิ่มของตารางนั้นทับหน้านี้ — โหลดรายการเดิมก่อน เพราะฟอร์มใช้ตรวจรหัสซ้ำและออกเลขอัตโนมัติ
+  add: async function(id) {
+    const def = window.app.gridDef(id), g = window.app.grid; if (!def) return;
+    window.app.showLoading();
+    try {
+      const res = await window.app.api('GET_TABLE', { tableName: def[0] });
+      window.app.hideLoading();
+      if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'โหลดข้อมูลไม่สำเร็จ');
+      if (window.app.currentRoute !== 'setupguide') return;
+      g.tableName = def[0]; g.idField = def[1]; g.columns = def[2]; g.isReadonly = false; g.selected = {};
+      g.dataList = res.data; g.filteredDataList = res.data;
+      g.handleAddClick();
+    } catch (e) { window.app.hideLoading(); window.app.alertError('เปิดฟอร์มไม่ได้', e.message); }
   },
 
   loadStaff: async function() {
@@ -34,13 +56,13 @@ window.app.setupGuide = {
     const ch = window.app.channelNames();
     const defs = [
       // ช่องทางขายไม่ใช่ขั้นแยกแล้ว (2026-12-15) — พิมพ์ชื่อช่องทางในฟอร์มสาขาได้เลย ไม่ต้องสร้างที่หน้าช่องทางขายก่อน
-      { id: 'branches', title: 'เพิ่มสาขาและช่องทางขาย', why: 'ลูกค้าและพนักงานเลือกสาขาตอนจอง แต่ละสาขาต้องมีช่องทางขาย (เช่น หน้าร้าน ออนไลน์) ซึ่งพิมพ์ในฟอร์มสาขาได้เลย ช่องทางใช้กำหนดว่าของแถมและโปรโมชั่นใดใช้กับสาขากลุ่มไหน', href: '#branches', btn: 'สาขา', checks: pick(['branches', 'branchChannel']),
+      { id: 'branches', title: 'เพิ่มสาขาและช่องทางขาย', why: 'ลูกค้าและพนักงานเลือกสาขาตอนจอง แต่ละสาขาต้องมีช่องทางขาย (เช่น หน้าร้าน ออนไลน์) ซึ่งพิมพ์ในฟอร์มสาขาได้เลย ช่องทางใช้กำหนดว่าของแถมและโปรโมชั่นใดใช้กับสาขากลุ่มไหน', href: '#branches', btn: 'สาขา', table: 'Branches', checks: pick(['branches', 'branchChannel']),
         doneText: ch.length ? 'ช่องทางขาย: ' + ch.slice(0, 4).join(', ') + (ch.length > 4 ? ' ...' : '') : '' },
-      { id: 'members', title: 'เพิ่มผู้ใช้งานของพนักงาน', why: 'พนักงานขายล็อกอินด้วยบัญชีของตัวเองและเห็นเฉพาะสาขาที่กำหนด', href: '#members', btn: 'ผู้ใช้งาน',
+      { id: 'members', title: 'เพิ่มผู้ใช้งานของพนักงาน', why: 'พนักงานขายล็อกอินด้วยบัญชีของตัวเองและเห็นเฉพาะสาขาที่กำหนด', href: '#members', btn: 'ผู้ใช้งาน', table: 'Members',
         checks: this.staff === null ? [] : [{ id: 'staff', need: false, ok: this.staff > 0, title: 'เพิ่มบัญชีพนักงาน', detail: 'ตอนนี้มีแต่บัญชีผู้ดูแลระบบ', href: '#members' }],
         manual: this.staff === null, doneText: this.staff ? 'มีบัญชีพนักงาน ' + this.staff + ' บัญชี' : '' },
-      { id: 'products', title: 'เพิ่มสินค้า ราคา และรูป', why: 'สินค้าที่สถานะ เปิด และมีราคาเท่านั้นที่ขึ้นหน้าร้าน เพิ่มทีละรุ่นหรือนำเข้าจากไฟล์ CSV ได้', href: '#products', btn: 'สินค้า', checks: pick(['products', 'price', 'image']) },
-      { id: 'promos', title: 'ตั้งของแถมและโปรโมชั่น', why: 'กำหนดว่ารุ่นใดได้ของแถมอะไรในช่องทางไหน ข้ามได้ถ้ายังไม่มีของแถม', href: '#giftmappings', btn: 'ชุดของแถม', checks: pick(['gifts', 'orphanChannel']) },
+      { id: 'products', title: 'เพิ่มสินค้า ราคา และรูป', why: 'สินค้าที่สถานะ เปิด และมีราคาเท่านั้นที่ขึ้นหน้าร้าน เพิ่มทีละรุ่น หรือวางตารางจาก Excel ได้', href: '#products', btn: 'สินค้า', table: 'Products', checks: pick(['products', 'price', 'image']) },
+      { id: 'promos', title: 'ตั้งของแถมและโปรโมชั่น', why: 'กำหนดว่ารุ่นใดได้ของแถมอะไรในช่องทางไหน ข้ามได้ถ้ายังไม่มีของแถม', href: '#giftmappings', btn: 'ชุดของแถม', table: 'GiftMappings', checks: pick(['gifts', 'orphanChannel']) },
       { id: 'window', title: 'กำหนดช่วงเวลารับจอง', why: 'หน้าร้านรับจองเฉพาะช่วงวันเวลาที่ตั้งไว้ นอกช่วงนี้ปุ่มจองถูกปิด', href: '#bookingsettings', btn: 'ตั้งค่าการจอง', checks: pick(['window', 'windowEnded']) },
       { id: 'shop', title: 'ใส่โลโก้ ช่องทางติดต่อ และแบนเนอร์', why: 'ทำให้หน้าร้านดูเป็นร้านของคุณและลูกค้าติดต่อได้', href: '#ss_shop', btn: 'ตั้งค่าร้านค้า', checks: pick(['logo', 'contact', 'banner']) },
       { id: 'try', title: 'ทดลองจองหนึ่งรายการ', why: 'เปิดหน้าร้าน เลือกสินค้า แล้วจองจนได้เลขใบจอง เพื่อดูว่าของแถม ราคา และใบจองออกถูกต้อง ลบใบจองทดสอบได้ที่หน้ารายการใบจอง', href: '#pos', btn: 'เปิดหน้าร้าน', checks: [], manual: true }
@@ -54,7 +76,7 @@ window.app.setupGuide = {
   },
 
   render: function() {
-    const content = document.getElementById('page-content'); if (!content) return;
+    const content = document.getElementById('sgView'); if (!content) return;
     const esc = window.app.esc, steps = this.steps();
     const counted = steps.filter(s => s.state !== 'manual');
     const done = counted.filter(s => s.state === 'done').length;
@@ -78,7 +100,11 @@ window.app.setupGuide = {
       } else if (s.state === 'done' && s.doneText) {
         h += '<p class="sg-ok">' + esc(s.doneText) + '</p>';
       }
-      h += '</div><a class="cms-btn ' + (isCur ? 'cms-btn-green' : 'cms-btn-line') + ' sg-go" href="' + esc(s.href) + '">' + esc(s.btn) + ' <i class="fas fa-chevron-right" aria-hidden="true"></i></a></li>';
+      if (s.table) {
+        h += '<div class="sg-acts"><button type="button" class="cms-btn ' + (isCur ? 'cms-btn-green' : 'cms-btn-line') + '" onclick="window.app.setupGuide.add(\'' + s.href.slice(1) + '\')"><i class="fas fa-plus" aria-hidden="true"></i> เพิ่มทีละรายการ</button>'
+          + '<button type="button" class="cms-btn cms-btn-line" onclick="window.app.importer.open(\'' + s.table + '\')"><i class="fas fa-paste" aria-hidden="true"></i> วางจาก Excel</button></div>';
+      }
+      h += '</div><a class="cms-btn ' + (isCur && !s.table ? 'cms-btn-green' : 'cms-btn-line') + ' sg-go" href="' + esc(s.href) + '">' + esc(s.btn) + ' <i class="fas fa-chevron-right" aria-hidden="true"></i></a></li>';
     });
     h += '</ol></div>';
     content.innerHTML = h;

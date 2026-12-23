@@ -7,7 +7,7 @@ if (!process.env.CLIENT_PART) {
     const c = spawn(process.execPath, [__filename], { env: Object.assign({}, process.env, { CLIENT_PART: String(n) }) }); let out = '';
     c.stdout.on('data', d => (out += d)); c.stderr.on('data', d => (out += d)); c.on('close', code => done({ out, code }));
   });
-  Promise.all([1, 2, 3, 4].map(run)).then(rs => {
+  Promise.all([1, 2, 3, 4, 5].map(run)).then(rs => {
     let p = 0, f = 0, errs = 0, broken = 0;
     rs.forEach((r, i) => {
       console.log('---- part ' + (i + 1) + '\n' + r.out.trim());
@@ -88,7 +88,7 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const waitFor = async (expr, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await ev(expr)) return true; } catch (e) {} await sleep(100); } throw new Error('timeout waiting: ' + expr); };
 
-// แบ่งชุดเทสต์เป็น 4 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
+// แบ่งชุดเทสต์เป็น 5 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
 let pass = 0, fail = 0; const fails = []; let curPart = 1;
 const section = (name, part) => { curPart = part; if (inPart()) console.log('== ' + name); };
 const inPart = () => !PART || PART === curPart;
@@ -1451,6 +1451,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.app.systemSettings.showTab('bookingsettings');true"); await sleep(1000);
     eq(await ev("JSON.stringify([!!document.getElementById('reserveStartInput'),!!document.getElementById('webhookUrlInput'),/ล้างแคช/.test(document.getElementById('ssTabContent').textContent)])"), '[true,false,false]');
   });
+  section('SETUP GUIDE / PASTE FROM EXCEL / FORMS', 5);
   await T('setup guide: seven ordered steps (channels are typed in the branch form, no separate step), the first unfinished required step is highlighted, staff count comes from the server, Admin only', async () => {
     await ev("window.location.hash='#setupguide';true"); await sleep(1600);
     const read = "JSON.stringify([...document.querySelectorAll('.sg-step')].map(e=>e.getAttribute('data-step')+':'+['done','todo','rec','manual'].find(c=>e.classList.contains(c))+(e.classList.contains('cur')?'*':'')))";
@@ -1460,14 +1461,61 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(/^members:(done|rec)$/.test(a[1]), 'members step must be resolved from GET_TABLE: ' + a[1]);
     await shot('admin-setup-guide');
     // no branches + no booking window -> branches is the current step (first required one), window is required too, summary says not ready
-    const b = JSON.parse(await ev("(()=>{const g=window.app.globalData,bk={b:g.branches,s:g.settings};g.branches=[];g.settings=Object.assign({},g.settings,{ReserveStart:'',ReserveEnd:''});window.app.setupGuide.render();const out={steps:JSON.parse(" + read + "),ready:document.getElementById('sgSummary').classList.contains('ready'),btn:document.querySelector('.sg-step.cur .sg-go').className,links:[...document.querySelectorAll('.sg-step[data-step=branches] .sg-miss a')].map(x=>x.getAttribute('href'))};g.branches=bk.b;g.settings=bk.s;window.app.setupGuide.render();return JSON.stringify(out)})()"));
+    const b = JSON.parse(await ev("(()=>{const g=window.app.globalData,bk={b:g.branches,s:g.settings};g.branches=[];g.settings=Object.assign({},g.settings,{ReserveStart:'',ReserveEnd:''});window.app.setupGuide.render();const out={steps:JSON.parse(" + read + "),ready:document.getElementById('sgSummary').classList.contains('ready'),btn:[...document.querySelectorAll('.sg-page .cms-btn-green')].map(x=>x.closest('.sg-step').dataset.step+':'+x.textContent.trim()).join('|'),links:[...document.querySelectorAll('.sg-step[data-step=branches] .sg-miss a')].map(x=>x.getAttribute('href'))};g.branches=bk.b;g.settings=bk.s;window.app.setupGuide.render();return JSON.stringify(out)})()"));
     ok(b.steps[0] === 'branches:todo*' && b.steps[4] === 'window:todo', 'states without branches/window: ' + b.steps.join(' '));
     eq(b.steps.filter(x => /\*$/.test(x)).length, 1, 'exactly one current step'); eq(b.ready, false);
-    ok(/cms-btn-green/.test(b.btn), 'current step carries the primary button'); ok(b.links.length >= 1 && b.links.every(h => h === '#branches'), 'missing items link to the page: ' + b.links.join('|'));
+    eq(b.btn, 'branches:เพิ่มทีละรายการ', 'only the current step carries the primary button'); ok(b.links.length >= 1 && b.links.every(h => h === '#branches'), 'missing items link to the page: ' + b.links.join('|'));
     // a non-Admin never gets the page, even with the * menu permission
     const acc = await ev("(()=>{const u=window.app.user,bk={r:u.Role,m:u['Accessible Menus']};const a=window.app.checkMenuAccess('setupguide',['Admin']);u.Role='Manager';u['Accessible Menus']='*';const m=window.app.checkMenuAccess('setupguide',['Admin']);u.Role=bk.r;u['Accessible Menus']=bk.m;return a+'|'+m})()");
     eq(acc, 'true|false');
     ok(await ev("!!document.getElementById('nav-desk-setupguide')"), 'menu item missing');
+  });
+  await T('setup guide: add one record and paste a table from Excel (Thai headers) without leaving the page; update shows old -> new', async () => {
+    const swal = "(Swal.getTitle()||{}).textContent+' | '+((Swal.getHtmlContainer()||{}).textContent||'')", vis = id => ev(`!!document.getElementById('${id}')&&!document.getElementById('${id}').classList.contains('hidden')`);
+    const drop = (t, v) => { const i = sheets[t].rows.findIndex(r => r.includes(v)); if (i > 0) sheets[t].rows.splice(i, 1); };
+    const brow = code => { const h = sheets.Branches.rows[0], r = sheets.Branches.rows.find(x => x[h.indexOf('Branch Code')] === code); return r && Object.fromEntries(h.map((k, i) => [k, r[i]])); };
+    const close = () => ev("window.Swal&&Swal.isVisible()&&Swal.close();true");
+    try {
+      await ev("window.location.hash='#dashboard';true"); await sleep(900); await ev("window.location.hash='#setupguide';true"); await sleep(1500);
+      eq(await ev("[...document.querySelectorAll('.sg-step')].filter(e=>e.querySelectorAll('.sg-acts button').length===2).map(e=>e.dataset.step).join()"), 'branches,members,products,promos');
+      await ev("document.querySelector('.sg-step[data-step=branches] .sg-acts button').click();true"); await sleep(1100);
+      ok(await vis('formModal'), 'branch form opens over the setup page');
+      await ev("(()=>{const v={'Channel':'Retail','Branch Code':'SG-1','Branch Name':'สาขาหน้าเริ่มต้น'};for(const k in v)document.getElementById('field_'+k).value=v[k];window.app.grid.saveForm();return true})()"); await sleep(2300);
+      ok(brow('SG-1'), 'saved: ' + await ev(swal)); eq(await ev("window.app.currentRoute+'|'+document.querySelectorAll('.sg-step').length"), 'setupguide|7', 'still on the setup page');
+      await close(); await sleep(300);
+      await ev("document.querySelectorAll('.sg-step[data-step=products] .sg-acts button')[0].click();true"); await sleep(1100);
+      ok(await vis('productGroupModal'), 'product form opens');
+      const f = JSON.parse(await ev("JSON.stringify({more:pgMore.open,specs:pgSpecs.open,req:['pgModel','pgCapacity','pgCategory','pgPrice','pgImageUrl','pgVariantRows'].every(i=>document.getElementById(i).offsetHeight>0),opt:['pgUnit','pgStatus','pgDisplay','pgMarketingModel'].every(i=>!!document.getElementById(i)&&!document.getElementById(i).checkVisibility()),ch:document.querySelectorAll('.pgChannelChk').length})"));
+      ok(!f.more && !f.specs && f.req && f.opt && f.ch > 0, JSON.stringify(f)); await shot('setup-product-form');
+      await ev("window.app.hideModal('productGroupModal');true");
+      // paste
+      const paste = async (text, upd) => { await ev("document.querySelectorAll('.sg-step[data-step=branches] .sg-acts button')[1].click();true"); await sleep(700); await ev(`(()=>{document.getElementById('impPaste').value=${JSON.stringify(text)};document.getElementById('impUpdate').checked=${!!upd};return true})()`); if (!upd) await shot('setup-paste'); await ev("Swal.clickConfirm();true"); await sleep(1200); return ev(swal); };
+      const tsv = 'รหัสสาขา\tชื่อสาขา\tช่องทางขาย\tจังหวัด\tผู้จัดการ\r\nSG-1\tชื่อใหม่\t\tเชียงใหม่\tเอ\r\n00099\t"สาขา\nสองบรรทัด"\tRetail\t\tบี\r\n';
+      const p1 = await paste(tsv, false);
+      ok(/เพิ่มสาขาใหม่ 1 รายการ/.test(p1) && /รหัสสาขา → Branch Code/.test(p1) && /ไม่ได้นำเข้าคอลัมน์: ผู้จัดการ/.test(p1) && /ข้าม/.test(p1) && !/แก้ไข 1/.test(p1), p1);
+      await close(); await sleep(300); ok(!brow('00099'), 'preview writes nothing');
+      const p2 = await paste(tsv, true); await shot('setup-paste-preview');
+      ok(/แก้ไข 1 รายการ/.test(p2) && /ชื่อสาขา: สาขาหน้าเริ่มต้น → ชื่อใหม่/.test(p2) && !/ช่องทางขาย: Retail/.test(p2), p2);
+      await ev("Swal.clickConfirm();true"); await sleep(1900);
+      ok(/นำเข้าสำเร็จ/.test(await ev(swal)), await ev(swal)); eq([brow('SG-1')['Branch Name'], brow('SG-1').Channel, brow('SG-1').Province], ['ชื่อใหม่', 'Retail', 'เชียงใหม่']); eq(brow('00099')['Branch Name'], 'สาขา\nสองบรรทัด');
+      eq(await ev("window.app.currentRoute"), 'setupguide'); await close(); await sleep(300);
+      ok(/ไม่พบหัวคอลัมน์/.test(await paste('B1\tx\r\nB2\ty', false)), 'header row missing'); await close(); await sleep(300);
+      // Excel copies 6.8" as it is; exact column names win over look-alike names
+      eq(JSON.parse(await ev(`JSON.stringify(window.app.importer.readRows('Products','คงเหลือ\\tSKU\\tหน้าจอ\\tStock\\n9\\tA\\t"6.8" OLED\\t1\\n8\\tB\\t6.1"\\t2').rows)`)), [{ SKU: 'A', Display: '"6.8" OLED', Stock: '1' }, { SKU: 'B', Display: '6.1"', Stock: '2' }]);
+    } finally { drop('Branches', 'SG-1'); drop('Branches', '00099'); ctx.CacheService.getScriptCache().remove('TABLE_Branches'); await close(); await ev("window.app.refreshGlobalData().then(()=>true)"); }
+  });
+  await T('renaming a branch that old orders use asks first; cancel returns to the form with the typed value', async () => {
+    const h = sheets.Orders.rows[0], n = sheets.Orders.rows.length, r = h.map(() => ''); r[h.indexOf('OrderID')] = 'SGO-1'; r[h.indexOf('Branch Code')] = 'SGR1';
+    sheets.Branches.rows.push(sheets.Branches.rows[0].map(k => ({ Channel: 'Retail', 'Branch Code': 'SGR1', 'Branch Name': 'rename me' })[k] || '')); sheets.Orders.rows.push(r); ctx.CacheService.getScriptCache().remove('TABLE_Branches');
+    const has = v => sheets.Branches.rows.some(x => x.includes(v));
+    try {
+      await ev("window.location.hash='#branches';true"); await sleep(1500);
+      await ev("(()=>{const g=window.app.grid;g.editForm(g.filteredDataList.findIndex(x=>x['Branch Code']==='SGR1'));document.getElementById('field_Branch Code').disabled=false;document.getElementById('field_Branch Code').value='SGR2';g.saveForm();return true})()"); await sleep(1200);
+      ok(/ใบจอง 1 ใบ/.test(await ev("(Swal.getHtmlContainer()||{}).textContent||''")), 'asks first'); ok(has('SGR1') && !has('SGR2'));
+      await ev("Swal.clickCancel();true"); await sleep(600);
+      eq(await ev("document.getElementById('formModal').classList.contains('hidden')+'|'+document.getElementById('field_Branch Code').value"), 'false|SGR2');
+      await ev("window.app.grid.saveForm();true"); await sleep(1200); await ev("Swal.clickConfirm();true"); await sleep(1800); ok(has('SGR2') && !has('SGR1'), 'renamed after confirming');
+    } finally { sheets.Orders.rows.length = n; ['SGR1', 'SGR2'].forEach(v => { const i = sheets.Branches.rows.findIndex(x => x.includes(v)); if (i > 0) sheets.Branches.rows.splice(i, 1); }); ctx.CacheService.getScriptCache().remove('TABLE_Branches'); await ev("window.Swal&&Swal.isVisible()&&Swal.close();true"); }
   });
   await T('forms: add forms open, fit the screen, close with the X button', async () => {
     await ev("window.location.hash='#channels';true"); await sleep(1400);
@@ -1506,7 +1554,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     const w = JSON.parse(await ev("JSON.stringify([document.documentElement.scrollWidth, window.innerWidth])")); ok(w[0] <= w[1] + 1, 'page overflow with product form open ' + w);
     await ev("window.Swal&&Swal.isVisible()&&Swal.close();document.querySelectorAll('[role=dialog]').forEach(d=>{if(!d.classList.contains('hidden')&&d.id)window.app.hideModal(d.id)});true"); await sleep(300);
   });
-  section('REGRESSIONS (category / target total / dashboard)', 2);
+  section('REGRESSIONS (category / target total / dashboard)', 5);
   curPhase = 'regress';
   await T('product form: editing a tablet keeps its category (option exists, unknown categories are added, never blanked)', async () => {
     const h = sheets.Products.rows[0], mi = h.indexOf('Model'), ci = h.indexOf('Category');
@@ -1591,7 +1639,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(await ev("!!document.getElementById('odBody') && !document.documentElement.classList.contains('sf-site')"), 'orders page not rendered');
     ok(await ev("(()=>{const a=document.createElement('a');a.href='#';document.body.appendChild(a);const e=new MouseEvent('click',{bubbles:true,cancelable:true});a.dispatchEvent(e);a.remove();return e.defaultPrevented===false})()"), 'a bare # link must be left alone');
   });
-  section('SALES USER', 2);
+  section('SALES USER', 5);
   curPhase = 'sales';
   await ev("window.app.logout ? window.app.logout() : (window.app.user=null,true)"); await sleep(600);
   await waitFor("!!document.getElementById('loginUsername')");
