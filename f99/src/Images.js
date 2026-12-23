@@ -89,26 +89,3 @@ function uploadImage_(payload, secureUser, ss) {
 
   return { status: 'success', url: 'https://drive.google.com/uc?export=view&id=' + file.getId() };
 }
-
-function cleanupImages_(secureUser, ss) {
-  if (!secureUser || secureUser.Role !== 'Admin') return { status: 'error', message: 'Permission Denied: Admin only' };
-  const refSet = {};
-  const re = /\/api\/images\/([A-Za-z0-9_-]+)/g;
-  ['Products', 'UI_Banners', 'News', 'Settings'].forEach(name => {
-    const sh = ss.getSheetByName(name);
-    if (!sh || sh.getLastRow() < 1 || sh.getLastColumn() < 1) return;
-    const vals = sh.getDataRange().getDisplayValues();
-    for (let r = 0; r < vals.length; r++) {
-      for (let c = 0; c < vals[r].length; c++) {
-        const s = String(vals[r][c] || '');
-        if (s.indexOf('/api/images/') === -1) continue;
-        let m;
-        re.lastIndex = 0;
-        while ((m = re.exec(s)) !== null) refSet[m[1]] = true;
-      }
-    }
-  });
-  const referencedIds = Object.keys(refSet);
-  logAudit_(secureUser.Username, "CLEANUP_IMAGES", "Scanned image references (" + referencedIds.length + " in use)");
-  return { status: 'success', referencedIds: referencedIds, deleted: 0 };
-}

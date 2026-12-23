@@ -286,7 +286,6 @@ window.app.settingsManager = {
             <div class="ss-body p-8 space-y-4">
               <div class="flex flex-wrap gap-3 items-center">
                 <button type="button" onclick="window.app.settingsManager.clearCache()" class="cms-btn cms-btn-line"><i class="fas fa-sync-alt"></i> ล้างแคชตอนนี้</button>
-                <button type="button" onclick="window.app.settingsManager.cleanupImages(this)" class="cms-btn cms-btn-line"><i class="fas fa-images"></i> ลบรูปภาพค้างในระบบ</button>
               </div>
             </div>
           </div>
@@ -538,8 +537,7 @@ window.app.settingsManager = {
       });
       const issues = res.issues || [];
       return '<div class="td-rep">'
-        + (!res.canTidy ? '<p>ระบบรุ่นนี้ไม่ได้เก็บข้อมูลใน Google Sheet จึงมีเฉพาะรายงาน</p>'
-          : '<h4>จะเปลี่ยน</h4>' + (groups.length ? '<ul>' + groups.map(li).join('') + '</ul>' : '<p>ชีตเป็นระเบียบแล้ว ไม่มีอะไรต้องเปลี่ยน</p>'))
+        + ('<h4>จะเปลี่ยน</h4>' + (groups.length ? '<ul>' + groups.map(li).join('') + '</ul>' : '<p>ชีตเป็นระเบียบแล้ว ไม่มีอะไรต้องเปลี่ยน</p>'))
         + '<h4>ควรตรวจเอง (ระบบไม่แก้ให้)</h4>' + (issues.length ? '<ul>' + issues.map(li).join('') + '</ul>' : '<p>ไม่พบปัญหา</p>') + '</div>';
     },
     tidySheets: async function() {
@@ -557,29 +555,6 @@ window.app.settingsManager = {
         Swal.fire({ icon: 'success', title: 'จัดระเบียบชีตแล้ว', text: 'เปลี่ยน ' + r.done + ' รายการ' });
       } catch (e) {
         window.app.alertError('ระบบขัดข้อง', (e && e.message) || 'กรุณาลองใหม่');
-      }
-    },
-    cleanupImages: async function(btn) {
-      const conf = await Swal.fire({
-        title: 'ลบรูปภาพที่ไม่ได้ใช้งาน?',
-        text: 'ระบบจะตรวจสอบรูปอัปโหลดที่ไม่ได้ถูกอ้างอิงในสินค้า แบนเนอร์ ข่าวสาร และการตั้งค่า (ยกเว้นรูปที่เพิ่งอัปโหลดใน 10 นาทีล่าสุด) เพื่อประหยัดพื้นที่ฐานข้อมูล',
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonText: 'ดำเนินการลบ',
-        cancelButtonText: 'ยกเลิก'
-      });
-      if (!conf.isConfirmed) return;
-      const restoreBtn = window.app.buttonBusy ? (window.app.buttonBusy(btn) || function(){}) : function(){};
-      window.app.showLoading('กำลังตรวจสอบและลบรูปค้าง...');
-      try {
-        const res = await window.app.api('CLEANUP_IMAGES', {});
-        if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'ลบรูปค้างไม่สำเร็จ');
-        window.app.toast('ลบรูปที่ไม่ได้ใช้งานแล้ว ' + (res.deleted || 0) + ' รูป', 'success');
-      } catch (e) {
-        window.app.alertError('ลบรูปค้างไม่สำเร็จ', e.message || String(e));
-      } finally {
-        window.app.hideLoading();
-        restoreBtn();
       }
     },
     downloadBackup: async function(btn) {

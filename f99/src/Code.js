@@ -206,8 +206,6 @@ function apiHandlerInner_(action, payload, userToken) {
       case 'IMPORT_BACKUP':
         return importBackup_(payload, secureUser, ss);
       case 'TIDY_SHEETS': return tidySheets_(payload, secureUser, ss);
-      case 'CLEANUP_IMAGES':
-        return cleanupImages_(secureUser, ss);
       case 'SEND_WEBHOOK_SUMMARY':
         return sendWebhookSummary_(payload, secureUser, ss);
       default: throw new Error("Invalid API Action");

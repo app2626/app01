@@ -133,11 +133,9 @@ function sheetTidyPlan_(ss, sheets) {
 function tidySheets_(payload, secureUser, ss) {
   if (!secureUser || secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
   const show = list => list.map(s => ({ kind: s.kind, sheet: s.sheet, text: s.text }));
-  // รุ่น Cloudflare เก็บข้อมูลใน D1 ไม่มีแท็บจริง — มีแต่รายงาน
-  const canTidy = typeof ss.moveActiveSheet === 'function';
-  if (!payload || payload.dryRun !== false || !canTidy) {
+  if (!payload || payload.dryRun !== false) {
     const sheets = ss.getSheets();
-    return { status: 'success', dryRun: true, canTidy: canTidy, changes: canTidy ? show(sheetTidyPlan_(ss, sheets)) : [], issues: sheetIssues_(ss, sheets) };
+    return { status: 'success', dryRun: true, changes: show(sheetTidyPlan_(ss, sheets)), issues: sheetIssues_(ss, sheets) };
   }
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -151,7 +149,7 @@ function tidySheets_(payload, secureUser, ss) {
       const heads = done.filter(s => s.kind === 'header').map(s => s.sheet + ' ' + s.text);
       logAudit_(secureUser.Username, 'TIDY_SHEETS', 'Applied ' + done.length + ', failed ' + failed.length + (heads.length ? ' | ' + heads.join('; ') : ''));
     }
-    return { status: 'success', dryRun: false, canTidy: true, done: done.length, failed: failed };
+    return { status: 'success', dryRun: false, done: done.length, failed: failed };
   } finally {
     lock.releaseLock();
   }

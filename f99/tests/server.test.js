@@ -1375,7 +1375,7 @@ t('tidy sheets: preview writes nothing, apply orders / colours / freezes / names
     sheets.Coupons && sheets.Coupons._protect('SHEET', null); // the shop's own (blocking) protection must be left alone
     const snap = () => JSON.stringify(Object.keys(sheets).map(n => [n, sheets[n].rows, sheets[n].tabColor, sheets[n].frozen, (sheets[n].prot || []).length])), before = snap();
     eq(tidy(true, sales).status, 'error');
-    const p = unwrap(tidy(true)); eq(snap(), before, 'preview wrote something'); ok(p.canTidy && p.changes.some(x => x.sheet === 'UI_Banners' && /F = Details/.test(x.text)), JSON.stringify(p.changes));
+    const p = unwrap(tidy(true)); eq(snap(), before, 'preview wrote something'); ok(p.changes.some(x => x.sheet === 'UI_Banners' && /F = Details/.test(x.text)), JSON.stringify(p.changes));
     const say = p.issues.map(x => x.sheet + ':' + x.text).join('\n'); ok(/Branches:Branch Code ซ้ำ: DUP1 \(Retail\)/.test(say) && !/DUP1 \(Online\)/.test(say) && /lost1 → NOPE/.test(say) && /ขนาดรูป:/.test(say), say);
     ok(p.issues.every(x => !/Orders/.test(x.sheet)), 'false alarm on Orders: ' + say);
     const data = JSON.stringify(sheets.Products.rows) + JSON.stringify(sheets.Orders.rows);

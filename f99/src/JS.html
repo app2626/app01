@@ -203,7 +203,7 @@ window.app = {
         const isPng = file.type === 'image/png';
         let outMime = isPng ? 'image/png' : 'image/jpeg';
         let dataUrl = renderAt(w, h, outMime, 0.85);
-        // ถ้าไฟล์ใหญ่เกิน ~880KB (base64) ให้ลดขนาด/แปลงเป็น WebP (รองรับพื้นหลังใส) หรือ JPEG เพื่อไม่ให้เกินขีดจำกัด 1MB ของ D1
+        // ถ้าไฟล์ใหญ่เกิน ~880KB (base64) ให้ลดขนาด/แปลงเป็น WebP (รองรับพื้นหลังใส) หรือ JPEG เพื่อให้อัปโหลดเร็วและหน้าเว็บโหลดไว
         const MAX_DATA_URL_LEN = 880000;
         if (dataUrl.length > MAX_DATA_URL_LEN) {
           if (isPng) {

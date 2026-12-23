@@ -1395,7 +1395,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("document.getElementById('tidySheetsBtn').click();true"); await sleep(1200); await ev("Swal.clickConfirm();true"); await sleep(1500);
     ok(await ev("/จัดระเบียบชีตแล้ว/.test(Swal.getTitle().textContent)")); eq(sheets.Orders.tabColor, '#0f2a43'); eq(Object.keys(sheets)[0], 'Orders');
     await ev("Swal.close();document.getElementById('tidySheetsBtn').click();true"); await sleep(1200); ok(await ev("/เป็นระเบียบแล้ว/.test(document.querySelector('.td-rep').textContent)")); await ev("Swal.close();true");
-    const x = await ev("window.app.settingsManager.tidyReportHtml({canTidy:true,changes:[],issues:[{sheet:'<img src=x>',text:'<b>x'}]})"); ok(!/<img|<b>x/.test(x), 'sheet text is escaped');
+    const x = await ev("window.app.settingsManager.tidyReportHtml({changes:[],issues:[{sheet:'<img src=x>',text:'<b>x'}]})"); ok(!/<img|<b>x/.test(x), 'sheet text is escaped');
   });
   await T('page tabs: shown above the page, follow the route, highlight the menu item, respect permissions', async () => {
     const st = async h => { await ev("window.location.hash='#" + h + "';true"); await sleep(1300); return JSON.parse(await ev("JSON.stringify({t:[...document.querySelectorAll('#pageTabs .pt-tab')].map(x=>x.textContent+(x.classList.contains('on')?'*':'')),hint:(document.querySelector('.pt-hint')||{}).textContent||'',nav:[...document.querySelectorAll('#desk-sub-admin_settings .active-link')].map(x=>x.id),title:document.getElementById('pageTitle').textContent,over:document.documentElement.scrollWidth-innerWidth,hash:location.hash})")); };
