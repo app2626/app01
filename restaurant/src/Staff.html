@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="th"><head><base target="_top"><meta charset="utf-8">
+<?!= include_('Common') ?>
+<style>
+header{background:#fff;border-bottom:3px solid var(--rim);display:flex;align-items:center;gap:4px 16px;padding:0 16px;flex-wrap:wrap}
+.thumb{width:44px;height:44px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-right:10px}.photo img{width:88px;height:88px;object-fit:cover;border-radius:8px}.photo [type=file]{position:absolute;opacity:0;width:1px;height:1px}.photo .row{margin-bottom:8px}.photo label{position:relative}.photo label:focus-within{outline:3px solid var(--rim)}
+#tabs{display:flex;gap:4px;overflow:auto hidden;scrollbar-width:none;margin-bottom:-3px}#tabs button{min-height:54px;padding:0 12px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent;white-space:nowrap}
+#tabs button.on{color:var(--rim);border-color:var(--red)}
+main{padding:16px;max-width:1500px;margin:auto}
+#alerts:not(:empty){padding:12px 16px 0;display:grid;gap:8px;max-width:1500px;margin:auto}
+.floor{display:grid;gap:20px;align-items:start}
+.floor.sel{grid-template-columns:minmax(0,1fr) minmax(380px,480px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin:10px 0 22px}
+.tb{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px;min-height:112px;text-align:left;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.tb:hover{border-color:var(--rim)}.tb.busy{background:var(--tint);border-color:#a9bcf0}.tb.sel{outline:3px solid var(--rim)}
+.tb.bill{background:var(--warn-t);border-color:#e2b866}.tb.paid{background:var(--ok-t);border-color:#93cfad}
+.tb .plate{font-size:1.15rem}.tb:not(.busy):not(.bill):not(.paid) .plate{border-color:#b9c4dd;color:var(--mute)}
+.req{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;flex-wrap:wrap}.req.late{background:var(--red-t);border-color:#e59a94}
+.side{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;position:sticky;top:12px;max-height:calc(100dvh - 24px);overflow:auto}
+.side hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.line{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);align-items:flex-start}
+.gone{text-decoration:line-through;color:var(--mute)}
+table.bill{width:100%;border-collapse:collapse}table.bill td{padding:2px 0;vertical-align:top}table.bill hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;max-width:560px}
+table.list{width:100%;border-collapse:collapse;background:#fff}table.list td,table.list th{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}
+.admin{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px}.admin .menu{display:grid;gap:2px;align-content:start}
+.admin .menu button{text-align:left;padding:9px 12px;border-radius:8px;font-weight:500}.admin .menu button.on{background:var(--rim);color:#fff}
+.refs{max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:var(--r);padding:4px 12px}
+.pick{display:flex;gap:10px;align-items:center;min-height:44px}
+body.dark{background:#0c1220;color:#eef2fb;--line:#2b3651;--mute:#a7b2cd}
+body.dark header{background:#141c2f;border-color:#7f9bf0}body.dark #tabs button.on{color:#fff}body.dark main{max-width:none}
+body.dark header .btn,.kbar .btn,.kbar select{background:#1d2740;border-color:#3a4767;color:#eef2fb}
+.kbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}.kbar select{width:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;align-items:start}
+.card{background:#f7f9ff;color:var(--ink);border-radius:12px;overflow:hidden;--line:#d5dcec;--mute:#5b6681}
+.card .top{width:100%;padding:10px 14px;background:#cfdbfa;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}
+.card.w .top{background:#ffb84d}.card.l .top{background:#e5483d;color:#fff}
+.card .plate{font-size:1.5rem}
+.card .it{display:flex;gap:12px;width:100%;text-align:left;padding:12px 14px;border-top:1px solid var(--line);font-size:1.1rem;min-height:56px}
+.card .it b{font-size:1.35rem;line-height:1.2;min-width:26px}.card .it.p{background:#fff3da}
+@media(max-width:700px){#who{display:none}header{flex-wrap:nowrap}#tabs{min-width:0}}
+@media(max-width:900px){.floor.sel{grid-template-columns:1fr}.floor.sel .left{display:none}.side{position:static;max-height:none}.admin{grid-template-columns:1fr}.admin .menu{display:flex;overflow-x:auto}.admin .menu button{white-space:nowrap}
+table.list td,table.list th{padding:8px}}
+</style></head>
+<body>
+<header id="head" hidden><nav id="tabs" class="grow"></nav><span class="small" id="who"></span><button class="btn sm" data-act="account">บัญชี</button></header>
+<div id="alerts" role="status"></div>
+<main id="main"></main>
+<div id="toast" popover="manual" role="status" hidden></div><div id="print"></div>
+<script>
+var S = { token: Store.get('st:s'), me: Store.get('st:me'), rev: {}, krev: {}, tab: '', skew: 0, sel: null, detail: null, board: null };
+var BL = { subtotal: 'รวม', discount: 'ส่วนลด', service: 'ค่าบริการ', rounding: 'ปัดเศษ', total: 'ยอดสุทธิ', vat_in: 'รวม VAT แล้ว' };
+var ST = { got_your_order: 'รออนุมัติ', sending_to_kitchen: 'กำลังส่งเข้าครัว', order_placed: 'ครัวรับแล้ว', preparing: 'กำลังทำ', food_ready: 'พร้อมเสิร์ฟ', order_problem: 'ครัวยังไม่ได้รับ', cancel_item: 'ยกเลิก', customer_cancel: 'ลูกค้ายกเลิก' };
+var REQ = { utensils: 'ช้อน ส้อม ตะเกียบ', tableware: 'ถ้วย จาน แก้ว', refill: 'เติมน้ำ / ซอส', bill: 'เช็คบิล', other: 'อื่นๆ' };
+var SS = { open: 'กำลังทาน', bill_requested: 'เรียกเช็คบิล', statement_printed: 'รอชำระเงิน', paid: 'จ่ายแล้ว' };
+var WHY = { merchant_not_open: 'ยังไม่ถึงเวลาเปิดร้าน ลูกค้ายังสั่งไม่ได้', merchant_closed: 'นอกเวลาเปิดร้าน ลูกค้าสั่งไม่ได้', merchant_paused: 'ปิดรับออเดอร์ชั่วคราวอยู่', last_order_passed: 'เลยเวลารับออเดอร์สุดท้ายแล้ว', kitchen_offline: 'ไม่พบจอครัวออนไลน์เกิน 2 นาที ระบบปิดรับออเดอร์ให้ชั่วคราว เปิดหน้า "ครัว" บนจอในครัวเพื่อรับออเดอร์ต่อ' };
+var ERR = {
+  bad_image: 'ใช้รูปนี้ไม่ได้ ลองเลือกรูปอื่น', bad_login: 'รหัสพนักงานหรือ PIN ไม่ถูกต้อง', locked_out: 'ใส่ผิดเกิน 5 ครั้ง กรุณารอ 15 นาที', need_login: 'กรุณาเข้าสู่ระบบอีกครั้ง', no_permission: 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้', weak_pin: 'PIN ต้องเป็นตัวเลข 6 หลักขึ้นไป (ผู้จัดการและเจ้าของ: 8 ตัวขึ้นไป)', same_pin: 'กรุณาใช้รหัสใหม่ที่ไม่ซ้ำเดิม',
+  table_busy: 'โต๊ะนี้มีลูกค้าอยู่', bad_guests: 'กรุณาใส่จำนวนลูกค้าอย่างน้อย 1 คน', session_closed: 'โต๊ะนี้ปิดไปแล้ว', session_not_open: 'พิมพ์สเตทเมนต์แล้ว สั่งเพิ่มไม่ได้', statement_locked: 'พิมพ์สเตทเมนต์แล้ว ต้องยกเลิกสเตทเมนต์ก่อนจึงแก้ได้', items_unavailable: 'บางรายการหมดหรือไม่อยู่ในเมนู', option_invalid: 'เลือกตัวเลือกของ {name} ไม่ครบ', option_sold_out: '{name}: ตัวเลือก {option} หมด',
+  cart_empty: 'ยังไม่ได้เลือกเมนู', need_reason: 'กรุณาใส่เหตุผล', already_done: 'รายการนี้ทำไปแล้ว', changed_retry: 'ข้อมูลเปลี่ยนไปแล้ว กรุณาตรวจยอดล่าสุดแล้วลองใหม่', package_mismatch: 'รวมได้เฉพาะโต๊ะที่ใช้แพ็กเกจเดียวกัน', merge_discount: 'โต๊ะที่จะรวมมีส่วนลดอยู่ กรุณาเอาส่วนลดออกก่อน', pending_approval: 'มีออเดอร์รออนุมัติ กรุณาอนุมัติหรือปฏิเสธก่อน',
+  has_payment: 'บิลนี้รับเงินไปแล้วบางส่วน', need_statement: 'ต้องพิมพ์สเตทเมนต์ก่อนรับเงิน', need_shift: 'กรุณาเปิดกะก่อนรับเงิน (แท็บ "กะ")', bad_amount: 'จำนวนเงินไม่ถูกต้อง', cash_short: 'เงินที่รับมาน้อยกว่ายอดที่ต้องจ่าย', need_ref: 'กรุณาใส่เลขอ้างอิงการโอน', not_paid: 'ยังชำระไม่ครบ ปิดโต๊ะไม่ได้', kitchen_pending: 'ยังมีรายการค้างในครัว',
+  tables_open: 'ยังมีโต๊ะที่ไม่ปิด: {tables}', shifts_open: 'ยังมีกะที่ไม่ปิด: {names}', duplicate: '{value} ถูกใช้แล้ว', invalid: '{field}: {why}', self_lockout: 'ปิดหรือเปลี่ยนตำแหน่งบัญชีของตัวเองไม่ได้', busy: 'ระบบกำลังบันทึกรายการอื่น กรุณาลองอีกครั้ง', network: 'เชื่อมต่อไม่ได้ กรุณาตรวจอินเทอร์เน็ต', not_setup: 'ยังไม่ได้ติดตั้ง กรุณารันฟังก์ชัน setup ใน Apps Script editor', not_found: 'ไม่พบข้อมูล อาจถูกแก้ไขไปแล้ว', other: 'เกิดข้อผิดพลาด กรุณาลองอีกครั้ง'
+};
+function errText(r) { return String(ERR[r.error] || ERR.other).replace(/\{(\w+)\}/g, function (_, k) { return (r.params || {})[k] || ''; }); }
+function can(p) { return S.me && S.me.perms.indexOf(p) >= 0; }
+function now() { return Date.now() + S.skew; }
+function dis(b) { return b ? new Raw('disabled') : ''; }
+
+/* เรียกคำสั่งพนักงาน ถ้าสิทธิ์ไม่พอจะเปิดช่องให้ผู้จัดการใส่รหัสอนุมัติแล้วทำต่อ */
+function call(fn, args) {
+  return rpc('staff.' + fn, Object.assign({ s: S.token }, args || {})).catch(function (r) {
+    if (r.error === 'need_login') { signOut(); throw r; }
+    if (r.error === 'must_change_pin') { pinDialog(true); throw r; }
+    if (r.error !== 'need_approval') throw r;
+    return askManager().then(function (a) { return call(fn, Object.assign({}, args, { approver: a })); });
+  });
+}
+function act(fn, args, done) {
+  if (S.busy) return Promise.resolve();
+  S.busy = true;
+  document.body.style.cursor = 'progress';
+  return call(fn, args).then(function (r) { S.busy = false; if (done) done(r); refresh(); return true; })
+    .catch(function (r) { S.busy = false; if (r && r.error !== 'cancelled' && r.error !== 'must_change_pin') toast(r.error ? errText(r) : ERR.other); return false; })
+    .then(function (v) { document.body.style.cursor = ''; return v; });
+}
+function askManager() {
+  return new Promise(function (ok, no) {
+    var sent = false;
+    var d = openDialog(html`<form><h2>ต้องให้ผู้จัดการอนุมัติ</h2><p class="mute" style="margin-bottom:14px">บัญชีของคุณไม่มีสิทธิ์ทำรายการนี้</p>
+      <label class="field"><span>รหัสผู้จัดการ</span><input name="code" required autocomplete="off"></label><label class="field"><span>รหัสผ่าน</span><input name="pin" type="password" required autocomplete="off"></label>
+      <div class="row"><button type="button" class="btn grow" data-close>ยกเลิก</button><button class="btn main grow">อนุมัติ</button></div></form>`, function () { if (!sent) no({ error: 'cancelled' }); });
+    $('form', d).onsubmit = function (e) { e.preventDefault(); sent = true; ok({ code: e.target.code.value, pin: e.target.pin.value }); d.close(); };
+  });
+}
+function formDialog(title, body, yes, fn) {
+  var d = openDialog(html`<form><h2 style="margin-bottom:14px">${title}</h2>${body}<div class="row"><button type="button" class="btn grow" data-close>ยกเลิก</button><button class="btn main grow">${yes}</button></div></form>`);
+  $('form', d).onsubmit = function (e) {
+    e.preventDefault();
+    var p = fn(e.target, d);
+    if (p && p.then) p.then(function (ok) { if (ok) d.close(); }); else if (p !== false) d.close();
+  };
+  return d;
+}
+function money(v) { var n = Math.round(Number(String(v).replace(/,/g, '')) * 100); return String(v).trim() !== '' && isFinite(n) ? n : NaN; }
+var REASON = html`<label class="field"><span>เหตุผล</span><input name="reason" required maxlength="200"></label>`;
+
+function loginView(msg) {
+  document.body.className = '';
+  $('#head').hidden = true;
+  put($('#alerts'), '');
+  $('#main')._last = '';
+  put($('#main'), html`<form id="login" class="box" style="max-width:400px;margin:8vh auto"><h1 style="font-size:1.5rem;margin-bottom:18px">เข้าสู่ระบบพนักงาน</h1>
+    <label class="field"><span>รหัสพนักงาน</span><input name="code" required autocomplete="username" autocapitalize="characters"></label>
+    <label class="field"><span>PIN หรือรหัสผ่าน</span><input name="pin" type="password" required autocomplete="current-password"></label>
+    ${msg ? html`<p class="note bad" style="margin-bottom:14px" role="alert">${msg}</p>` : ''}<button class="btn main wide">เข้าสู่ระบบ</button></form>`);
+  $('#login').onsubmit = function (e) {
+    e.preventDefault();
+    var f = e.target, b = $('button', f);
+    b.disabled = true; b.textContent = 'กำลังเข้าสู่ระบบ';
+    audio();
+    rpc('staff.login', { code: f.code.value, pin: f.pin.value }).then(function (r) {
+      S.token = r.s; S.me = r.me; S.rev = {}; S.krev = {};
+      Store.set('st:s', r.s); Store.set('st:me', r.me);
+      start();
+    }).catch(function (r) { loginView(errText(r)); });
+  };
+}
+function signOut() {
+  clearTimeout(S.timer);
+  S.token = null; S.me = null; S.board = null; S.kitchen = null; S.sel = null; S.detail = null; S.tab = '';
+  Store.del('st:s'); Store.del('st:me');
+  document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+  loginView();
+}
+function pinDialog(force) {
+  if (S.pinOpen) return;
+  S.pinOpen = true;
+  var d = openDialog(html`<form><h2>${force ? 'ตั้งรหัสใหม่ก่อนเริ่มใช้งาน' : 'เปลี่ยนรหัส'}</h2><p class="mute" style="margin-bottom:14px">${ERR.weak_pin}</p>
+    <label class="field"><span>รหัสปัจจุบัน</span><input name="a" type="password" required autocomplete="current-password"></label>
+    <label class="field"><span>รหัสใหม่</span><input name="b" type="password" required autocomplete="new-password"></label>
+    <div class="row"><button type="button" class="btn grow" data-close>ไว้ทีหลัง</button><button class="btn main grow">บันทึก</button></div></form>`, function () { S.pinOpen = false; });
+  $('form', d).onsubmit = function (e) {
+    e.preventDefault();
+    act('changePin', { old_pin: e.target.a.value, new_pin: e.target.b.value }, function (r) { S.me = r.me; Store.set('st:me', r.me); d.close(); toast('เปลี่ยนรหัสแล้ว'); S.rev = {}; S.krev = {}; });
+  };
+}
+
+var ctx = null;
+function audio() { try { ctx = ctx || new AudioContext(); ctx.resume(); } catch (e) { ctx = null; } }
+document.addEventListener('pointerdown', audio);
+function beep(hz) {
+  if (!ctx) return;
+  [0, 0.22].forEach(function (t) {
+    var o = ctx.createOscillator(), g = ctx.createGain(), at = ctx.currentTime + t;
+    o.frequency.value = hz; o.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(0.25, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.18);
+    o.start(at); o.stop(at + 0.2);
+  });
+}
+
+function start() {
+  var tabs = [];
+  if (can('floor')) tabs.push(['floor', 'โต๊ะ']);
+  if (can('kitchen')) tabs.push(['kitchen', 'ครัว']);
+  if (can('cashier')) tabs.push(['shift', 'กะ']);
+  if (can('close_day')) tabs.push(['day', 'ปิดวัน']);
+  if (can('admin_floor')) tabs.push(['admin', 'หลังบ้าน']);
+  S.tabs = tabs;
+  go(tabs[0][0]);
+  if (S.me.must_change) pinDialog(true);
+}
+function go(tab) {
+  S.tab = tab;
+  document.body.className = tab === 'kitchen' ? 'dark' : '';
+  $('#head').hidden = false;
+  $('#who').textContent = S.me.name + ' · ' + S.me.role_label;
+  put($('#tabs'), S.tabs.map(function (t) { return html`<button data-act="tab" data-v="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`; }));
+  put($('#main'), html`<p class="mute">กำลังโหลด</p>`);
+  put($('#alerts'), '');
+  if (tab === 'floor') floorView();
+  if (tab === 'kitchen') kitchenView();
+  if (tab === 'shift') shiftView();
+  if (tab === 'day') dayView();
+  if (tab === 'admin') adminView();
+  refresh();
+}
+function refresh() { clearTimeout(S.timer); S.again = true; if (!S.polling) loop(); }
+function loop() {
+  if (!S.token) return;
+  S.again = false;
+  S.polling = true;
+  var kitchen = S.tab === 'kitchen';
+  var station = kitchen ? stationId() : '';
+  (kitchen ? call('kitchen', { rev: S.krev, station: station }) : can('floor') ? call('board', { rev: S.rev }) : Promise.resolve(null)).then(function (r) {
+    S.offline = false;
+    if (!r) return;
+    S.skew = r.now - Date.now();
+    if (kitchen) gotKitchen(r, station); else gotBoard(r);
+  }).catch(function (r) {
+    if (r && r.error === 'network') { S.offline = true; alerts(); }
+  }).then(function () {
+    S.polling = false;
+    if (S.token) S.timer = setTimeout(loop, S.again ? 0 : S.tab === 'kitchen' ? 4000 : 5000);
+  });
+}
+
+/* หน้าโต๊ะ */
+function gotBoard(r) {
+  var old = S.board;
+  if (r.tables) {
+    S.board = r;
+    if (old) {
+      var known = {};
+      old.requests.forEach(function (q) { known[q.id] = 1; });
+      var approve = function (b) { return b.sessions.reduce(function (m, s) { return m + s.approve; }, 0); };
+      if (r.requests.some(function (q) { return !known[q.id]; }) || approve(r) > approve(old)) beep(880);
+    }
+    if (S.sel) loadDetail();
+  } else if (old) { ['now', 'branch', 'paused', 'kitchen_online'].forEach(function (k) { old[k] = r[k]; }); }
+  S.rev = r.rev;
+  S.me = r.me;
+  alerts();
+  if (S.tab === 'floor') floorView();
+}
+function alerts() {
+  var b = S.board, out = [];
+  if (S.offline) out.push(html`<p class="note bad">เชื่อมต่อไม่ได้ กำลังลองใหม่</p>`);
+  if (b && S.tab !== 'kitchen') {
+    if (!b.branch.ok) out.push(html`<div class="note ${b.branch.reason === 'kitchen_offline' ? 'bad' : 'warn'} row sp"><span>${WHY[b.branch.reason]}</span>${b.paused ? html`<button class="btn sm" data-act="pause" data-v="0">เปิดรับออเดอร์</button>` : ''}</div>`);
+    var stuck = b.sessions.filter(function (s) { return s.sending_since && now() - s.sending_since > 30000; });
+    if (stuck.length) out.push(html`<p class="note bad">ออเดอร์ยังไม่ถึงครัว: ${stuck.map(function (s) { return codeOf(s.table_id); }).join(', ')} ตรวจว่าจอครัวของสถานีนั้นเปิดอยู่</p>`);
+  }
+  put($('#alerts'), out);
+}
+function codeOf(id) { var t = S.board.tables.filter(function (x) { return x.id === id; })[0]; return t ? t.code : '?'; }
+function mins(from) { return Math.max(0, Math.floor((now() - from) / 60000)); }
+function pkgOf(id) { return S.board.packages.filter(function (p) { return p.id === id; })[0]; }
+function floorView() {
+  var b = S.board;
+  if (!b || S.tab !== 'floor') return;
+  var by = {};
+  b.sessions.forEach(function (s) { by[s.table_id] = s; });
+  put($('#main'), html`<div class="floor ${S.sel ? 'sel' : ''}"><div class="left">
+    <div style="display:grid;gap:8px;margin-bottom:18px">${b.requests.map(function (q) {
+      return html`<div class="req ${now() - q.at > 180000 ? 'late' : ''}"><span class="plate">${q.table}</span><span class="grow"><b>${REQ[q.type]}</b>${q.note ? ' · ' + q.note : ''} <span class="small mute">รอ ${mins(q.at)} นาที</span></span>
+        ${q.status === 'pending' ? html`<button class="btn sm" data-act="req" data-id="${q.id}" data-v="acknowledged">รับเรื่อง</button>` : html`<span class="tag">รับเรื่องแล้ว</span>`}<button class="btn sm main" data-act="req" data-id="${q.id}" data-v="done">เสร็จแล้ว</button></div>`;
+    })}</div>
+    ${b.zones.map(function (z) {
+      var list = b.tables.filter(function (t) { return t.zone_id === z.id; });
+      return list.length ? html`<h2>${z.name}</h2><div class="grid">${list.map(function (t) { return tile(t, by[t.id]); })}</div>` : '';
+    })}
+    ${can('pause_store') && !b.paused ? html`<button class="btn sm" data-act="pause" data-v="1">ปิดรับออเดอร์ชั่วคราว</button>` : ''}
+    </div>${S.sel ? html`<aside class="side" id="side">${sideView()}</aside>` : ''}</div>`);
+}
+function tile(t, s) {
+  if (!s) return html`<button class="tb" data-act="open" data-id="${t.id}"><span class="plate">${t.code}</span><span class="small mute">ว่าง · ${t.seats} ที่นั่ง</span></button>`;
+  var p = pkgOf(s.package_id), left = s.buffet_ends_at ? Math.ceil((s.buffet_ends_at - now()) / 60000) : 0;
+  return html`<button class="tb ${s.status === 'paid' ? 'paid' : s.status === 'open' ? 'busy' : 'bill'} ${S.sel === s.id ? 'sel' : ''}" data-act="sel" data-id="${s.id}"><span class="plate">${t.code}</span>
+    <span class="small"><b>${SS[s.status]}</b> · ${s.guests} คน</span>
+    <span class="small">${s.buffet_ends_at ? (left > 0 ? 'เหลือ ' + left + ' นาที' : left > -(p ? p.grace_min : 0) ? 'ครบเวลา' : html`<span class="tag bad">เกิน ${-left} นาที</span>`) : mins(s.opened_at) + ' นาที'}</span>
+    ${s.approve ? html`<span class="tag bad">รออนุมัติ ${s.approve}</span>` : s.pending ? html`<span class="tag warn">รอครัว ${s.pending}</span>` : ''}</button>`;
+}
+function loadDetail() {
+  var id = S.sel;
+  return call('detail', { id: id }).then(function (d) { if (S.sel === id) { S.detail = d; floorView(); } })
+    .catch(function (r) { if (r.error === 'session_closed') { S.sel = null; S.detail = null; floorView(); } });
+}
+function istatus(i) { return i.status === 'sending_to_kitchen' && now() - i.sent_at > 30000 ? 'order_problem' : i.status; }
+function sideView() {
+  var d = S.detail;
+  if (!d || d.id !== S.sel) return html`<div class="row sp"><p class="mute">กำลังโหลด</p><button class="btn sm" data-act="unsel">ปิด</button></div>`;
+  var ord = d.status === 'open' || d.status === 'bill_requested', p = pkgOf(d.package_id), b = d.bill;
+  return html`<div class="row sp"><span class="plate" style="font-size:1.5rem">${d.table}</span><span class="tag">${SS[d.status]}</span><span class="grow"></span><button class="btn sm" data-act="unsel">ปิด</button></div>
+    <p style="margin:8px 0">ผู้ใหญ่ ${d.adults} เด็ก ${d.children} · เปิด ${clock(d.opened_at)}${p ? html`<br>${p.name} · หมดเวลา ${clock(d.buffet_ends_at)}` : ''}</p>
+    <div class="row">${ord ? html`<button class="btn sm main" data-act="keyin">สั่งแทนลูกค้า</button><button class="btn sm" data-act="guests">แก้จำนวนคน</button>` : ''}
+      ${d.status !== 'paid' ? html`<button class="btn sm" data-act="qr">ออก QR ใหม่</button><button class="btn sm" data-act="move">ย้ายโต๊ะ</button>` : ''}${ord ? html`<button class="btn sm" data-act="merge">รวมโต๊ะ</button>` : ''}
+      <button class="btn sm" data-act="devices">เครื่อง ${d.devices.length}/${d.max_devices}</button></div>
+    <hr>${d.orders.length ? '' : html`<p class="mute">ยังไม่มีออเดอร์</p>`}
+    ${d.orders.map(function (o) {
+      return html`<div style="margin-bottom:14px"><div class="row sp"><b>#${o.no} ${o.nickname}${o.by_staff ? ' (พนักงาน)' : ''}</b><span class="small mute">${clock(o.at)}</span></div>
+        ${o.items.map(function (i) {
+          var st = istatus(i), dead = st === 'cancel_item' || st === 'customer_cancel', live = !dead && st !== 'food_ready' && st !== 'got_your_order';
+          return html`<div class="line"><b>${i.qty}</b><div class="grow ${dead ? 'gone' : ''}">${i.name}${i.options.length ? html`<br><span class="small mute">${i.options.map(function (x) { return x.name; }).join(', ')}</span>` : ''}${i.note ? html`<br><span class="small">${i.note}</span>` : ''}
+            <br><span class="tag ${st === 'food_ready' ? 'ok' : st === 'order_problem' || dead ? 'bad' : 'warn'}">${ST[st]}</span> ${i.reason ? html`<span class="small">${i.reason}</span>` : ''}</div>
+            ${live ? html`<button class="btn sm" data-act="served" data-id="${i.id}">เสร็จ</button>` : ''}${!dead && ord && st !== 'got_your_order' ? html`<button class="btn sm bad" data-act="void-item" data-id="${i.id}">ยกเลิก</button>` : ''}</div>`;
+        })}
+        ${o.status === 'got_your_order' ? html`<div class="row"><button class="btn sm main" data-act="approve" data-id="${o.id}">อนุมัติ ส่งเข้าครัว</button><button class="btn sm bad" data-act="reject" data-id="${o.id}">ไม่รับ</button></div>` : ''}</div>`;
+    })}
+    <hr><table class="bill">${billRows(b, BL)}${d.payments.map(function (x) { return html`<tr><td>${x.method === 'cash' ? 'เงินสด' : 'โอน ' + x.ref}</td><td class="num">${baht(x.amount)}</td></tr>`; })}
+    ${d.payments.length && b.remaining ? html`<tr><td><b>คงเหลือ</b></td><td class="num"><b>${baht(b.remaining)}</b></td></tr>` : ''}</table>
+    <div style="display:grid;gap:8px;margin-top:14px">
+      ${ord ? html`<button class="btn" data-act="adjust">ส่วนลดและค่าปรับ</button><button class="btn main" data-act="statement">พิมพ์สเตทเมนต์</button>` : ''}
+      ${d.status === 'statement_printed' && b.remaining > 0 ? html`<button class="btn main" data-act="pay">รับเงิน ${baht(b.remaining)} บาท</button>` : ''}
+      ${d.status === 'statement_printed' ? html`<div class="row"><button class="btn sm grow" data-act="statement">พิมพ์ซ้ำ</button>${d.payments.length ? '' : html`<button class="btn sm grow" data-act="reopen">ยกเลิกสเตทเมนต์</button>`}</div>` : ''}
+      ${d.status === 'paid' ? html`<button class="btn main" data-act="close">ปิดโต๊ะ</button><button class="btn" data-act="receipt">พิมพ์ใบเสร็จ</button>` : b.grand_total === 0 ? html`<button class="btn" data-act="close">ปิดโต๊ะ (ยอด 0 บาท)</button>` : ''}
+      ${d.status !== 'paid' && !d.payments.length ? html`<button class="btn sm bad" data-act="void">ยกเลิกทั้งบิล</button>` : ''}</div>`;
+}
+
+function guestsForm(a, c) {
+  return html`<div class="row"><label class="field grow"><span>ผู้ใหญ่</span><input name="adults" type="number" min="0" max="99" value="${a}" required></label><label class="field grow"><span>เด็ก</span><input name="children" type="number" min="0" max="99" value="${c}" required></label></div>`;
+}
+function mark(url) { return url ? html`<img class="mark" src="${url}" alt="">` : ''; }
+function qrSlip(q) {
+  return html`<div class="slip">${mark(q.logo)}<h2>${q.store}</h2><p class="c">โต๊ะ</p><p class="big">${q.table}</p>${new Raw(q.qr)}<p class="c">สแกนเพื่อสั่งอาหาร / Scan to order</p><p class="c">เปิดโต๊ะ ${dateTime(q.opened_at)}</p>${q.buffet_ends_at ? html`<p class="c">หมดเวลาบุฟเฟต์ ${clock(q.buffet_ends_at)}</p>` : ''}</div>`;
+}
+function qrDialog(q) {
+  var d = openDialog(html`<div style="text-align:center"><span class="plate" style="font-size:1.6rem">${q.table}</span><div style="max-width:280px;margin:12px auto">${new Raw(q.qr)}</div>
+    <p class="mute small" style="margin-bottom:14px">QR นี้ใช้ได้จนกว่าจะปิดโต๊ะ และจะไม่แสดงซ้ำ ถ้าสลิปหายให้ออก QR ใหม่</p><div class="row"><button class="btn grow" data-close>ปิด</button><button class="btn main grow" id="pq">พิมพ์สลิป</button></div></div>`);
+  $('#pq', d).onclick = function () { printSlip(qrSlip(q)); };
+}
+function billSlip(d) {
+  var b = d.bill, paid = d.status === 'paid';
+  return html`<div class="slip">${mark(b.store.logo)}<h2>${b.store.name}</h2><p class="c">${b.store.address}</p><p class="c">${b.store.phone ? 'โทร ' + b.store.phone : ''}</p>${b.store.tax_id ? html`<p class="c">เลขผู้เสียภาษี ${b.store.tax_id}</p>` : ''}
+    <p class="c"><b>${paid ? 'ใบเสร็จรับเงิน' : 'ใบแจ้งยอด (ไม่ใช่ใบเสร็จ)'}</b></p>${!paid && b.printed_count > 1 ? html`<p class="c">สำเนา ครั้งที่ ${b.printed_count - 1}</p>` : ''}
+    <p>โต๊ะ ${d.table} · ${d.adults + d.children} คน${paid ? html`<br>เลขที่ ${b.receipt_no}` : ''}<br>${dateTime(paid ? b.paid_at : b.printed_at)}</p><hr><table>${billRows(b, BL)}</table>
+    ${paid ? html`<hr><table>${d.payments.map(function (p) { return html`<tr><td>${p.method === 'cash' ? 'เงินสด' : 'โอน'}</td><td class="num">${baht(p.received)}</td></tr>${p.change ? html`<tr><td>เงินทอน</td><td class="num">${baht(p.change)}</td></tr>` : ''}`; })}</table>` : ''}
+    <hr><p class="c">${b.store.footer}</p></div>`;
+}
+function payDialog(d) {
+  var left = d.bill.remaining, form = formDialog('รับเงิน โต๊ะ ' + d.table, html`<p style="font-size:1.7rem;font-weight:700;margin-bottom:10px">${baht(left)} บาท</p>
+    <div class="row" style="margin-bottom:14px"><label class="pick"><input type="radio" name="method" value="cash" checked>เงินสด</label><label class="pick"><input type="radio" name="method" value="transfer">โอนเข้าบัญชีร้าน</label></div>
+    <label class="field"><span>ยอดที่ชำระครั้งนี้</span><input name="amount" inputmode="decimal" value="${left / 100}" required><small>แบ่งจ่ายได้ ใส่เฉพาะส่วนที่รับครั้งนี้</small></label>
+    <label class="field" id="fr"><span>รับเงินมา</span><input name="received" inputmode="decimal"></label><label class="field" id="ff" hidden><span>เลขอ้างอิงจากสลิป</span><input name="ref" maxlength="60"><small>ตรวจว่าเงินเข้าบัญชีร้านจริงก่อนกดรับ ระบบไม่ได้ตรวจให้</small></label>
+    <p id="chg" class="note" style="margin-bottom:14px" aria-live="polite"></p>`, 'ยืนยันรับเงิน', function (f) {
+    var cash = f.method.value === 'cash', amount = money(f.amount.value), got = f.received.value ? money(f.received.value) : amount;
+    if (isNaN(amount) || isNaN(got)) { toast(ERR.bad_amount); return false; }
+    return act('pay', { id: d.id, method: f.method.value, amount: amount, received: cash ? got : amount, ref: f.ref.value, expect_remaining: left }, function (r) {
+      S.detail = r;
+      floorView();
+      if (r.status === 'paid') printSlip(billSlip(r));
+    });
+  });
+  function calc() {
+    var f = $('form', form), cash = f.method.value === 'cash', c = money(f.received.value) - money(f.amount.value);
+    $('#fr', form).hidden = !cash; $('#ff', form).hidden = cash; $('#chg', form).hidden = !cash;
+    $('#chg', form).textContent = isNaN(c) ? 'ใส่จำนวนเงินที่รับเพื่อดูเงินทอน เว้นว่าง = รับพอดี' : c < 0 ? 'ขาดอีก ' + baht(-c) + ' บาท' : 'เงินทอน ' + baht(c) + ' บาท';
+  }
+  form.addEventListener('input', calc);
+  calc();
+}
+function keyinDialog(d) {
+  call('menu', { id: d.id }).then(function (m) {
+    var cart = [], key = uid(), q = '', groups = {};
+    m.groups.forEach(function (g) { groups[g.id] = g; });
+    var dlg = openDialog(html`<div class="row sp"><h2>สั่งแทนลูกค้า โต๊ะ ${d.table}</h2><button class="btn sm" data-close>ปิด</button></div><div id="kc" style="margin:12px 0"></div>
+      <label class="pick"><input type="checkbox" id="ks">เสิร์ฟไปแล้ว (คีย์ย้อนหลัง ไม่ส่งเข้าครัว)</label><button class="btn main wide" id="kg" style="margin:8px 0 16px">ส่งออเดอร์</button>
+      <input type="search" id="kq" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู"><div id="kl"></div>`);
+    function draw() {
+      put($('#kc', dlg), cart.length ? cart.map(function (l, n) { return html`<div class="line"><b>${l.qty}</b><span class="grow">${l.name}${l.label ? html`<br><span class="small mute">${l.label}</span>` : ''}</span><button class="btn sm" data-rm="${n}">ลบ</button></div>`; }) : html`<p class="mute">แตะเมนูด้านล่างเพื่อเพิ่ม</p>`);
+      put($('#kl', dlg), m.items.filter(function (i) { return !i.out && (i.name + i.name_en).toLowerCase().indexOf(q) >= 0; }).map(function (i) { return html`<button class="line" style="width:100%;text-align:left;min-height:44px" data-add="${i.id}"><span class="grow">${i.name}</span><span class="mute">${i.price ? baht(i.price) : ''}</span></button>`; }));
+      $('#kg', dlg).disabled = !cart.length;
+    }
+    function add(i, opts, label) {
+      var same = cart.filter(function (l) { return l.item_id === i.id && l.options.join() === opts.join(); })[0];
+      if (same) same.qty++; else cart.push({ item_id: i.id, qty: 1, options: opts, name: i.name, label: label });
+      draw();
+    }
+    dlg.addEventListener('input', function (e) { if (e.target.id === 'kq') { q = e.target.value.toLowerCase(); draw(); } });
+    dlg.addEventListener('click', function (e) {
+      var a = e.target.closest('[data-add]'), r = e.target.closest('[data-rm]');
+      if (r) { cart.splice(Number(r.dataset.rm), 1); draw(); }
+      if (a) {
+        var i = m.items.filter(function (x) { return x.id === a.dataset.add; })[0], gs = i.groups.map(function (g) { return groups[g]; }).filter(Boolean);
+        if (!gs.length) return add(i, [], '');
+        formDialog(i.name, gs.map(function (g) {
+          return html`<fieldset style="border:0;padding:0;margin-bottom:12px"><legend><b>${g.name}</b> <span class="small mute">เลือก ${g.min}${g.max ? '–' + g.max : ' ขึ้นไป'}</span></legend>${g.options.filter(function (o) { return !o.out; }).map(function (o) { return html`<label class="pick"><input type="${g.min === 1 && g.max === 1 ? 'radio' : 'checkbox'}" name="${g.id}" value="${o.id}" data-l="${o.name}">${o.name}${o.extra ? ' +' + baht(o.extra) : ''}</label>`; })}</fieldset>`;
+        }), 'เพิ่ม', function (f) {
+          var picked = Array.from(f.querySelectorAll('input:checked'));
+          var ok = gs.every(function (g) { var n = picked.filter(function (x) { return x.name === g.id; }).length; return n >= g.min && (!g.max || n <= g.max); });
+          if (!ok) { toast('เลือกตัวเลือกให้ครบตามจำนวน'); return false; }
+          add(i, picked.map(function (x) { return x.value; }).sort(), picked.map(function (x) { return x.dataset.l; }).join(', '));
+        });
+      }
+      if (e.target.id === 'kg') act('addOrder', { id: d.id, key: key, served: $('#ks', dlg).checked, cart: cart.map(function (l) { return { item_id: l.item_id, qty: l.qty, options: l.options }; }) }, function () { dlg.close(); toast('บันทึกออเดอร์แล้ว'); });
+    });
+    draw();
+  }).catch(function (r) { toast(errText(r)); });
+}
+
+/* ครัว */
+function stationId() { var v = Store.get('st:station'); return v === null ? S.me.station_id || '' : v; }
+function gotKitchen(r, station) {
+  if (r.cards) {
+    var old = S.kitchen;
+    if (old && old.station === station) {
+      var known = {};
+      old.cards.forEach(function (c) { known[c.order_id] = 1; });
+      if (r.cards.some(function (c) { return !known[c.order_id]; })) beep(660);
+    }
+    r.station = station;
+    S.kitchen = r;
+    autoPrint(r.cards, station);
+  } else if (S.kitchen) S.kitchen.paused = r.paused;
+  S.krev = { d: r.rev.d, c: r.rev.c, station: station };
+  alerts();
+  kitchenView();
+}
+function ticket(c) {
+  return html`<div class="slip"><p class="big">โต๊ะ ${c.table}</p>${c.moved_from ? html`<p class="c"><b>แก้ไข: ย้ายจากโต๊ะ ${c.moved_from}</b></p>` : ''}<p class="c">#${c.no} ${c.nickname} · ${clock(c.at)}</p><hr>
+    ${c.items.map(function (i) { return html`<p style="font-size:16px"><b>${i.qty} × ${i.name}</b>${i.options.length ? html`<br>${i.options.map(function (o) { return o.name; }).join(', ')}` : ''}${i.note ? html`<br>** ${i.note}` : ''}</p>`; })}</div>`;
+}
+function autoPrint(cards, station) {
+  var done = Store.get('st:printed') || [], fresh = [];
+  cards.forEach(function (c) { var k = [c.order_id, station, c.table].join('|'); if (done.indexOf(k) < 0) { done.push(k); fresh.push(c); } });
+  if (!fresh.length) return;
+  Store.set('st:printed', done.slice(-400));
+  if (Store.get('st:auto')) printSlip(fresh.map(ticket));
+}
+function kitchenView() {
+  var k = S.kitchen;
+  if (!k || S.tab !== 'kitchen' || k.station !== stationId()) return;
+  put($('#main'), html`<div class="kbar"><select id="station" aria-label="สถานีครัว"><option value="">ทุกสถานี</option>${k.stations.map(function (s) { return html`<option value="${s.id}" ${s.id === k.station ? new Raw('selected') : ''}>${s.name}</option>`; })}</select>
+    <label class="pick"><input type="checkbox" id="auto" ${Store.get('st:auto') ? new Raw('checked') : ''}>พิมพ์ใบสั่งอัตโนมัติ</label><span class="grow"></span><b>${k.cards.length} ออเดอร์</b>${k.paused ? html`<span class="tag warn">ปิดรับชั่วคราว</span>` : ''}<button class="btn" data-act="stock">ของหมด</button></div>
+    ${k.cards.length ? '' : html`<p class="mute" style="text-align:center;padding:18vh 0;font-size:1.2rem">ไม่มีออเดอร์ค้าง ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน</p>`}
+    <div class="cards">${k.cards.map(function (c) {
+      var m = mins(c.at);
+      return html`<article class="card ${m >= k.late_min ? 'l' : m >= k.warn_min ? 'w' : ''}"><div class="top"><span class="plate">${c.table}</span><span style="text-align:right"><b>${m} นาที</b><br><span class="small">#${c.no} ${c.nickname}</span></span></div>
+        ${c.moved_from ? html`<p class="note warn small" style="border-radius:0">ย้ายจากโต๊ะ ${c.moved_from}</p>` : ''}
+        ${c.items.map(function (i) { return html`<button class="it ${i.status === 'preparing' ? 'p' : ''}" data-act="ready" data-ids="${i.id}"><b>${i.qty}</b><span class="grow">${i.name}${i.options.length ? html`<br><span class="small">${i.options.map(function (o) { return o.name; }).join(', ')}</span>` : ''}${i.note ? html`<br><b style="font-size:1rem;color:var(--red)">${i.note}</b>` : ''}</span></button>`; })}
+        <div class="row" style="padding:10px 14px;border-top:1px solid var(--line)">${c.items.some(function (i) { return i.status === 'order_placed'; }) ? html`<button class="btn sm grow" data-act="cook" data-ids="${ids(c)}">เริ่มทำ</button>` : ''}<button class="btn sm main grow" data-act="ready" data-ids="${ids(c)}">เสร็จทั้งใบ</button><button class="btn sm" data-act="ticket" data-id="${c.order_id}">พิมพ์</button></div></article>`;
+    })}</div>${k.cards.length ? html`<p class="mute" style="margin-top:16px">แตะรายการเพื่อทำเสร็จทีละรายการ</p>` : ''}`);
+}
+function ids(c) { return c.items.map(function (i) { return i.id; }).join(','); }
+function stockDialog() {
+  var q = '', d = openDialog(html`<div class="row sp"><h2>ของหมด</h2><button class="btn sm" data-close>ปิด</button></div><input type="search" id="sq" placeholder="ค้นหา" aria-label="ค้นหา" style="margin:12px 0"><div id="sl"></div>`);
+  function draw() {
+    function rows(list, kind) { return list.filter(function (i) { return i.name.toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return b.out - a.out; }).map(function (i) { return html`<div class="line"><span class="grow">${i.name}${kind ? ' (ตัวเลือก)' : ''}</span><button class="btn sm ${i.out ? 'main' : 'bad'}" data-k="${kind}" data-i="${i.id}" data-o="${i.out ? '' : '1'}">${i.out ? 'มีของแล้ว' : 'ตั้งเป็นหมด'}</button></div>`; }); }
+    put($('#sl', d), html`${rows(S.kitchen.menu, '')}${rows(S.kitchen.options, 'option')}`);
+  }
+  d.addEventListener('input', function (e) { q = e.target.value.toLowerCase(); draw(); });
+  d.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-i]');
+    if (!b) return;
+    b.disabled = true;
+    var out = !!b.dataset.o, list = b.dataset.k ? S.kitchen.options : S.kitchen.menu;
+    act('soldOut', { id: b.dataset.i, kind: b.dataset.k, out: out }, function () { list.forEach(function (i) { if (i.id === b.dataset.i) i.out = out; }); }).then(function () { b.disabled = false; draw(); });
+  });
+  draw();
+}
+
+/* กะ */
+function shiftView() {
+  call('shift').then(function (r) {
+    if (S.tab !== 'shift') return;
+    var s = r.shift;
+    $('#main')._last = '';
+    put($('#main'), !s ? html`<form class="box" id="so"><h2>เปิดกะ</h2><p class="mute" style="margin:6px 0 16px">ต้องเปิดกะก่อนรับเงิน</p><label class="field"><span>เงินทอนตั้งต้น (บาท)</span><input name="cash" inputmode="decimal" required></label><button class="btn main wide">เปิดกะ</button></form>`
+      : html`<form class="box" id="sc"><h2>กะของ ${S.me.name}</h2><p class="mute" style="margin-bottom:14px">เปิดเมื่อ ${dateTime(s.opened_at)}</p><table class="bill"><tr><td>เงินทอนตั้งต้น</td><td class="num">${baht(s.opening_cash)}</td></tr><tr><td>รับเงินสด</td><td class="num">${baht(s.cash)}</td></tr><tr><td><b>เงินสดที่ควรมีในลิ้นชัก</b></td><td class="num"><b>${baht(s.expected)}</b></td></tr><tr><td>รับโอน</td><td class="num">${baht(s.transfer)}</td></tr></table>
+        <label class="field" style="margin-top:18px"><span>นับเงินจริงได้ (บาท)</span><input name="cash" inputmode="decimal" required></label><label class="field"><span>หมายเหตุ</span><input name="note" maxlength="200"><small>บังคับเมื่อเงินต่างเกิน ${baht(r.limit)} บาท</small></label><button class="btn main wide">ปิดกะ</button></form>`);
+    var f = $('#main form');
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var v = money(f.cash.value);
+      if (isNaN(v)) return toast(ERR.bad_amount);
+      if (!s) act('shiftOpen', { cash: v }, shiftView);
+      else act('shiftClose', { counted: v, note: f.note.value }, function (x) { toast('ปิดกะแล้ว ' + (x.diff ? 'เงิน' + (x.diff > 0 ? 'เกิน ' : 'ขาด ') + baht(Math.abs(x.diff)) + ' บาท' : 'เงินตรงพอดี')); shiftView(); });
+    };
+  }).catch(function (r) { if (r.error !== 'must_change_pin') toast(errText(r)); });
+}
+
+/* ปิดวัน */
+function dayView(done) {
+  (done ? Promise.resolve(done) : call('summary')).then(function (r) {
+    if (S.tab !== 'day') return;
+    function row(k, v) { return html`<tr><td>${k}</td><td class="num">${v}</td></tr>`; }
+    $('#main')._last = '';
+    put($('#main'), html`<div class="box"><h2>${done ? 'ปิดวันเรียบร้อย' : 'ยอดของรอบนี้'}</h2><p class="mute" style="margin-bottom:12px">${r.first_at ? 'ตั้งแต่ ' + dateTime(r.first_at) : 'ยังไม่มีรายการ'}</p>
+      <table class="bill">${row(html`<b>ยอดขาย</b>`, html`<b>${baht(r.sales)}</b>`)}${row('บิล', r.bills)}${row('ลูกค้า', r.guests + ' คน')}${row('เฉลี่ยต่อคน', r.guests ? baht(Math.round(r.sales / r.guests)) : '-')}${row('ส่วนลด', baht(r.discount))}${row('เงินสด', baht(r.cash))}${row('โอน', baht(r.transfer))}${row('บิลที่ยกเลิก', r.voids)}${row('รายการที่ยกเลิก', r.cancelled_items)}</table>
+      ${r.top.length ? html`<h3 style="margin:18px 0 6px">เมนูที่สั่งมากที่สุด</h3><table class="bill">${r.top.map(function (t) { return row(t.name, t.qty); })}</table>` : ''}
+      ${done ? '' : html`${r.open_tables.length ? html`<p class="note warn" style="margin-top:16px">ยังมีโต๊ะที่ไม่ปิด: ${r.open_tables.join(', ')}</p>` : ''}${r.open_shifts.length ? html`<p class="note warn" style="margin-top:8px">ยังมีกะที่ไม่ปิด: ${r.open_shifts.join(', ')}</p>` : ''}
+      <button class="btn main wide" style="margin-top:16px" data-act="close-day" ${dis(r.open_tables.length || r.open_shifts.length || !r.first_at)}>ปิดร้านสิ้นวัน</button>`}</div>`);
+  }).catch(function (r) { if (r.error !== 'must_change_pin') toast(errText(r)); });
+}
+
+/* หลังบ้าน */
+function adminView() {
+  call('adminForms').then(function (r) { S.forms = r; S.at = S.at && (r.forms[S.at] || S.at === 'Settings') ? S.at : Object.keys(r.forms)[0]; adminTable(); }).catch(function (r) { if (r.error !== 'must_change_pin') toast(errText(r)); });
+}
+function adminTable() {
+  var t = S.at;
+  call('adminList', { table: t }).then(function (r) {
+    if (S.tab !== 'admin' || S.at !== t) return;
+    S.data = r;
+    var form = S.forms.forms[t], menu = Object.keys(S.forms.forms).map(function (k) { return [k, S.forms.forms[k].label]; });
+    if (S.forms.settings) menu.push(['Settings', 'ตั้งค่าร้าน']);
+    var body;
+    if (t === 'Settings') body = html`<form class="box" id="set"><h2 style="margin-bottom:16px">ตั้งค่าร้าน</h2>${S.forms.settings.map(function (x) { return fieldView(x, r.row[x.name], {}); })}<button class="btn main wide">บันทึก</button></form>`;
+    else {
+      var rows = r.rows.slice().sort(function (a, b) { return ((b.is_active !== false) - (a.is_active !== false)) || ((a.sort || a.day_of_week || 0) - (b.sort || b.day_of_week || 0)); });
+      body = html`<div class="row sp" style="margin-bottom:12px"><h2>${form.label}</h2><span class="row"><button class="btn sm" data-act="reload">โหลดใหม่จากชีต</button><button class="btn main" data-act="edit" data-id="">เพิ่ม</button></span></div>
+        <div style="overflow-x:auto"><table class="list">${rows.map(function (x) { return html`<tr><td>${t === 'MenuItems' && x.image_url ? html`<img class="thumb" src="${x.image_url}" alt="" loading="lazy">` : ''}<b>${label(form, x)}</b></td><td class="mute">${info(t, x, r.refs)}</td><td>${x.is_active === false ? html`<span class="tag">ปิดใช้</span>` : ''}${x.is_sold_out ? html`<span class="tag bad">หมด</span>` : ''}</td><td class="num"><button class="btn sm" data-act="edit" data-id="${x.id}">แก้ไข</button></td></tr>`; })}</table></div>${rows.length ? '' : html`<p class="mute">ยังไม่มีข้อมูล กด "เพิ่ม" เพื่อเริ่ม</p>`}`;
+    }
+    $('#main')._last = '';
+    put($('#main'), html`<div class="admin"><div class="menu">${menu.map(function (m) { return html`<button data-act="atab" data-v="${m[0]}" class="${m[0] === t ? 'on' : ''}">${m[1]}</button>`; })}</div><div>${body}</div></div>`);
+    if (t === 'Settings') photoField($('#main'));
+    if (t === 'Settings') $('#set').onsubmit = function (e) { e.preventDefault(); var row = readForm(S.forms.settings, e.target); if (row) act('adminSave', { table: t, row: row }, function () { toast('บันทึกแล้ว'); adminTable(); }); };
+  }).catch(function (r) { toast(errText(r)); });
+}
+function label(form, x) { var f = form.fields.filter(function (y) { return y.name === form.title; })[0]; return f && f.values ? f.values[x[form.title]] : x[form.title]; }
+function refName(refs, table, id) { var r = (refs[table] || []).filter(function (y) { return y.id === id; })[0]; return r ? r.label : ''; }
+function info(t, x, refs) {
+  if (t === 'MenuItems') return refName(refs, 'Categories', x.category_id) + (x.price_satang ? ' · ' + baht(x.price_satang) + ' บาท' : '');
+  if (t === 'Options') return refName(refs, 'OptionGroups', x.group_id) + (x.extra_satang ? ' · +' + baht(x.extra_satang) : '');
+  if (t === 'Packages') return baht(x.price_adult_satang) + ' บาท · ' + x.duration_min + ' นาที · ' + x.item_ids.length + ' เมนู';
+  if (t === 'Tables') return refName(refs, 'Zones', x.zone_id) + ' · ' + x.seats + ' ที่นั่ง';
+  if (t === 'Hours') return x.open_time + ' - ' + x.close_time + (x.last_order_time ? ' (สั่งได้ถึง ' + x.last_order_time + ')' : '');
+  if (t === 'Holidays') return x.is_closed ? 'หยุดทั้งวัน' : x.special_open + ' - ' + x.special_close;
+  if (t === 'Staff') return x.code + ' · ' + S.forms.forms.Staff.fields.filter(function (y) { return y.name === 'role'; })[0].values[x.role];
+  return '';
+}
+function fieldView(x, v, refs) {
+  if (v === undefined) v = x.def === undefined ? '' : x.def;
+  var req = x.required ? new Raw('required') : '', hint = x.hint ? html`<small>${x.hint}</small>` : '';
+  if (x.kind === 'bool') return html`<label class="pick" style="margin-bottom:8px"><input type="checkbox" name="${x.name}" ${v ? new Raw('checked') : ''}><b>${x.label}</b></label>`;
+  if (x.kind === 'refs') return html`<div class="field"><span>${x.label}</span><div class="refs">${(refs[x.table] || []).filter(function (r) { return r.active !== false && (!x.filter || r.item_type === x.filter.item_type); }).map(function (r) { return html`<label class="pick"><input type="checkbox" name="${x.name}" value="${r.id}" ${(v || []).indexOf(r.id) >= 0 ? new Raw('checked') : ''}>${r.label}</label>`; })}</div></div>`;
+  var input;
+  if (x.kind === 'enum' || x.kind === 'ref') {
+    var opts = x.kind === 'enum' ? Object.keys(x.values).map(function (k) { return [k, x.values[k]]; }) : (refs[x.table] || []).filter(function (r) { return r.active !== false || r.id === v; }).map(function (r) { return [r.id, r.label]; });
+    input = html`<select name="${x.name}" ${req}>${x.kind === 'ref' ? html`<option value="">ไม่ระบุ</option>` : ''}${opts.map(function (o) { return html`<option value="${o[0]}" ${String(v) === String(o[0]) ? new Raw('selected') : ''}>${o[1]}</option>`; })}</select>`;
+  } else if (x.kind === 'money' || x.kind === 'percent') input = html`<input name="${x.name}" inputmode="decimal" value="${v === '' ? '0' : String(v / 100)}">`;
+  else if (x.kind === 'int') input = html`<input name="${x.name}" type="number" min="${String(x.min || 0)}" value="${v === '' ? '0' : String(v)}">`;
+  else if (x.kind === 'image') return html`<div class="field photo"><span>${x.label}</span><div class="row"><img alt="" ${v ? html`src="${v}"` : new Raw('hidden')}><label class="btn sm">เลือกรูป<input type="file" accept="image/jpeg,image/png,image/webp" data-photo></label><button type="button" class="btn sm bad" data-nophoto ${v ? '' : new Raw('hidden')}>เอารูปออก</button></div>
+    <input name="${x.name}" value="${v}" placeholder="หรือวางลิงก์รูป https" aria-label="ลิงก์รูป" autocomplete="off" maxlength="500"></div>`;
+  else input = html`<input name="${x.name}" type="${x.kind === 'time' || x.kind === 'date' ? x.kind : x.kind === 'pin' ? 'password' : 'text'}" value="${x.kind === 'pin' ? '' : v}" ${req} autocomplete="${x.kind === 'pin' ? 'new-password' : 'off'}" maxlength="500">`;
+  return html`<label class="field"><span>${x.label}</span>${input}${hint}</label>`;
+}
+/* ย่อรูปในเครื่องก่อนส่ง รูปจากมือถือหลาย MB จึงเหลือราว 100 KB */
+function shrink(file) {
+  return createImageBitmap(file).then(function (m) {
+    var k = Math.min(1, 800 / Math.max(m.width, m.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(m.width * k)); c.height = Math.max(1, Math.round(m.height * k));
+    var g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(m, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .82).split(',')[1];
+  }, function () { throw { error: 'bad_image' }; });
+}
+function photoField(d) {
+  var box = $('.photo', d);
+  if (!box) return;
+  var link = $('input[name]', box), img = $('img', box), pick = $('[data-photo]', box), off = $('[data-nophoto]', box), save = $('form .btn.main:not([type=button])', d);
+  function show(v) { img.hidden = off.hidden = !v; if (v) img.src = v; else img.removeAttribute('src'); }
+  link.onchange = function () { show(link.value.trim()); };
+  off.onclick = function () { link.value = ''; show(''); };
+  img.onerror = function () { img.hidden = true; };
+  pick.onchange = function () {
+    var file = pick.files[0], say = pick.parentNode.firstChild;
+    if (!file) return;
+    pick.disabled = save.disabled = true; say.nodeValue = 'กำลังส่งรูป';
+    shrink(file).then(function (data) { return call('uploadImage', { data: data, name: $('[name=name_th],[name=store_name]', d).value }); })
+      .then(function (r) { link.value = r.url; show(r.url); toast('ได้รูปแล้ว กดบันทึกเพื่อใช้'); })
+      .catch(function (r) { if (r && r.error !== 'cancelled') toast(r && r.error ? errText(r) : ERR.other); })
+      .then(function () { pick.disabled = save.disabled = false; pick.value = ''; say.nodeValue = 'เลือกรูป'; });
+  };
+}
+function readForm(fields, f) {
+  var row = {}, bad = '';
+  fields.forEach(function (x) {
+    if (x.kind === 'refs') { row[x.name] = Array.from(f.querySelectorAll('input[name="' + x.name + '"]:checked')).map(function (i) { return i.value; }); return; }
+    var el = f.elements[x.name];
+    if (x.kind === 'bool') row[x.name] = el.checked;
+    else if (x.kind === 'money' || x.kind === 'percent') { row[x.name] = money(el.value || '0'); if (isNaN(row[x.name])) bad = x.label; }
+    else if (x.kind === 'int') row[x.name] = Number(el.value || 0);
+    else row[x.name] = el.value;
+  });
+  if (bad) { toast(bad + ': ใส่เป็นตัวเลข'); return null; }
+  return row;
+}
+function editDialog(id) {
+  var t = S.at, form = S.forms.forms[t], old = S.data.rows.filter(function (r) { return r.id === id; })[0] || {};
+  var d = formDialog((id ? 'แก้ไข' : 'เพิ่ม') + form.label, html`${form.fields.map(function (x) { return fieldView(x, old[x.name], S.data.refs); })}${form.remove && id ? html`<button type="button" class="btn bad wide" id="del" style="margin-bottom:10px">ลบ</button>` : ''}`, 'บันทึก', function (f) {
+    var row = readForm(form.fields, f);
+    if (!row) return false;
+    if (id) row.id = id;
+    return act('adminSave', { table: t, row: row }, function () { toast('บันทึกแล้ว'); adminTable(); });
+  });
+  photoField(d);
+  var del = $('#del', d);
+  if (del) del.onclick = function () { act('adminDelete', { table: t, id: id }, function () { d.close(); toast('ลบแล้ว'); adminTable(); }); };
+}
+
+document.addEventListener('change', function (e) {
+  if (e.target.id === 'station') { Store.set('st:station', e.target.value); S.krev = {}; refresh(); }
+  if (e.target.id === 'auto') Store.set('st:auto', e.target.checked);
+});
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  var a = b.dataset.act, id = b.dataset.id, d = S.detail;
+  if (a === 'tab') return go(b.dataset.v);
+  if (a === 'account') {
+    var m = openDialog(html`<h2>${S.me.name}</h2><p class="mute" style="margin-bottom:16px">${S.me.role_label}</p><div style="display:grid;gap:8px"><button class="btn" id="mp">เปลี่ยนรหัส</button><button class="btn bad" id="mo">ออกจากระบบ</button><button class="btn" data-close>ปิด</button></div>`);
+    $('#mp', m).onclick = function () { m.close(); pinDialog(false); };
+    $('#mo', m).onclick = function () { rpc('staff.logout', { s: S.token }).catch(function () { return null; }).then(signOut); };
+    return;
+  }
+  if (a === 'open') {
+    var tb = S.board.tables.filter(function (t) { return t.id === id; })[0];
+    return formDialog('เปิดโต๊ะ ' + tb.code, html`${guestsForm(2, 0)}<label class="field"><span>แพ็กเกจ</span><select name="pkg"><option value="">สั่งตามรายการ (ไม่ใช่บุฟเฟต์)</option>${S.board.packages.map(function (p) { return html`<option value="${p.id}">${p.name} · ${baht(p.price)} บาท</option>`; })}</select></label>`, 'เปิดโต๊ะและออก QR', function (f) {
+      return act('openTable', { table_id: id, adults: Number(f.adults.value), children: Number(f.children.value), package_id: f.pkg.value }, function (r) { S.sel = r.id; loadDetail(); qrDialog(r.slip); });
+    });
+  }
+  if (a === 'sel') { S.sel = id; floorView(); return loadDetail(); }
+  if (a === 'unsel') { S.sel = null; S.detail = null; return floorView(); }
+  if (a === 'req') return act('request', { id: id, status: b.dataset.v });
+  if (a === 'pause') return act('pause', { paused: b.dataset.v === '1' });
+  if (a === 'keyin') return keyinDialog(d);
+  if (a === 'guests') return formDialog('แก้จำนวนคน', guestsForm(d.adults, d.children), 'บันทึก', function (f) { return act('guests', { id: d.id, adults: Number(f.adults.value), children: Number(f.children.value) }); });
+  if (a === 'qr') return formDialog('ออก QR ใหม่', html`<p style="margin-bottom:16px">QR เดิมจะใช้ไม่ได้ทันที ลูกค้าทุกเครื่องที่โต๊ะต้องสแกนใหม่</p>`, 'ออก QR ใหม่', function () { return act('newQr', { id: d.id }, qrDialog); });
+  if (a === 'move' || a === 'merge') {
+    var busy = {}, merge = a === 'merge';
+    S.board.sessions.forEach(function (s) { busy[s.table_id] = s; });
+    var list = S.board.tables.filter(function (t) { return merge ? busy[t.id] && busy[t.id].id !== d.id && (busy[t.id].status === 'open' || busy[t.id].status === 'bill_requested') : !busy[t.id]; });
+    if (!list.length) return toast(merge ? 'ไม่มีโต๊ะอื่นที่รวมได้' : 'ไม่มีโต๊ะว่าง');
+    return formDialog((merge ? 'รวมโต๊ะอื่นเข้ากับโต๊ะ ' : 'ย้ายโต๊ะ ') + d.table, html`${merge ? html`<p class="mute" style="margin-bottom:12px">ออเดอร์และจำนวนคนจะย้ายมาที่โต๊ะ ${d.table} เวลาบุฟเฟต์ใช้ของโต๊ะที่หมดก่อน</p>` : ''}<label class="field"><span>${merge ? 'โต๊ะที่จะรวมเข้ามา' : 'ย้ายไปโต๊ะ'}</span><select name="to">${list.map(function (t) { return html`<option value="${merge ? busy[t.id].id : t.id}">${t.code}</option>`; })}</select></label>`, merge ? 'รวมโต๊ะ' : 'ย้าย', function (f) {
+      return merge ? act('mergeTable', { id: d.id, from_id: f.to.value }) : act('moveTable', { id: d.id, table_id: f.to.value });
+    });
+  }
+  if (a === 'devices') {
+    var dd = openDialog(html`<h2>เครื่องที่ใช้สั่ง ${d.devices.length}/${d.max_devices}</h2><div style="margin:12px 0">${d.devices.map(function (x) { return html`<div class="line"><span class="grow">${x.nickname} <span class="small mute">${clock(x.at)}</span></span><button class="btn sm ${x.blocked ? '' : 'bad'}" data-dev="${x.id}" data-b="${x.blocked ? '' : '1'}">${x.blocked ? 'ปลดบล็อก' : 'บล็อก'}</button></div>`; })}${d.devices.length ? '' : html`<p class="mute">ยังไม่มีเครื่องสแกน</p>`}</div><div class="row"><button class="btn grow" id="slot">เพิ่มอีก 1 เครื่อง</button><button class="btn grow" data-close>ปิด</button></div>`);
+    dd.addEventListener('click', function (ev) {
+      var x = ev.target.closest('[data-dev]');
+      if (x) act('device', { id: d.id, device_id: x.dataset.dev, blocked: !!x.dataset.b }, function () { dd.close(); });
+      if (ev.target.id === 'slot') act('device', { id: d.id, add_slot: true }, function () { dd.close(); toast('เพิ่มจำนวนเครื่องแล้ว'); });
+    });
+    return;
+  }
+  if (a === 'served') return act('advance', { items: [id], to: 'food_ready' });
+  if (a === 'approve') return act('approve', { order_id: id });
+  if (a === 'reject') return formDialog('ไม่รับออเดอร์', REASON, 'ไม่รับออเดอร์', function (f) { return act('approve', { order_id: id, ok: false, reason: f.reason.value }); });
+  if (a === 'void-item') return formDialog('ยกเลิกรายการ', html`<label class="field"><span>เหตุผล</span><select name="r"><option>ของหมด</option><option>ลูกค้าขอ</option><option>สั่งผิด</option></select></label><label class="field"><span>รายละเอียดเพิ่ม</span><input name="more" maxlength="100"></label>`, 'ยกเลิกรายการ', function (f) {
+    return act('cancelItem', { item_id: id, reason: f.r.value + (f.more.value.trim() ? ': ' + f.more.value.trim() : ''), customer_asked: f.r.value === 'ลูกค้าขอ' });
+  });
+  if (a === 'adjust') return formDialog('ส่วนลดและค่าปรับ', html`<label class="field"><span>ส่วนลด</span><select name="t"><option value="">ไม่มี</option><option value="percent" ${d.discount_type === 'percent' ? new Raw('selected') : ''}>เปอร์เซ็นต์</option><option value="amount" ${d.discount_type === 'amount' ? new Raw('selected') : ''}>จำนวนบาท</option></select></label>
+    <label class="field"><span>จำนวน</span><input name="v" inputmode="decimal" value="${String(d.discount_value / 100)}"></label><label class="field"><span>เหตุผลที่ลด</span><input name="reason" value="${d.discount_reason}" maxlength="200"></label>
+    ${d.package_id ? html`<label class="field"><span>อาหารเหลือ (กรัม)</span><input name="g" type="number" min="0" value="${String(d.leftover_g)}"></label><label class="pick" style="margin-bottom:14px"><input type="checkbox" name="w" ${d.waive_overtime ? new Raw('checked') : ''}>ยกเว้นค่าเกินเวลา</label>` : ''}`, 'บันทึก', function (f) {
+    var v = f.t.value ? money(f.v.value) : 0;
+    if (isNaN(v)) { toast(ERR.bad_amount); return false; }
+    return act('adjust', { id: d.id, discount_type: f.t.value, discount_value: v, reason: f.reason.value, leftover_g: f.g ? Number(f.g.value) : 0, waive_overtime: f.w ? f.w.checked : false });
+  });
+  if (a === 'statement') return act('statement', { id: d.id }, function (r) { S.detail = r; floorView(); printSlip(billSlip(r)); });
+  if (a === 'pay') return payDialog(d);
+  if (a === 'receipt') return printSlip(billSlip(d));
+  if (a === 'reopen') return formDialog('ยกเลิกสเตทเมนต์', REASON, 'กลับไปสั่งต่อ', function (f) { return act('reopen', { id: d.id, reason: f.reason.value }); });
+  if (a === 'void') return formDialog('ยกเลิกทั้งบิล โต๊ะ ' + d.table, html`<p class="note warn" style="margin-bottom:14px">รายการที่ค้างในครัวจะถูกยกเลิก และโต๊ะจะว่างทันที</p>${REASON}`, 'ยกเลิกทั้งบิล', function (f) { return act('voidSession', { id: d.id, reason: f.reason.value }, function () { S.sel = null; S.detail = null; }); });
+  if (a === 'close') return act('closeTable', { id: d.id }, function () { S.sel = null; S.detail = null; toast('ปิดโต๊ะแล้ว'); });
+  if (a === 'cook' || a === 'ready') return act('advance', { items: b.dataset.ids.split(','), to: a === 'cook' ? 'preparing' : 'food_ready' });
+  if (a === 'ticket') return printSlip(ticket(S.kitchen.cards.filter(function (c) { return c.order_id === id; })[0]));
+  if (a === 'stock') return stockDialog();
+  if (a === 'close-day') return formDialog('ปิดร้านสิ้นวัน', html`<p style="margin-bottom:16px">ข้อมูลของรอบนี้จะย้ายไปชีต _archive และเริ่มรอบใหม่ ทำย้อนกลับจากหน้านี้ไม่ได้</p>`, 'ปิดวัน', function () { return act('closeDay', {}, dayView); });
+  if (a === 'atab') { S.at = b.dataset.v; return adminTable(); }
+  if (a === 'edit') return editDialog(id);
+  if (a === 'reload') return act('reloadConfig', {}, function () { toast('โหลดข้อมูลจากชีตแล้ว'); adminTable(); });
+});
+setInterval(function () { if (S.tab === 'kitchen') kitchenView(); else if (S.tab === 'floor') { alerts(); floorView(); } }, 20000);
+
+if (S.token && S.me) start(); else loginView();
+</script>
+</body></html>

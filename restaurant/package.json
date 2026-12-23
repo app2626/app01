@@ -1,0 +1,13 @@
+{
+  "name": "restaurant",
+  "version": "1.0.0",
+  "description": "ระบบสั่งอาหารผ่าน QR บน Google Apps Script",
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test",
+    "dev": "node dev/server.js"
+  },
+  "private": true
+}

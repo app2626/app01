@@ -1,0 +1,51 @@
+<script>
+var TEXT = {
+  th: {
+    loading: 'กำลังโหลดเมนู', welcome: 'สวัสดี โต๊ะของคุณพร้อมแล้ว', ask_name: 'ชื่อเล่นของคุณ', ask_name_why: 'ใช้บอกครัวและเพื่อนร่วมโต๊ะว่าใครสั่ง', start: 'เริ่มสั่งอาหาร',
+    table: 'โต๊ะ', menu: 'เมนู', orders: 'รายการที่สั่ง', call: 'เรียกพนักงาน', search: 'ค้นหาเมนู', no_result: 'ไม่พบเมนูที่ค้นหา', rec: 'แนะนำ', out: 'หมด', maxed: 'สั่งครบจำนวนแล้ว', included: 'รวมในบุฟเฟต์',
+    cart: 'ตะกร้า', view_cart: 'ดูตะกร้า', add: 'เพิ่มลงตะกร้า', note: 'หมายเหตุถึงครัว', note_hint: 'เช่น ไม่ใส่ผัก', confirm: 'ยืนยันออเดอร์', saving: 'กำลังบันทึกออเดอร์ กรุณารอสักครู่', sent: 'ส่งออเดอร์แล้ว',
+    empty_cart: 'ยังไม่มีรายการในตะกร้า', remove_q: 'ต้องการลบรายการนี้หรือไม่', remove: 'ลบ', keep: 'เก็บไว้', cancel: 'ยกเลิก', close: 'ปิด', retry: 'ส่งอีกครั้ง',
+    unsent: 'ยังไม่ได้รับคำตอบจากร้าน กดส่งอีกครั้งได้ ระบบจะไม่สร้างออเดอร์ซ้ำ', extra_q: 'มีรายการนอกบุฟเฟต์ {amount} บาท ซึ่งจะคิดเงินเพิ่ม ต้องการสั่งใช่ไหม', extra_yes: 'สั่งเลย',
+    pick1: 'กรุณาเลือก 1 ตัวเลือก', pick_max: 'เลือกได้สูงสุด {max}', pick_range: 'เลือกได้ {min} ถึง {max} ตัวเลือก', pick_min: 'เลือกอย่างน้อย {min}', pick_any: 'เลือกได้ตามต้องการ',
+    no_orders: 'ยังไม่มีออเดอร์', no_orders_hint: 'เลือกเมนูแล้วกดยืนยัน รายการของทั้งโต๊ะจะขึ้นที่นี่', order_no: 'ออเดอร์', by_staff: 'พนักงานคีย์ให้', again: 'สั่งอีกครั้ง', cancel_order: 'ยกเลิกออเดอร์นี้', partial: 'บางรายการไม่อยู่ในเมนูหรือหมด',
+    just_now: 'เมื่อสักครู่', mins_ago: '{n} นาทีที่แล้ว', so_far: 'ยอดถึงตอนนี้',
+    st: { got_your_order: 'ร้านกำลังตรวจสอบ', sending_to_kitchen: 'กำลังส่งเข้าครัว', order_placed: 'ครัวรับแล้ว', preparing: 'กำลังทำ', food_ready: 'อาหารพร้อม', order_problem: 'มีปัญหา กรุณาแจ้งพนักงาน', cancel_item: 'ยกเลิก', customer_cancel: 'คุณยกเลิก' },
+    req: { utensils: 'ช้อน ส้อม ตะเกียบ', tableware: 'ถ้วย จาน แก้ว', refill: 'เติมน้ำ / ซอส', other: 'อื่นๆ', bill: 'เรียกเช็คบิล' }, req_other: 'ต้องการให้ช่วยเรื่องอะไร', req_send: 'เรียกพนักงาน', req_sent: 'เรียกพนักงานแล้ว', req_wait: 'กำลังรอ', req_ack: 'พนักงานกำลังมา',
+    bill_q: 'เรียกพนักงานมาเช็คบิลใช่ไหม ยังสั่งเพิ่มได้จนกว่าจะพิมพ์บิล', time_left: 'เหลือเวลา {t}', last_in: 'สั่งบุฟเฟต์ได้อีก {t}', last_done: 'หมดเวลาสั่งบุฟเฟต์แล้ว', over: 'เกินเวลาบุฟเฟต์',
+    statement: 'พิมพ์สเตทเมนต์แล้ว สั่งเพิ่มไม่ได้', statement_hint: 'กรุณาชำระเงินที่เคาน์เตอร์', paid: 'ชำระเงินเรียบร้อย ขอบคุณค่ะ', receipt: 'เลขที่ใบเสร็จ',
+    subtotal: 'รวม', discount: 'ส่วนลด', service: 'ค่าบริการ', rounding: 'ปัดเศษ', total: 'ยอดสุทธิ', vat_in: 'รวม VAT แล้ว', baht: 'บาท', offline: 'สัญญาณขาด กำลังลองเชื่อมต่อใหม่',
+    err: {
+      qr_invalid: 'QR นี้ใช้ไม่ได้ กรุณาติดต่อพนักงาน', session_closed: 'โต๊ะนี้ปิดแล้ว หากต้องการสั่งใหม่ กรุณาสแกน QR ใหม่', qr_expired: 'QR หมดอายุ กรุณาสแกน QR ใหม่', devices_full: 'เครื่องเต็มแล้ว กรุณาใช้เครื่องที่สั่งไว้เดิม หรือแจ้งพนักงาน',
+      device_blocked: 'เครื่องนี้ถูกระงับการสั่ง กรุณาติดต่อพนักงาน', need_nickname: 'กรุณาใส่ชื่อเล่น', session_not_open: 'ไม่สามารถเพิ่มรายการได้', merchant_not_open: 'ร้านยังไม่เปิดรับออเดอร์', merchant_closed: 'ร้านปิดแล้ว', merchant_paused: 'ร้านปิดรับออเดอร์ชั่วคราว',
+      kitchen_offline: 'ร้านปิดรับออเดอร์ชั่วคราว กรุณาเรียกพนักงาน', last_order_passed: 'หมดเวลาสั่งอาหาร', buffet_last_order: 'หมดเวลาสั่งอาหารของบุฟเฟต์', items_unavailable: 'บางรายการหมดหรือไม่อยู่ในเมนู ตัดออกให้แล้ว กรุณายืนยันใหม่',
+      option_sold_out: '{name}: ตัวเลือก {option} หมด', option_invalid: 'กรุณาเลือกตัวเลือกของ {name} ใหม่', limit_per_order: '{name} สั่งได้ครั้งละไม่เกิน {max}', limit_per_session: '{name} สั่งได้โต๊ะละไม่เกิน {max} เหลืออีก {left}', limit_buffet_round: 'สั่งบุฟเฟต์ได้ครั้งละไม่เกิน {max} ถาด',
+      too_many_pending: 'มีออเดอร์รอเสิร์ฟอยู่ กรุณารออาหารมาก่อนแล้วค่อยสั่งเพิ่ม', cooldown: 'กรุณารอ {sec} วินาทีก่อนสั่งรอบถัดไป', already_called: 'เรียกพนักงานแล้ว กรุณารอสักครู่', too_fast: 'กดถี่เกินไป กรุณารอสักครู่', need_note: 'กรุณาพิมพ์รายละเอียด',
+      cannot_cancel: 'ร้านรับออเดอร์แล้ว กรุณาเรียกพนักงาน', busy: 'มีคนใช้งานพร้อมกันมาก กรุณาลองอีกครั้ง', network: 'เชื่อมต่อไม่ได้ กรุณาตรวจสัญญาณอินเทอร์เน็ต', other: 'เกิดข้อผิดพลาด กรุณาลองอีกครั้งหรือแจ้งพนักงาน'
+    }
+  },
+  en: {
+    loading: 'Loading menu', welcome: 'Welcome, your table is ready', ask_name: 'Your nickname', ask_name_why: 'So the kitchen and your table know who ordered', start: 'Start ordering',
+    table: 'Table', menu: 'Menu', orders: 'Orders', call: 'Call staff', search: 'Search menu', no_result: 'No dishes match your search', rec: 'Recommended', out: 'Sold out', maxed: 'Limit reached', included: 'In your buffet',
+    cart: 'Cart', view_cart: 'View cart', add: 'Add to cart', note: 'Note to kitchen', note_hint: 'e.g. no vegetables', confirm: 'Confirm order', saving: 'Saving your order, please wait', sent: 'Order sent',
+    empty_cart: 'Your cart is empty', remove_q: 'Remove this item?', remove: 'Remove', keep: 'Keep', cancel: 'Cancel', close: 'Close', retry: 'Send again',
+    unsent: 'No reply from the restaurant yet. You can send again, it will not create a second order.', extra_q: 'This includes {amount} baht of items outside your buffet, charged extra. Order them?', extra_yes: 'Order',
+    pick1: 'Choose 1', pick_max: 'Choose up to {max}', pick_range: 'Choose {min} to {max}', pick_min: 'Choose at least {min}', pick_any: 'Choose any',
+    no_orders: 'No orders yet', no_orders_hint: 'Pick dishes and confirm. Everything your table orders appears here.', order_no: 'Order', by_staff: 'Entered by staff', again: 'Order again', cancel_order: 'Cancel this order', partial: 'Some items are sold out or no longer on the menu',
+    just_now: 'just now', mins_ago: '{n} min ago', so_far: 'Total so far',
+    st: { got_your_order: 'Being reviewed', sending_to_kitchen: 'Sending to kitchen', order_placed: 'Kitchen received', preparing: 'Preparing', food_ready: 'Ready', order_problem: 'Problem, please tell staff', cancel_item: 'Cancelled', customer_cancel: 'You cancelled' },
+    req: { utensils: 'Spoons, forks, chopsticks', tableware: 'Bowls, plates, glasses', refill: 'Water / sauce refill', other: 'Something else', bill: 'Ask for the bill' }, req_other: 'What do you need?', req_send: 'Call staff', req_sent: 'Staff called', req_wait: 'Waiting', req_ack: 'On the way',
+    bill_q: 'Call staff for the bill? You can keep ordering until it is printed.', time_left: '{t} left', last_in: 'Buffet orders close in {t}', last_done: 'Buffet ordering has closed', over: 'Buffet time is over',
+    statement: 'Statement printed. No more orders.', statement_hint: 'Please pay at the counter', paid: 'Payment received. Thank you!', receipt: 'Receipt no.',
+    subtotal: 'Subtotal', discount: 'Discount', service: 'Service charge', rounding: 'Rounding', total: 'Total', vat_in: 'VAT included', baht: 'baht', offline: 'Connection lost, reconnecting',
+    err: {
+      qr_invalid: 'This QR code does not work. Please ask staff.', session_closed: 'This table is closed. Please scan a new QR code to order.', qr_expired: 'This QR code has expired. Please scan a new one.', devices_full: 'Too many phones at this table. Use one already ordering, or ask staff.',
+      device_blocked: 'This phone cannot order. Please ask staff.', need_nickname: 'Please enter a nickname', session_not_open: 'You cannot add items now', merchant_not_open: 'Not open for orders yet', merchant_closed: 'The restaurant is closed', merchant_paused: 'Orders are paused',
+      kitchen_offline: 'Orders are paused. Please call staff.', last_order_passed: 'Ordering has closed for today', buffet_last_order: 'Buffet ordering time is over', items_unavailable: 'Some items sold out and were removed. Please confirm again.',
+      option_sold_out: '{name_en}: an option you chose is sold out', option_invalid: 'Please choose the options for {name_en} again', limit_per_order: '{name_en}: at most {max} per order', limit_per_session: '{name_en}: at most {max} per table, {left} left', limit_buffet_round: 'At most {max} buffet trays per order',
+      too_many_pending: 'Please wait for your current dishes before ordering more', cooldown: 'Please wait {sec} seconds before the next order', already_called: 'Staff already called, please wait', too_fast: 'Too fast, please wait a moment', need_note: 'Please type the details',
+      cannot_cancel: 'The restaurant accepted this order. Please call staff.', busy: 'The system is busy. Please try again.', network: 'Cannot connect. Please check your internet.', other: 'Something went wrong. Try again or tell staff.'
+    }
+  }
+};
+function fill(s, p) { return String(s).replace(/\{(\w+)\}/g, function (_, k) { return p && p[k] !== undefined ? p[k] : ''; }); }
+</script>
