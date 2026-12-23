@@ -218,8 +218,11 @@ window.app.pos = {
     populateSelects: function() {
       const pContainer = document.getElementById('cartPromosContainer');
       if(pContainer) {
+        // ส่วนลดท้ายบิลพับไว้: แถวเลือกจะเพิ่มเมื่อกดปุ่ม และไม่มีปุ่มถ้าไม่มีโปรที่เปิดอยู่
         pContainer.innerHTML = '';
-        this.addPromoRow();
+        const addBtn = document.getElementById('cartAddPromo');
+        if (addBtn) addBtn.classList.toggle('hidden', !(window.app.globalData.promotions || []).some(p => this.promoOpen_(p)));
+        this.updateTotal();
       }
       const intContainer=document.getElementById('dynamicInterests'); 
       if(intContainer) { 
@@ -228,6 +231,7 @@ window.app.pos = {
           intContainer.innerHTML = intHtml;
       }
     },
+    promoOpen_: function(p) { return ['เปิด','open','active','on','true'].includes((p.Status || '').toString().trim().toLowerCase()); },
     addPromoRow: function() {
       const container = document.getElementById('cartPromosContainer');
       if(!container) return;
@@ -237,7 +241,7 @@ window.app.pos = {
       
       let optionsHtml = '<option value="">-- ไม่ใช้ส่วนลด --</option>';
       window.app.globalData.promotions.forEach(p => {
-        if(['เปิด','open','active','on','true'].includes((p.Status || '').toString().trim().toLowerCase())) {
+        if (this.promoOpen_(p)) {
           // โปร Percent เก็บชนิดไว้ใน data attribute — มูลค่าส่วนลดจริงคำนวณจาก subtotal ใน getPromoDiscounts
           const dType = /percent|%/i.test((p['Discount Type'] || '').toString()) ? 'Percent' : 'Fixed';
           const dVal = parseFloat((p.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0;
@@ -543,11 +547,7 @@ window.app.pos = {
         const opt = sel.options[sel.selectedIndex];
         const curName = opt ? (opt.getAttribute('data-name') || '') : '';
         if (sel.value && curName === promoName) {
-          if (selects.length > 1 && sel.parentElement) {
-            sel.parentElement.remove();
-          } else {
-            sel.value = '';
-          }
+          sel.parentElement.remove();
           this.updateTotal();
           window.app.toast('ยกเลิกคูปอง ' + promoName, 'info');
           return;
@@ -3325,6 +3325,7 @@ window.app.pos = {
       this.renderCheckoutSummary();
       // มือถือ: สรุปรายการพับไว้ (เห็นยอดรวมที่หัวกล่อง) เพื่อให้ช่องกรอกแรกอยู่บนจอ
       const sumBox = document.getElementById('coSumBox'); if (sumBox) sumBox.open = window.innerWidth >= 1024;
+      this.showCoErrs([]); // ล้างข้อความช่องผิดของรอบก่อน
       window.app.showModal('checkoutModal');
       const sc = document.getElementById('coScroll'); if (sc) sc.scrollTop = 0;
     },
@@ -3380,6 +3381,34 @@ window.app.pos = {
     },
     printLastOrder: function() { if (this.lastOrder) window.app.printReceipt(this.lastOrder.orderId, this.lastOrder.pay); },
     copyLastOrderLink: function() { if (this.lastOrder) window.app.copyPublicTrackLink(this.lastOrder.orderId); },
+    // ช่องที่ยังไม่ถูกในหน้าสั่งจอง: กรอบแดง + ข้อความใต้ช่อง แล้วเลื่อนไปช่องแรก ; คืน true เมื่อมีช่องที่ผิด
+    showCoErrs: function(errs) {
+      document.querySelectorAll('#checkoutModal .co-bad').forEach(el => this.dropCoErr_(el));
+      errs.forEach(e => {
+        const el = document.getElementById(e.id); if (!el) return;
+        el.classList.add('co-bad');
+        const p = document.createElement('p');
+        p.className = 'co-err'; p.id = e.id + 'Err'; p.textContent = e.msg;
+        if (e.id === 'coRadios') el.insertAdjacentElement('afterend', p); else el.parentElement.appendChild(p);
+        if (e.id !== 'coRadios') { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', p.id); }
+      });
+      const first = errs.length ? document.getElementById(errs[0].id) : null;
+      if (first) {
+        first.scrollIntoView({ block: 'center' });
+        (first.id === 'coRadios' ? first.querySelector('input') : first).focus({ preventScroll: true });
+      }
+      return errs.length > 0;
+    },
+    dropCoErr_: function(el) {
+      el.classList.remove('co-bad'); el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby');
+      const p = document.getElementById(el.id + 'Err'); if (p) p.remove();
+    },
+    clearCoErr: function(el) {
+      if (!el || !el.classList) return;
+      // เปลี่ยน T/F แล้วช่องมัดจำอาจไม่บังคับอีก จึงล้างไปพร้อมกัน
+      const list = el.name === 'resStatus' ? ['coRadios', 'coReceiptNo', 'coDeposit'].map(id => document.getElementById(id)) : [el];
+      list.forEach(x => { if (x && x.classList.contains('co-bad')) this.dropCoErr_(x); });
+    },
     submitCheckout: async function() {
       if (this.isSubmitting) return; // กันกดยืนยันซ้ำระหว่างรอผล CHECKOUT — ออเดอร์ซ้ำ
       const custName = document.getElementById('coCustomer').value;
@@ -3390,37 +3419,26 @@ window.app.pos = {
       const bkStaffName = document.getElementById('bkStaffName').value.trim();
       const bkPhone = document.getElementById('bkPhone').value.replace(/\D/g, '').trim();
       
-      if(!custName || !phone || !email || !idCard || !bkStaffName || !bkPhone) { 
-          return window.app.toast('กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบถ้วน', 'warning'); 
-      }
-      
-      if(!idCheck.ok) { return window.app.toast(idCheck.msg, 'warning'); }
-      
-      if(phone.length !== 10) {
-          return window.app.toast('เบอร์โทรศัพท์ลูกค้าไม่ถูกต้อง (ต้องเป็น 10 หลัก)', 'warning');
-      }
-      
-      if(!email.includes('@')) {
-          return window.app.toast('กรุณากรอกอีเมลให้ถูกต้อง (ต้องมีสัญลักษณ์ @)', 'warning');
-      }
-      
-      if(bkPhone.length !== 10) {
-          return window.app.toast('เบอร์พนักงานไม่ถูกต้อง (ต้องเป็น 10 หลัก)', 'warning');
-      }
-      
-      let rs=null; document.getElementsByName('resStatus').forEach(r=>{if(r.checked) rs=r.value;}); if(!rs) return Swal.fire('เลือกเงื่อนไขจอง','กรุณาระบุว่าเป็นการจอง T หรือ จอง F','warning');
+      let rs = null; document.getElementsByName('resStatus').forEach(r => { if (r.checked) rs = r.value; });
+      const receiptNo = (document.getElementById('coReceiptNo') ? document.getElementById('coReceiptNo').value : '').trim();
+      const depositAmount = parseFloat(document.getElementById('coDeposit') ? document.getElementById('coDeposit').value : 0) || 0;
+      const isT = !!rs && rs.includes('จอง T'); // จอง T (มัดจำจองจริง) บังคับต้องมีใบเสร็จและเงินมัดจำ
+      const errs = [];
+      const need = (bad, id, msg) => { if (bad) errs.push({ id: id, msg: msg }); };
+      need(!custName.trim(), 'coCustomer', 'กรุณากรอกชื่อ-นามสกุล');
+      need(phone.length !== 10, 'coPhone', phone ? 'เบอร์โทรศัพท์ต้องเป็น 10 หลัก' : 'กรุณากรอกเบอร์โทรศัพท์');
+      need(!email.includes('@'), 'coEmail', email.trim() ? 'อีเมลต้องมีสัญลักษณ์ @' : 'กรุณากรอกอีเมล');
+      need(!idCheck.ok, 'coIdCard', idCheck.msg);
+      need(!rs, 'coRadios', 'กรุณาเลือกจอง T หรือจอง F');
+      need(isT && !receiptNo, 'coReceiptNo', 'จอง T ต้องกรอกเลขที่ใบเสร็จรับเงินมัดจำ');
+      need(isT && depositAmount <= 0, 'coDeposit', 'จอง T ต้องกรอกเงินมัดจำมากกว่า 0');
+      need(!bkStaffName, 'bkStaffName', 'กรุณากรอกชื่อพนักงานรับจอง');
+      need(bkPhone.length !== 10, 'bkPhone', bkPhone ? 'เบอร์พนักงานต้องเป็น 10 หลัก' : 'กรุณากรอกเบอร์พนักงาน');
+      if (this.showCoErrs(errs)) return window.app.toast('ยังมี ' + errs.length + ' ช่องที่ต้องแก้ไข', 'warning');
       // ต้องแจ้งเงื่อนไขการจอง + นโยบายความเป็นส่วนตัวให้ลูกค้าทราบก่อนเก็บข้อมูลส่วนบุคคล (ชื่อ/เบอร์/เลขบัตร)
       const consentEl = document.getElementById('coConsent');
       if (consentEl && !consentEl.checked) { consentEl.focus(); return window.app.toast('กรุณาติ๊กยืนยันว่าลูกค้ารับทราบเงื่อนไขการจองและนโยบายความเป็นส่วนตัว', 'warning'); }
 
-      const receiptNo = (document.getElementById('coReceiptNo') ? document.getElementById('coReceiptNo').value : '').trim();
-      const depositAmount = parseFloat(document.getElementById('coDeposit') ? document.getElementById('coDeposit').value : 0) || 0;
-      // จอง T (มัดจำจองจริง) บังคับต้องมีใบเสร็จและเงินมัดจำ
-      if (rs.includes('จอง T')) {
-          if (!receiptNo) return Swal.fire('ข้อมูลไม่ครบ', 'กรุณากรอกเลขที่ใบเสร็จรับเงินมัดจำ', 'warning');
-          if (depositAmount <= 0) return Swal.fire('ข้อมูลไม่ครบ', 'กรุณากรอกจำนวนเงินมัดจำ (ต้องมากกว่า 0)', 'warning');
-      }
-      
       // ส่วนลดมาจาก getPromoDiscounts ที่เดียว (รองรับโปร Percent) — ชื่อที่ส่ง backend เป็น Promo Name เพียวๆ เพื่อให้ validate ตรงชีตได้
       const discountsList = this.getPromoDiscounts();
       let totalDiscountVal = 0;
@@ -3494,7 +3512,6 @@ window.app.pos = {
                   window.app.pos.appliedCoupons = []; window.app.pos.renderCouponChips();
                   if(pContainer) {
                     pContainer.innerHTML = '';
-                    window.app.pos.addPromoRow();
                   }
                   
                   document.querySelectorAll('#dynamicInterests input[type="checkbox"]').forEach(c=>c.checked=false);

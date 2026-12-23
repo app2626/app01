@@ -86,7 +86,7 @@ window.app.setupGuide = {
     const TAG = { done: 'เสร็จแล้ว', todo: 'ต้องทำ', rec: 'แนะนำ', manual: 'ตรวจเอง' };
     const sumTitle = cur ? 'ยังเปิดรับจองไม่ได้ เหลือขั้นที่จำเป็นอีก ' + steps.filter(s => s.state === 'todo').length + ' ขั้น'
       : (recLeft ? 'ระบบพร้อมรับจองแล้ว เหลือข้อแนะนำอีก ' + recLeft + ' ขั้น' : 'ระบบพร้อมรับจองแล้ว');
-    let h = '<div class="cms-page sg-page"><div class="cms-head"><h1>เริ่มต้นใช้งาน</h1><span class="cms-crumb">หลังร้าน &gt; เริ่มต้นใช้งาน</span></div>'
+    let h = '<div class="cms-page sg-page"><div class="cms-head"><h1>เริ่มต้นใช้งาน</h1></div>'
       + '<div class="sg-sum' + (cur ? '' : ' ready') + '" id="sgSummary"><div class="sg-sum-tx"><b>' + esc(sumTitle) + '</b><span>เสร็จแล้ว ' + done + ' จาก ' + counted.length + ' ขั้นตอน ทำตามลำดับจากบนลงล่าง</span></div>'
       + '<div class="sg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div></div><ol class="sg-list">';
     steps.forEach((s, i) => {

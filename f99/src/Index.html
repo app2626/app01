@@ -382,8 +382,8 @@
 
         <!-- Empty/error state ของ Dashboard (5A.4) — เติมเนื้อหาด้วย window.app.emptyState -->
         <!-- "วันนี้ต้องทำ" (dashboard.renderTodo) — นับจากใบจองทั้งหมด ไม่ขึ้นกับช่วงวันที่ที่เลือก; กดแล้วไปหน้านั้นพร้อมตัวกรอง -->
-        <section id="dashSetup" class="dash-setup hidden" aria-label="รายการตั้งค่าระบบที่ยังไม่ครบ"></section>
         <section id="dashTodo" class="dash-todo hidden" aria-label="งานที่ต้องทำวันนี้"></section>
+        <section id="dashSetup" class="dash-setup hidden" aria-label="รายการตั้งค่าระบบที่ยังไม่ครบ"></section>
 
         <div id="dashEmptyState" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm"></div>
 
@@ -720,15 +720,15 @@
               <!-- Order Summary (Moved from Footer for Scrollability) -->
               <div class="mt-4 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80">
                   <div class="flex items-center gap-2 mb-2">
-                     <input type="text" id="cartCouponInput" maxlength="40" autocomplete="off" placeholder="กรอกโค้ดคูปอง เช่น NEWYEAR500" onkeydown="if(event.key==='Enter'){event.preventDefault();window.app.pos.applyCouponCode();}" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
+                     <input type="text" id="cartCouponInput" maxlength="40" autocomplete="off" placeholder="โค้ดคูปอง" aria-label="โค้ดคูปอง" onkeydown="if(event.key==='Enter'){event.preventDefault();window.app.pos.applyCouponCode();}" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
                      <button type="button" onclick="window.app.pos.applyCouponCode()" class="shrink-0 px-3 py-2 bg-[#141416] text-[#FF6B00] hover:bg-slate-800 rounded-xl text-xs font-black shadow-sm transition-all">ใช้โค้ด</button>
                   </div>
                   <div id="cartCouponChips" class="flex flex-wrap gap-1.5 mb-2 empty:hidden"></div>
                   <div id="cartPromosContainer" class="space-y-2 mb-2 max-h-40 overflow-y-auto custom-scrollbar pr-1">
                      <!-- Dropdowns populated dynamically -->
                   </div>
-                  <button type="button" onclick="window.app.pos.addPromoRow()" class="w-full py-2 border border-dashed border-slate-300 text-slate-700 hover:text-black hover:bg-amber-50/60 hover:border-amber-400 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 mb-3 shadow-sm">
-                     <i class="fas fa-tag text-[#E11D48]"></i> เพิ่มโค้ด/ส่วนลดท้ายบิล
+                  <button type="button" id="cartAddPromo" onclick="window.app.pos.addPromoRow()" class="w-full py-2 border border-dashed border-slate-300 text-slate-700 hover:text-black hover:bg-amber-50/60 hover:border-amber-400 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 mb-3 shadow-sm">
+                     <i class="fas fa-tag text-[#E11D48]"></i> เลือกส่วนลดท้ายบิล
                   </button>
                   <div class="space-y-1.5 mb-3">
                       <div class="flex justify-between text-xs text-slate-500 font-bold">
@@ -1009,12 +1009,11 @@
     <!-- Modal บันทึกใบจอง -->
     <!-- หน้าสั่งจองเต็มจอ (เดิมเป็น popup) — คง id checkoutModal และ id ช่องกรอกทุกช่อง เปิด/ปิดด้วย showModal/hideModal เหมือนเดิม
          ซ้าย: ฟอร์ม 3 ตอนในหน้าเดียว (ไม่แบ่งหลายหน้า พนักงานไม่ต้องคลิกเพิ่ม) · ขวา: สรุปรายการ (pos.renderCheckoutSummary) · ล่าง: ยอมรับเงื่อนไข + ปุ่มยืนยัน -->
-    <div id="checkoutModal" class="co-page fixed inset-0 z-[60] hidden" role="dialog" aria-modal="true" aria-label="ยืนยันการสั่งจอง">
+    <div id="checkoutModal" oninput="window.app.pos.clearCoErr(event.target)" onchange="window.app.pos.clearCoErr(event.target)" class="co-page fixed inset-0 z-[60] hidden" role="dialog" aria-modal="true" aria-label="ยืนยันการสั่งจอง">
       <div class="co-shell">
         <div class="sf-dlg-head pd-head">
            <button type="button" class="pd-back" aria-label="กลับไปหน้าร้าน" onclick="window.app.hideModal('checkoutModal')"><i class="fas fa-arrow-left"></i><span>กลับ</span></button>
            <h3 class="co-title">สั่งจอง</h3>
-           <button type="button" aria-label="ปิดหน้าต่างสั่งจอง" class="pd-head-btn pd-x" onclick="window.app.hideModal('checkoutModal')"><i class="fas fa-times"></i></button>
         </div>
 
         <div class="co-scroll custom-scrollbar" id="coScroll">
@@ -1035,7 +1034,7 @@
               <section class="co-sec">
                  <h4 class="co-h"><span class="co-n">2</span>เงื่อนไขการจองและมัดจำ</h4>
                  <div class="co-lb">ประเภทสิทธิ์การจอง <b>*</b></div>
-                 <div class="co-radios">
+                 <div class="co-radios" id="coRadios">
                     <label class="co-radio"><input type="radio" name="resStatus" id="radResT" value="จอง T (มีการจอง)"><span><strong>จอง T</strong><small>มัดจำจองจริง</small></span></label>
                     <label class="co-radio"><input type="radio" name="resStatus" id="radResF" value="จอง F (สวมสิทธิ์การจอง)"><span><strong>จอง F</strong><small>สวมสิทธิ์แคมเปญ</small></span></label>
                  </div>
@@ -1073,7 +1072,6 @@
         <div class="co-bar">
           <div class="co-bar-in">
              <div class="co-bar-tot"><span>ยอดสุทธิ</span><b id="coBarTotal" class="tabular-nums"></b></div>
-             <button type="button" class="sf-btn-2 co-bar-back" onclick="window.app.hideModal('checkoutModal')">ย้อนกลับ</button>
              <button type="button" class="co-cta" onclick="window.app.pos.submitCheckout()">ยืนยันการสั่งจอง</button>
           </div>
         </div>
@@ -1289,7 +1287,7 @@
 
   <template id="tmpl-datagrid">
     <div class="cms-page cms-grid mb-8">
-      <div class="cms-head"><h1 id="gridTitle">จัดการข้อมูล</h1><span class="cms-crumb" id="gridCrumb"></span></div>
+      <div class="cms-head"><h1 id="gridTitle">จัดการข้อมูล</h1></div>
       <div class="cms-card">
         <div class="cms-actions">
           <button type="button" class="cms-btn cms-btn-green" id="gridAddBtn" onclick="window.app.grid.handleAddClick()">
@@ -1530,7 +1528,7 @@
   <template id="tmpl-invoice">
     <div class="max-w-4xl mx-auto p-4 animate-fade-in-up">
        <!-- Header (แบบเดียวกับหน้าตาราง: ชื่อหน้า + เส้นทาง, ปุ่มเป็น .cms-btn) -->
-       <div class="cms-head no-print"><h1>ใบเสนอราคา / ใบแจ้งหนี้</h1><span class="cms-crumb">เอกสาร &gt; ใบเสนอราคา / ใบแจ้งหนี้</span></div>
+       <div class="cms-head no-print"><h1>ใบเสนอราคา / ใบแจ้งหนี้</h1></div>
        <div class="cms-actions no-print">
           <button type="button" onclick="window.app.invoice.newDoc()" class="cms-btn cms-btn-line" aria-label="สร้างเอกสารใหม่"><i class="fas fa-plus"></i> สร้างใหม่</button>
           <button type="button" id="invSaveBtn" onclick="window.app.invoice.save()" class="cms-btn cms-btn-green" aria-label="บันทึกและส่งขออนุมัติ">

@@ -22,7 +22,6 @@ window.app.grid = {
       if(btn) btn.style.display = (readonly || table==='Orders') ? 'none' : 'inline-flex';
       const ttl = this.TITLES[table] || table;
       const gt = document.getElementById('gridTitle'); if (gt) gt.textContent = ttl;
-      const gc = document.getElementById('gridCrumb'); if (gc) gc.textContent = (table === 'Orders' ? 'ข้อมูลระบบ > ' : 'จัดการร้าน > ') + ttl;
       const delBtn = document.getElementById('gridBulkDeleteBtn');
       if (delBtn) { const on = this.canBulk(); delBtn.classList.toggle('hidden', !on); }
       ['gridBulkOnBtn', 'gridBulkOffBtn'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.toggle('hidden', !this.canBulkStatus()); });
@@ -60,8 +59,8 @@ window.app.grid = {
 
       let h = '<tr>';
       if (this.canBulk()) h += `<th class="cms-c-chk"><input type="checkbox" id="gridSelAll" aria-label="เลือกทั้งหน้า" onchange="window.app.grid.toggleAll(this.checked)"></th>`;
-      this.columns.forEach(c => {
-        if(c.type!=='hidden') h+=`<th onclick="window.app.grid.sortColumn('${c.key}')" class="cms-sortable${this.sortCol === c.key ? (this.sortAsc ? ' cms-asc' : ' cms-desc') : ''} ${c.resp || ''}">${c.label}</th>`;
+      this.viewCols().forEach(c => {
+        h+=`<th onclick="window.app.grid.sortColumn('${c.key}')" class="cms-sortable${this.sortCol === c.key ? (this.sortAsc ? ' cms-asc' : ' cms-desc') : ''} ${c.resp || ''}">${c.label}</th>`;
       });
       if(!readonly) h += `<th class="cms-c-act">จัดการ</th>`;
       h += '</tr>'; 
@@ -172,10 +171,20 @@ window.app.grid = {
     },
     // จำนวนคอลัมน์ที่แสดงจริง (ใช้เป็น colspan ของ empty/error state)
     visibleColCount: function() {
-      return this.columns.filter(c => c.type !== 'hidden').length + (this.isReadonly ? 0 : 1) + (this.canBulk() ? 1 : 0);
+      return this.viewCols().length + (this.isReadonly ? 0 : 1) + (this.canBulk() ? 1 : 0);
     },
+    // คอลัมน์ตามลำดับที่ตารางแสดง: ช่องที่ใช้ทุกวันมาก่อน (ฟอร์มและ CSV ยังใช้ลำดับใน gridDef)
+    VIEW_FIRST: { Products: ['Product Name', 'SKU', 'Price', 'Stock', 'Status', 'Capacity', 'Color', 'Category'] },
+    VIEW_SKIP: { Products: ['Image URL'] }, // แสดงเป็นรูปย่อหน้าชื่อสินค้าแทนลิงก์
+    viewCols: function() {
+      const first = this.VIEW_FIRST[this.tableName] || [], skip = this.VIEW_SKIP[this.tableName] || [];
+      const cols = this.columns.filter(c => c.type !== 'hidden' && skip.indexOf(c.key) === -1);
+      return first.map(k => cols.find(c => c.key === k)).filter(Boolean).concat(cols.filter(c => first.indexOf(c.key) === -1));
+    },
+    MONEY_KEYS: ['Price', 'Original Price', 'Stock', 'Unit Price', 'Row Total', 'Deposit'], // ตัวเลขที่แสดงมีจุลภาค (0 แสดงเป็น 0)
     renderTable: function(data, startOffset) {
       startOffset = startOffset || 0;
+      const viewCols = this.viewCols();
       const tbody = document.getElementById('dataGridBody'); if(!tbody) return;
       if (data.length === 0) {
         const searchEl = document.getElementById('gridSearch');
@@ -210,13 +219,13 @@ window.app.grid = {
         let tr = '<tr' + (this.canBulk() && this.selected[String(row[this.idField] === undefined || row[this.idField] === null ? '' : row[this.idField])] ? ' class="cms-sel-row"' : '') + '>';
         // จอมือถือ (CSS: MOBILE BACK OFFICE) แถว = การ์ด: ช่องแรกเป็นหัวการ์ด, ช่องที่ 6 ขึ้นไป (cms-more) พับไว้จนกดปุ่มลูกศร
         let visIdx = 0;
-        const moreCount = this.columns.filter((c, i, arr) => c.type !== 'hidden' && arr.filter(x => x.type !== 'hidden').indexOf(c) >= this.CARD_COLS && this.CARD_KEYS.indexOf(c.key) === -1).length;
+        const moreCount = viewCols.filter((c, i) => i >= this.CARD_COLS && this.CARD_KEYS.indexOf(c.key) === -1).length;
         if (this.canBulk()) {
           const rid = String(row[this.idField] === undefined || row[this.idField] === null ? '' : row[this.idField]);
           tr += `<td class="cms-c-chk"><input type="checkbox" class="grid-sel" aria-label="เลือกรายการ" data-id="${window.app.esc(rid)}" ${this.selected[rid] ? 'checked' : ''} onchange="window.app.grid.toggleOne(this)"></td>`;
         }
-        this.columns.forEach(c => {
-          if(c.type==='hidden') return; let val = window.app.esc(row[c.key] || '');
+        viewCols.forEach(c => {
+          let val = window.app.esc(row[c.key] || '');
           // ชื่อสินค้าแสดงเป็นตัวใหญ่เฉพาะตัวแรกของคำ (เฉพาะที่แสดง — ฟอร์มแก้ไขและการบันทึกใช้ค่าเดิมจากแถว) ; Model/SKU เป็นค่าที่ใช้จับคู่ จึงแสดงตามที่เก็บ
           if (window.app.grid.DISPLAY_KEYS.indexOf(c.key) !== -1) val = window.app.pn(row[c.key] || '');
           if(c.key==='Password') val = '********';
@@ -234,6 +243,13 @@ window.app.grid = {
               // คอลัมน์ select ที่มีป้ายแสดงต่างจากค่าที่เก็บ (เช่น Fixed = ลดเป็นบาท) — ตารางแสดงป้ายเดียวกับฟอร์ม
               const so = this.optList(c).find(o => o.value === String(row[c.key] === undefined || row[c.key] === null ? '' : row[c.key]));
               if (so) val = window.app.esc(so.label);
+          }
+          if (this.MONEY_KEYS.indexOf(c.key) !== -1) {
+            const raw = String(row[c.key] === undefined || row[c.key] === null ? '' : row[c.key]).replace(/,/g, '').trim();
+            if (/^-?[0-9]+([.][0-9]+)?$/.test(raw)) val = '<span class="tabular-nums">' + Number(raw).toLocaleString('en-US', window.app.MONEY) + '</span>';
+          }
+          if (this.tableName === 'Products' && c.key === 'Product Name') {
+            val = '<span class="grid-pname"><img src="' + window.app.esc(window.app.formatImageUrl(row['Image URL'], 'w200')) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=window.app.NO_IMG;"><span>' + val + '</span></span>';
           }
           if(c.key==='Image URL' && val.length>30) val = val.substring(0,30)+'...';
           // Orders: ติด icon หน้าชื่อสินค้าให้แถวส่วนลด/ของแถม อ่านบิลหลายแถวต่อ OrderID ง่ายขึ้น

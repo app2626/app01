@@ -56,23 +56,23 @@
 
   /* === Custom Scrollbar - Ultra Refined === */
   .custom-scrollbar::-webkit-scrollbar { 
-    width: 0.3cm; 
-    height: 0.3cm; 
+    width: 8px;
+    height: 8px;
   }
   .custom-scrollbar::-webkit-scrollbar-track { 
     background: transparent; 
     border-radius: 10px;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, #b8cee1, #85abc9);
+    background: #cbd5e1;
     border-radius: 10px;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, #85abc9, #5485ad);
+    background: #94a3b8;
   }
 
   /* Global scrollbar */
-  ::-webkit-scrollbar { width: 0.3cm; height: 0.3cm; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
   ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
@@ -204,7 +204,6 @@
   .cms-page { max-width: 100%; }
   .cms-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .cms-head h1 { font-size: 1.05rem; font-weight: 700; color: var(--ink-2); margin: 0; }
-  .cms-crumb { font-size: 12px; color: #495057; }
   .cms-card { background: #fff; border-radius: 4px; box-shadow: 0 1px 2px rgba(56, 65, 74, 0.15); padding: 20px 24px 16px; }
   .cms-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   .cms-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: #fff; cursor: pointer; box-shadow: 0 3px 3px rgba(56, 65, 74, 0.1); transition: filter 0.15s; }
@@ -869,7 +868,7 @@
   html.dark #page-content table:not(#invTable) tbody tr:hover { background-color: rgba(84, 133, 173, 0.1) !important; }
   html.dark #page-content table:not(#invTable) tbody td { color: #e2e8f0; border-color: rgba(148, 163, 184, 0.18); }
   html.dark .cms-card { background: var(--color-surface); box-shadow: none; border: 1px solid rgba(148, 163, 184, 0.18); }
-  html.dark .cms-head h1, html.dark .cms-crumb, html.dark .cms-fl label, html.dark .cms-f label, html.dark .cms-bar, html.dark .cms-foot { color: #e2e8f0; }
+  html.dark .cms-head h1, html.dark .cms-fl label, html.dark .cms-f label, html.dark .cms-bar, html.dark .cms-foot { color: #e2e8f0; }
   html.dark .cms-search { border-color: rgba(148, 163, 184, 0.2); }
   html.dark .cms-search-h { background: rgba(84, 133, 173, 0.14); color: #e2e8f0; border-bottom-color: rgba(148, 163, 184, 0.2); }
   html.dark .cms-in, html.dark .cms-sel, html.dark .cms-quick, html.dark .cms-seq { background: #0f172a; color: #e2e8f0; border-color: #334155; }
@@ -888,8 +887,8 @@
   }
   html.dark ::-webkit-scrollbar-thumb { background: #334155; }
   html.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
-  html.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #334155, #475569); }
-  html.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #475569, #64748b); }
+  html.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; }
+  html.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #64748b; }
   html.dark .pg-input { background: #1e293b; border-color: #334155; color: #f1f5f9; }
   html.dark .pg-input:focus { background: #263449; }
   html.dark .pg-input::placeholder { color: #64748b; }
@@ -2220,7 +2219,6 @@
   .pd-back { border: 1px solid #e2e8f0; background: #ffffff; }
   .pd-back:hover, .pd-head-btn:hover { background: #f4f6f9; }
   .pd-head-btn { color: #334155; }
-  .pd-head-btn.pd-x { width: 38px; padding: 0; justify-content: center; font-size: 16px; }
   .pd-crumb { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; font-size: 13px; color: #64748b; }
   .pd-crumb button { flex: 0 0 auto; font-weight: 500; color: #64748b; }
   .pd-crumb button:hover { color: #0f172a; text-decoration: underline; text-underline-offset: 3px; }
@@ -2704,7 +2702,7 @@
   html:not(.sf-site) #page-content .cms-head { margin-bottom: 16px; }
   html:not(.sf-site) #page-content .cms-head h1,
   html:not(.sf-site) #page-content h2.text-xl { font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: 0; }
-  /* หัวหน้าเพจแบบเดียว: ชื่อหน้า 20px ชิดซ้ายบน ไม่มีกล่องไอคอน ; หน้าตารางมีทางเดินหน้า (.cms-crumb) ทางขวา หน้ารายงาน (.rpt-head) มีคำอธิบายใต้ชื่อ */
+  /* หัวหน้าเพจแบบเดียว: ชื่อหน้า 20px ชิดซ้ายบน ไม่มีกล่องไอคอน ; หน้ารายงาน (.rpt-head) มีคำอธิบายใต้ชื่อ */
   html:not(.sf-site) #page-content .rpt-head { margin-bottom: 4px; }
   html:not(.sf-site) #page-content .rpt-head p { margin-top: 2px; }
   html:not(.sf-site) #page-content .cms-card table:not(#invTable) thead th:first-child { border-top-left-radius: 8px; }
@@ -2978,11 +2976,10 @@
   .co-bar-tot { flex: 1 1 auto; min-width: 0; }
   .co-bar-tot span { display: block; font-size: 12.5px; color: #64748b; }
   .co-bar-tot b { font-size: 18px; font-weight: 700; line-height: 1.3; }
-  .co-bar-back { flex: 0 0 auto; height: 46px; padding: 0 18px; border-radius: 8px; font-size: 14px; font-weight: 600; }
   .co-cta { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 28px; border-radius: 8px; background: #FF6B00; color: #ffffff; font-size: 15px; font-weight: 700; transition: background-color .15s; }
   .co-cta:hover { background: #E85F00; }
   .co-cta:disabled { opacity: .6; cursor: not-allowed; }
-  @media (max-width: 479px) { .co-bar-back { display: none; } .co-cta { padding: 0 20px; } .co-radios { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 479px) { .co-cta { padding: 0 20px; } .co-radios { grid-template-columns: minmax(0, 1fr); } }
   /* หน้ายืนยันใบจอง */
   .co-done { max-width: 560px; margin: 0 auto; padding: 48px 16px 64px; text-align: center; }
   .co-done-ico { width: 56px; height: 56px; margin: 0 auto 20px; border-radius: 50%; background: #0f2a43; color: #ffffff; font-size: 22px; display: flex; align-items: center; justify-content: center; }
@@ -3680,4 +3677,28 @@
   html.dark .pg-img-act button, html.dark .pg-img-add { color: #f1f5f9; }
   html.dark .pg-img-act button:disabled { color: #64748b; }
   html.dark .pg-img-act button:hover:not(:disabled), html.dark .pg-img-add:hover { background: #334155; }
+
+  /* ===== UX 9 (2026-12-24): ตารางสินค้า, ช่องผิดในหน้าสั่งจอง, หน้าใบจองบนมือถือ ===== */
+  .grid-pname { display: inline-flex; align-items: center; gap: 10px; }
+  .grid-pname img { width: 36px; height: 36px; flex: 0 0 36px; object-fit: contain; border-radius: 6px; background: #f4f4f6; }
+  .co-in.co-bad, .co-in.co-bad:focus { border-color: #dc2626; box-shadow: 0 0 0 1px #dc2626; }
+  .co-radios.co-bad .co-radio { border-color: #dc2626; }
+  .co-err { margin: 6px 0 0; font-size: 13px; color: #b91c1c; }
+  .co-radios + .co-err { margin: -8px 0 16px; }
+  html.dark .grid-pname img { background: #334155; }
+  html.dark .co-err { color: #fca5a5; }
+  .od-more-btn { display: none; }
+  @media (max-width: 639px) {
+    .od-page .cms-card { display: flex; flex-direction: column; }
+    .od-page .cms-card > * { min-width: 0; }
+    .od-page .cms-actions, .od-page .od-quick, .od-page .cms-wrap, .od-page .cms-foot { order: 1; }
+    .od-page .cms-bar label:has(#odSearch) { order: -2; flex: 1 1 0; min-width: 0; font-size: 0; gap: 0; }
+    .od-page .od-more-btn { display: inline-flex; order: -1; min-height: 40px; }
+    .od-page .od-more-btn.on, .od-page.od-more .od-more-btn { border-color: #0f2a43; background: #eef3f7; }
+    .od-page:not(.od-more) .cms-bar label:not(:has(#odSearch)), .od-page:not(.od-more) #odRefreshBtn, .od-page:not(.od-more) #odTableBtn { display: none; }
+    .od-page .cms-actions { margin-bottom: 0; }
+    .od-page .cms-actions > * { margin-bottom: 10px; }
+    .od-page #odBulkStatus:disabled { display: none; }
+    html.dark .od-page .od-more-btn.on, html.dark .od-page.od-more .od-more-btn { border-color: #f1f5f9; background: #334155; }
+  }
 </style>

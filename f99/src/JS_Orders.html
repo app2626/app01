@@ -60,7 +60,7 @@ window.app.orders = {
     const edit = this.canStatus(), esc = window.app.esc;
     const opts = this.statusOptions().map(s => '<option value="' + esc(s) + '">' + esc(this.statusLabel(s)) + '</option>').join('');
     content.innerHTML = '<div class="cms-page od-page mb-8">'
-      + '<div class="cms-head"><h1 id="odTitle">รายการใบจอง</h1><span class="cms-crumb">ข้อมูลระบบ &gt; รายการใบจอง</span></div>'
+      + '<div class="cms-head"><h1 id="odTitle">รายการใบจอง</h1></div>'
       + '<div class="cms-card">'
       + '<div class="od-tabs" id="odTabs" role="tablist" aria-label="สถานะใบจอง"></div>'
       + '<div class="cms-actions">'
@@ -76,6 +76,7 @@ window.app.orders = {
       + '<label>ประเภท <select class="cms-sel" id="odResType" onchange="window.app.orders.setResType(this.value)"><option value="">ทั้งหมด</option><option value="T">จอง T</option><option value="F">จอง F</option></select></label>'
       + '<label id="odCampWrap" class="hidden">แคมเปญ <select class="cms-sel" id="odCampaign" onchange="window.app.orders.setCampaign(this.value)"><option value="">ทั้งหมด</option></select></label>'
       + '<label>ค้นหา : <input type="search" class="cms-quick od-search" id="odSearch" placeholder="เลขที่ใบจอง / ชื่อ / เบอร์โทร / สินค้า" oninput="window.app.orders.applyFilter(true)"></label>'
+      + '<button type="button" class="cms-btn cms-btn-line od-more-btn" id="odMoreBtn" aria-expanded="false" onclick="window.app.orders.toggleMore()"><i class="fas fa-sliders"></i> ตัวกรอง</button>'
       + '</div>'
       + '<div class="cms-wrap custom-scrollbar"><table class="cms-table od-table w-full text-left" id="odTable"><thead><tr>'
       + (edit ? '<th class="cms-c-chk"><input type="checkbox" id="odSelAll" aria-label="เลือกทั้งหน้า" onchange="window.app.orders.toggleAll(this.checked)"></th>' : '')
@@ -165,7 +166,13 @@ window.app.orders = {
   setPageSize: function(v) { this.pageSize = parseInt(v, 10) || 20; this.applyFilter(true); },
   goPage: function(n) { this.page = n; this.render(); },
 
+  // จอมือถือ: ตัวกรองและปุ่มเครื่องมือพับอยู่ใต้ปุ่ม "ตัวกรอง" (CSS: UX 9) เพื่อให้เห็นใบจองทันที
+  toggleMore: function() {
+    const pg = document.querySelector('.od-page'), b = document.getElementById('odMoreBtn'); if (!pg || !b) return;
+    b.setAttribute('aria-expanded', pg.classList.toggle('od-more') ? 'true' : 'false');
+  },
   applyFilter: function(resetPage) {
+    const mb = document.getElementById('odMoreBtn'); if (mb) mb.classList.toggle('on', !!(this.resType || this.campaign));
     const s = document.getElementById('odSearch'), q = s ? s.value.trim().toLowerCase() : '';
     const qDigits = q.replace(/\D/g, '');
     this.base = this.list.filter(o => this.quickOk(o) && (!this.resType || o.resShort === this.resType)
