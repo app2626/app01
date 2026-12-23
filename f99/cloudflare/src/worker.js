@@ -175,7 +175,7 @@ export default {
           await gasEnv.load();
           const backend = createGasBackend(gasEnv.createGasGlobals());
           const body = await request.json().catch(() => ({}));
-          const res = backend.setupDatabase(body.userToken || null);
+          const res = backend.setupDatabase(body.userToken || null, body.opts || null);
           await gasEnv.flush();
           return jsonResponse(res);
         } finally {

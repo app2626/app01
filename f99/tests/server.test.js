@@ -1184,5 +1184,95 @@ t('Target SAVE_RECORD + DELETE_RECORD: Admin adds/edits/deletes Target, validate
   ok(!tbl('Target').some(r => r.Area === row.Area), 'Target row deleted');
 });
 
+console.log('== DATA SAFETY (2026-12-23)');
+const saveBr = (data) => api('SAVE_RECORD', { tableName: 'Branches', idField: 'Branch Code', data }, admin);
+const newBr = (code, ch) => unwrap(saveBr({ Channel: ch || 'Retail', 'Branch Code': code, 'Branch Name': 'n-' + code }));
+const delBr = (code, extra) => api('DELETE_RECORD', Object.assign({ tableName: 'Branches', idField: 'Branch Code', idValue: code }, extra || {}), admin);
+const brRow = code => tbl('Branches').find(x => x['Branch Code'] === code);
+t('stale edit: a row that moved is found by its original ID, never written over another record', () => {
+  ['SF1', 'SF2', 'SF3'].forEach(c => newBr(c));
+  const old = brRow('SF2');
+  unwrap(delBr('SF1'));
+  unwrap(saveBr(Object.assign({}, old, { 'Branch Name': 'edited', _orig: { id: 'SF2', channel: 'Retail' } })));
+  eq(brRow('SF2')['Branch Name'], 'edited'); eq(brRow('SF3')['Branch Name'], 'n-SF3');
+  eq(tbl('Branches').filter(x => x['Branch Code'] === 'SF2').length, 1);
+});
+t('stale edit: editing a record someone deleted is refused and changes nothing', () => {
+  const old = brRow('SF2'); unwrap(delBr('SF2'));
+  const before = JSON.stringify(sheets.Branches.rows);
+  [Object.assign({}, old), Object.assign({}, old, { _orig: { id: 'SF2' } }), Object.assign({}, old, { _rowIndex: 9999 })].forEach(d => { const r = saveBr(d); ok(r.status === 'error' && /รีเฟรช/.test(r.message), JSON.stringify(r)); });
+  eq(JSON.stringify(sheets.Branches.rows), before);
+});
+t('edit may rename the ID, but not onto an ID another record uses', () => {
+  newBr('SF4');
+  const r = saveBr(Object.assign({}, brRow('SF3'), { 'Branch Code': 'SF4', _orig: { id: 'SF3' } })); eq(r.status, 'error', JSON.stringify(r)); ok(brRow('SF3'));
+  unwrap(saveBr(Object.assign({}, brRow('SF3'), { 'Branch Code': 'SF5', _orig: { id: 'SF3' } }))); ok(brRow('SF5') && !brRow('SF3'));
+  unwrap(delBr('SF4')); unwrap(delBr('SF5'));
+});
+t('stale edit: one branch code in two channels is told apart by its channel', () => {
+  newBr('SF6'); newBr('SF7');
+  const i = sheets.Branches.rows.length; sheets.Branches.rows.push(['Online', 'SF7', 'online-SF7', '', '', '', '', '']); cache.remove('TABLE_Branches');
+  const online = tbl('Branches').find(x => x._rowIndex === i + 1);
+  unwrap(delBr('SF6'));
+  unwrap(saveBr(Object.assign({}, online, { 'Branch Name': 'edited', _orig: { id: 'SF7', channel: 'Online' } })));
+  eq(tbl('Branches').filter(x => x['Branch Code'] === 'SF7').map(x => x.Channel + ':' + x['Branch Name']).sort(), ['Online:edited', 'Retail:n-SF7']);
+  unwrap(delBr('SF7')); unwrap(delBr('SF7'));
+});
+t('UPDATE_FULL_ORDER: a row that moved is matched by OrderID + SKU, a missing one is refused', () => {
+  const h = sheets.Orders.rows[0], mk = (id, sku) => { const r = h.map(() => ''); r[h.indexOf('OrderID')] = id; r[h.indexOf('SKU')] = sku; r[h.indexOf('Order Status')] = 'Pending'; r[h.indexOf('Qty')] = 1; r[h.indexOf('Unit Price')] = 0; r[h.indexOf('Row Total')] = 0; r[h.indexOf('Branch Code')] = 'B01'; return r; };
+  const n = sheets.Orders.rows.length; sheets.Orders.rows.push(mk('OSF-1', 'SKU-S24U'), mk('OSF-2', 'SKU-S24U'));
+  try {
+    const upd = (row, orig) => api('UPDATE_FULL_ORDER', { data: { _rowIndex: row, Remark: 'x-remark', _orig: orig } }, admin);
+    unwrap(upd(n + 1, { id: 'OSF-2', sku: 'SKU-S24U' }));
+    eq([sheets.Orders.rows[n][h.indexOf('Remark')], sheets.Orders.rows[n + 1][h.indexOf('Remark')]], ['', 'x-remark']);
+    const r = upd(n + 1, { id: 'OSF-GONE', sku: 'SKU-S24U' }); ok(r.status === 'error' && /รีเฟรช/.test(r.message), JSON.stringify(r));
+  } finally { sheets.Orders.rows.length = n; }
+});
+t('SAVE_RECORD / DELETE_RECORD: log sheets, Settings and unknown sheets are refused, even for Admin', () => {
+  ['AuditLog', 'InventoryLog', 'OrderStatusLog', 'Settings', 'UI_Banners', 'News', 'Invoices', '__proto__', 'constructor', ''].forEach(n => {
+    const before = sheets[n] && Object.prototype.hasOwnProperty.call(sheets, n) ? sheets[n].rows.length : null;
+    eq(api('SAVE_RECORD', { tableName: n, idField: 'Log ID', data: { 'Log ID': 'FAKE', Key: 'FAKE' } }, admin).status, 'error', 'save ' + n);
+    const id = before > 1 ? sheets[n].rows[1][0] : 'x';
+    eq(api('DELETE_RECORD', { tableName: n, idField: 'Log ID', idValue: id }, admin).status, 'error', 'delete ' + n);
+    if (before !== null) eq(sheets[n].rows.length, before, n + ' unchanged');
+  });
+});
+t('DELETE_RECORD takes the ID column from the server, not from the caller', () => {
+  newBr('SF8'); const n = sheets.Branches.rows.length;
+  eq(api('DELETE_RECORD', { tableName: 'Branches', idField: 'Channel', idValue: 'Retail' }, admin).status, 'error'); eq(sheets.Branches.rows.length, n);
+  unwrap(delBr('SF8'));
+});
+t('a branch that still has staff cannot be deleted (single or bulk); it can after they are moved', () => {
+  newBr('SF9'); newBr('SF10');
+  unwrap(api('SAVE_RECORD', { tableName: 'Members', idField: 'Username', data: { Username: 'sf.staff', Password: 'Pass1234!', Role: 'Sales', Name: 'x', 'Branch Code': 'SF9' } }, admin));
+  const a = delBr('SF9'); ok(a.status === 'error' && /sf\.staff/.test(a.message), JSON.stringify(a));
+  const b = api('DELETE_RECORDS', { tableName: 'Branches', idValues: ['SF10', 'SF9'] }, admin); ok(b.status === 'error' && /sf\.staff/.test(b.message), JSON.stringify(b)); ok(brRow('SF9') && brRow('SF10'), 'nothing deleted');
+  unwrap(api('DELETE_RECORD', { tableName: 'Members', idField: 'Username', idValue: 'sf.staff' }, admin));
+  eq(unwrap(api('DELETE_RECORDS', { tableName: 'Branches', idValues: ['SF10', 'SF9'] }, admin)).deleted, 2);
+});
+t('deleting a branch that has old orders asks first, then works once confirmed', () => {
+  newBr('SF11'); const h = sheets.Orders.rows[0], n = sheets.Orders.rows.length;
+  ['OSF-9', 'OSF-9', 'OSF-10'].forEach(id => { const r = h.map(() => ''); r[h.indexOf('OrderID')] = id; r[h.indexOf('Branch Code')] = 'SF11'; sheets.Orders.rows.push(r); });
+  try {
+    const a = delBr('SF11'); eq([a.status, a.orderCount], ['confirm', 2]); ok(brRow('SF11'));
+    eq(api('DELETE_RECORDS', { tableName: 'Branches', idValues: ['SF11'] }, admin).status, 'confirm'); ok(brRow('SF11'));
+    unwrap(delBr('SF11', { confirmed: true })); ok(!brRow('SF11'));
+  } finally { sheets.Orders.rows.length = n; }
+});
+t('IMPORT_BACKUP into a missing sheet: phone / ID / code / settings cells are text, numbers stay numbers, formulas become text', () => {
+  const keep = sheets.Orders, keepS = sheets.Settings, h = keep.rows[0].slice(), row = h.map(() => '');
+  row[h.indexOf('OrderID')] = 'R1'; row[h.indexOf('Contact Number')] = '0812345678'; row[h.indexOf('Row Total')] = '-500'; row[h.indexOf('Remark')] = '=1+1';
+  const settings = keepS.rows.map(r => r.map(String)).concat([['ContactPhone', '0899999999', '']]);
+  delete sheets.Orders; delete sheets.Settings;
+  try {
+    unwrap(api('IMPORT_BACKUP', { backup: { sheets: { Orders: [h, row], Settings: settings } }, dryRun: false }, admin));
+    const fmt = c => sheets.Orders.fmt['2:' + (h.indexOf(c) + 1)];
+    ['SKU', 'Contact Number', 'ID Card_Passport', 'Booking Phone', 'Branch Code', 'Receipt No'].forEach(c => eq(fmt(c), '@', c));
+    eq(fmt('Row Total'), undefined); const g = c => sheets.Orders.rows[1][h.indexOf(c)];
+    eq([g('Contact Number'), g('Row Total'), g('Remark')], ['0812345678', '-500', "'=1+1"]);
+    eq(sheets.Settings.fmt['2:2'], '@', 'Settings Value');
+  } finally { sheets.Orders = keep; sheets.Settings = keepS; }
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

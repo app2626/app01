@@ -300,7 +300,7 @@ window.app.target = {
       if (!res.isConfirmed || !res.value) return;
 
       const dataObj = {};
-      if (existing && existing._rowIndex) dataObj._rowIndex = existing._rowIndex;
+      if (existing && existing._rowIndex) { dataObj._rowIndex = existing._rowIndex; dataObj._orig = { id: existing[nameKey] }; }
       dataObj[nameKey] = res.value.areaVal;
       dataObj[targetKey] = res.value.goalNum;
 

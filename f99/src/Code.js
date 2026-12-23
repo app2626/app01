@@ -461,7 +461,7 @@ function apiHandlerInner_(action, payload, userToken) {
       case 'SAVE_RECORD': return saveRecord_(payload.tableName, payload.data, payload.idField, secureUser, ss);
       case 'DELETE_RECORDS': return deleteRecords_(payload, secureUser, ss);
       case 'BULK_SET_STATUS': return bulkSetStatus_(payload, secureUser, ss);
-      case 'DELETE_RECORD': return deleteRecord_(payload.tableName, payload.idField, payload.idValue, secureUser, ss);
+      case 'DELETE_RECORD': return deleteRecord_(payload.tableName, payload.idValue, secureUser, ss, payload.confirmed === true);
       case 'SAVE_PRODUCT_GROUP': return saveProductGroup_(payload, secureUser, ss);
       case 'UPDATE_PRODUCT_GROUP': return updateProductGroup_(payload, secureUser, ss);
       case 'CHECKOUT': return processCheckout_(payload, secureUser, ss);
@@ -536,6 +536,13 @@ var BACKUP_ALLOWED_SHEETS_ = [
   'Coupons', 'Invoices', 'News', 'NewsCategories', 'AuditLog'
 ];
 
+// คอลัมน์ที่ต้องกู้คืนเป็นเซลล์ข้อความ (ทุกชีตที่มีหัวคอลัมน์ชื่อนี้)
+var BACKUP_TEXT_COLS_ = [
+  'SKU', 'OrderID', 'Contact Number', 'ID Card_Passport', 'Booking Phone', 'Code Handraiser', 'Receipt No', 'Pre Order No', 'Pickup Date', 'Client Request ID',
+  'Username', 'Branch Code', 'Channel ID', 'Mapping ID', 'Promo ID', 'Rule ID', 'Code', 'Area',
+  'Invoice ID', 'Invoice No', 'Customer Phone', 'Customer TaxID', 'News ID', 'Category ID', 'Banner ID', 'Start Date', 'End Date', 'Expiry Date', PRODUCT_LAUNCH_COL_
+];
+
 function importBackup_(payload, secureUser, ss) {
   if (!secureUser || secureUser.Role !== 'Admin') return { status: 'error', message: 'Permission Denied: Admin only' };
   const backup = payload && payload.backup;
@@ -595,10 +602,10 @@ function importBackup_(payload, secureUser, ss) {
         return out;
       });
       const header = normRows[0].map(h => String(h || '').trim());
-      const skuCol = header.indexOf('SKU');
-      if (skuCol > -1) {
-        skuAsText_(sh, normRows, 1, skuCol);
-      }
+      // รหัส / เบอร์ / วันที่แบบข้อความ ต้องเป็นเซลล์ข้อความก่อนเขียน — ชีตที่สร้างใหม่ไม่มีรูปแบบเดิมติดมา เลข 0 นำหน้าจะหาย
+      header.forEach((h, c) => { if (BACKUP_TEXT_COLS_.indexOf(h) > -1 || (item.name === 'Settings' && h === 'Value')) skuAsText_(sh, normRows, 1, c); });
+      // ไฟล์สำรองเก็บค่าที่แสดงผล จึงไม่มี ' ที่เคยกันสูตรไว้ — ใส่คืนให้ข้อความที่ขึ้นต้นด้วย = + - @ ยกเว้นตัวเลข (เช่น ส่วนลด -500)
+      for (let r = 1; r < normRows.length; r++) normRows[r] = normRows[r].map(v => (typeof v === 'string' && !/^[+\-]?[\d,]+(\.\d+)?%?$/.test(v)) ? sanitizeSheetText_(v) : v);
       sh.getRange(1, 1, normRows.length, width).setValues(normRows);
     });
 
@@ -2614,10 +2621,16 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
     const invSheet = ss.getSheetByName("InventoryLog"); 
     const now = new Date().toLocaleString("en-US", {timeZone: "Asia/Bangkok"});
     
-    const rowIdx = parseInt(dataObj._rowIndex); 
+    let rowIdx = parseInt(dataObj._rowIndex); 
     if (!rowIdx) throw new Error("ไม่พบตำแหน่งข้อมูล");
     
     const oHeaders = orderSheet.getRange(1, 1, 1, orderSheet.getLastColumn()).getValues()[0].map(h => h.toString().trim());
+    // ฟอร์มแก้ไขส่งเลขที่ใบจอง + SKU เดิมมาด้วย (_orig) — แถวเลื่อนเพราะมีคนลบใบจองอื่น ต้องหาแถวใหม่ ไม่เขียนทับใบของคนอื่น
+    if (dataObj._orig && typeof dataObj._orig === 'object') {
+      const oRows = orderSheet.getLastRow(), colOf = n => orderSheet.getRange(1, oHeaders.indexOf(n) + 1, oRows, 1).getDisplayValues();
+      const oIds = colOf("OrderID"), oSkus = colOf("SKU"), wId = cellText_(dataObj._orig.id), wSku = cellText_(dataObj._orig.sku);
+      rowIdx = locateRow_(oRows, rowIdx, i => wId !== '' && cellText_(oIds[i][0]) === wId && cellText_(oSkus[i][0]) === wSku);
+    }
     const oldDataRow = orderSheet.getRange(rowIdx, 1, 1, orderSheet.getLastColumn()).getValues()[0];
     
     const orderId = oldDataRow[oHeaders.indexOf("OrderID")];
@@ -2814,6 +2827,48 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
   }
 }
 
+// ===== ความปลอดภัยของข้อมูล (2026-12-23) =====
+// ตารางที่ SAVE_RECORD / DELETE_RECORD แตะได้ + คอลัมน์รหัส (มาจาก server เสมอ ไม่เชื่อ idField ของ client)
+// ชีตประวัติ (AuditLog / InventoryLog / OrderStatusLog) และ Settings ไม่อยู่ในรายชื่อโดยตั้งใจ — Settings ต้องผ่าน SAVE_SETTINGS_ITEM ที่ตรวจค่า
+var RECORD_TABLES_ = {
+  Products: 'SKU', Branches: 'Branch Code', Channels: 'Channel ID', Members: 'Username', GiftMappings: 'Mapping ID',
+  AutoPromotions: 'Rule ID', Promotions: 'Promo ID', Interests: 'Interest Name', Coupons: 'Code', Target: 'Area'
+};
+function recordIdField_(tableName) {
+  if (!Object.prototype.hasOwnProperty.call(RECORD_TABLES_, tableName)) throw new Error("Permission Denied: แก้ไขหรือลบข้อมูลของตารางนี้ทางนี้ไม่ได้");
+  return RECORD_TABLES_[tableName];
+}
+var STALE_ROW_MSG_ = "รายการนี้ถูกลบหรือเปลี่ยนไปแล้วระหว่างที่เปิดฟอร์มอยู่ กรุณารีเฟรชหน้าแล้วลองใหม่ (ยังไม่มีการบันทึก)";
+// หาแถวจริง (1-based) ของรายการที่กำลังแก้: ใช้แถวที่ client จำไว้เมื่อยังเป็นรายการเดิม ไม่งั้นค้นทั้งชีต
+// matches(i) = แถว i ของ data (0-based, แถว 0 = หัวคอลัมน์) เป็นรายการเดิมหรือไม่; ไม่พบ หรือพบหลายแถวจนระบุไม่ได้ = ปฏิเสธ
+function locateRow_(rowCount, rowIndex, matches) {
+  if (rowIndex >= 2 && rowIndex <= rowCount && matches(rowIndex - 1)) return rowIndex;
+  const hits = [];
+  for (let i = 1; i < rowCount; i++) if (matches(i)) hits.push(i + 1);
+  if (hits.length !== 1) throw new Error(STALE_ROW_MSG_);
+  return hits[0];
+}
+function cellText_(v) { return (v === null || v === undefined ? '' : v).toString().trim(); }
+
+// ก่อนลบสาขา: codes = รหัสที่จะไม่เหลือแถวในชีต Branches แล้ว (รหัสเดียวมีได้หลายแถว แถวละช่องทาง)
+// มีพนักงานผูกอยู่ = error; มีใบจองเก่า = status 'confirm' ให้หน้าเว็บถามก่อน แล้วส่ง confirmed:true มาอีกครั้ง; ไม่มีอะไรติด = null
+function branchDeleteBlock_(ss, codes, confirmed) {
+  if (!codes.length) return null;
+  const want = {};
+  codes.forEach(c => { want[c] = true; });
+  const staff = getTableDataAsJson_(ss.getSheetByName("Members"), true).filter(m => want[cellText_(m['Branch Code'])]).map(m => cellText_(m.Username));
+  if (staff.length) return { status: 'error', message: "ลบสาขาไม่ได้ ยังมีผู้ใช้งาน " + staff.length + " บัญชีผูกอยู่: " + staff.slice(0, 5).join(', ') + (staff.length > 5 ? ' ...' : '') + " กรุณาย้ายผู้ใช้งานไปสาขาอื่นก่อน" };
+  if (confirmed) return null;
+  const os = ss.getSheetByName("Orders");
+  if (!os || os.getLastRow() < 2) return null;
+  const oh = os.getRange(1, 1, 1, os.getLastColumn()).getValues()[0].map(cellText_), idI = oh.indexOf("OrderID"), brI = oh.indexOf("Branch Code");
+  if (idI === -1 || brI === -1) return null;
+  const n = os.getLastRow() - 1, ids = os.getRange(2, idI + 1, n, 1).getDisplayValues(), brs = os.getRange(2, brI + 1, n, 1).getDisplayValues(), seen = {};
+  for (let i = 0; i < n; i++) if (want[cellText_(brs[i][0])]) seen[cellText_(ids[i][0])] = true;
+  const orderCount = Object.keys(seen).length;
+  return orderCount ? { status: 'confirm', orderCount: orderCount, message: "สาขาที่จะลบมีใบจองเดิม " + orderCount + " ใบ ใบจองจะยังอยู่ แต่รายงานจะไม่พบชื่อและแอเรียของสาขานี้" } : null;
+}
+
 function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -2821,24 +2876,27 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
     // Orders ต้องผ่าน UPDATE_FULL_ORDER เท่านั้น — สายนี้ไม่ obfuscate PII, ไม่ปรับสต๊อก และไม่มีข้อจำกัด per-field ของ Manager
     if (tableName === 'Orders') throw new Error("Permission Denied: Orders แก้ไขได้ผ่านหน้าจัดการออเดอร์เท่านั้น");
     if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
+    idField = recordIdField_(tableName);
     if (tableName === 'Products') ensureProductSpecColumns_(ss);
     if (tableName === 'Coupons') ensureCouponsSheet_(ss);
     if (tableName === 'GiftMappings') ensureGiftSetColumns_(ss);
     // ชีตเสริม (Channels, Promotions, Interests, OrderStatus, Target, ...) ไม่ถูกสร้างตอนติดตั้งแล้ว — สร้างตอนบันทึกรายการแรก
     if (!ss.getSheetByName(tableName)) ensureSheet_(ss, tableName);
     const sheet = ss.getSheetByName(tableName); const data = sheet.getDataRange().getDisplayValues(); const headers = data[0].map(h => h.toString().trim()); let idIndex = headers.indexOf(idField); let rowIndex = -1;
-    // แก้ไข: ใช้ _rowIndex ที่ client ส่งมา (มาจากแถวจริงที่โหลดไว้ตอนเปิดฟอร์มแก้ไข) เป็นตัวชี้แถวหลัก แม่นยำกว่าไล่เทียบค่า ID เฉยๆ
-    // สร้างใหม่ (ไม่มี _rowIndex ส่งมา): ถ้า ID ที่พิมพ์ตรงกับแถวที่มีอยู่แล้ว ต้อง "บล็อก" ไม่ใช่อัปเดตทับเงียบๆ — เดิมมีแค่เช็คฝั่ง client (saveForm, JS.html) ซึ่งข้ามได้ผ่านการยิง API ตรงๆ
-    // กระทบเฉพาะตารางที่ ID พิมพ์เองได้อิสระ (Branches/Members/Interests) — ตารางอื่น (Products ผ่าน productGroup, Promo/Channel/Mapping/Rule ID auto-gen+readonly ตอนสร้าง) ไม่มีทางชนได้อยู่แล้ว โค้ดนี้เป็น safety net เฉยๆ
-    const editingRowIndex = parseInt(dataObj._rowIndex, 10);
-    if (!isNaN(editingRowIndex) && editingRowIndex >= 2 && editingRowIndex <= data.length) {
-      rowIndex = editingRowIndex;
-    } else if (dataObj[idField]) {
-      for (let i = 1; i < data.length; i++) {
-        if (data[i][idIndex] == dataObj[idField]) {
-          throw new Error("มีรายการที่ใช้ " + idField + " \"" + dataObj[idField] + "\" อยู่แล้ว — หากต้องการแก้ไขรายการเดิม กรุณากดปุ่มแก้ไขที่รายการนั้นแทน");
-        }
-      }
+    if (idIndex === -1) throw new Error("โครงสร้างชีต " + tableName + " ไม่ถูกต้อง (ไม่พบคอลัมน์ " + idField + ")");
+    // แก้ไข (ส่ง _rowIndex มา): แถวต้องยังเป็นรายการเดิม — เทียบกับรหัสก่อนแก้ (_orig.id; ไม่ส่งมา = รหัสในฟอร์ม) แล้วค้นใหม่ถ้าแถวเลื่อน
+    // เดิมเชื่อเลขแถวจาก client ตรงๆ: มีคนลบแถวด้านบนระหว่างเปิดฟอร์ม = เขียนทับรายการอื่น และเลขแถวที่เกินชีตกลายเป็นการเพิ่มแถวใหม่
+    // Branches: รหัสเดียวมีได้หลายแถว (แถวละช่องทาง) จึงเทียบช่องทางเดิม (_orig.channel) ด้วย
+    // สร้างใหม่ (ไม่มี _rowIndex): รหัสที่มีอยู่แล้วถูกปฏิเสธ ไม่อัปเดตทับ
+    const newId = cellText_(dataObj[idField]);
+    if (dataObj._rowIndex !== undefined && dataObj._rowIndex !== null && dataObj._rowIndex !== '') {
+      const orig = (dataObj._orig && typeof dataObj._orig === 'object') ? dataObj._orig : {};
+      const origId = orig.id !== undefined ? cellText_(orig.id) : newId;
+      const chIdx = (tableName === 'Branches' && orig.channel !== undefined) ? headers.indexOf('Channel') : -1;
+      rowIndex = locateRow_(data.length, parseInt(dataObj._rowIndex, 10), i => cellText_(data[i][idIndex]) === origId && (chIdx === -1 || cellText_(data[i][chIdx]) === cellText_(orig.channel)));
+      if (newId !== origId && data.some((r, i) => i > 0 && cellText_(r[idIndex]) === newId)) throw new Error("เปลี่ยน " + idField + " เป็น \"" + newId + "\" ไม่ได้ เพราะมีรายการอื่นใช้อยู่แล้ว");
+    } else if (newId) {
+      if (data.some((r, i) => i > 0 && cellText_(r[idIndex]) === newId)) throw new Error("มีรายการที่ใช้ " + idField + " \"" + newId + "\" อยู่แล้ว — หากต้องการแก้ไขรายการเดิม กรุณากดปุ่มแก้ไขที่รายการนั้นแทน");
     }
     // GiftMappings: เงื่อนไขที่เปิดใช้ต้องมีสินค้าเป้าหมาย + ของแถมอย่างน้อยหนึ่งช่อง (กฎเดียวกับ CSV import) — แถวที่ปิดอยู่บันทึกได้ตามเดิม
     if (tableName === "GiftMappings" && (dataObj.Status || '').toString().trim() !== 'ปิด') {
@@ -3214,6 +3272,11 @@ function deleteRecords_(payload, secureUser, ss) {
       rowsToDelete.push(i + 1);
       deletedIds.push(v);
     }
+    if (table === 'Branches') {
+      // ลบแถวแรกของแต่ละรหัส — ตรวจเฉพาะรหัสที่จะไม่เหลือแถวแล้ว; ติดรายการเดียว = ไม่ลบทั้งชุด
+      const block = branchDeleteBlock_(ss, deletedIds.filter(id => data.filter((r, i) => i > 0 && cellText_(r[idIdx]) === id).length === 1), payload.confirmed === true);
+      if (block) return block;
+    }
     for (let k = rowsToDelete.length - 1; k >= 0; k--) sheet.deleteRow(rowsToDelete[k]);
     const notFound = ids.filter(id => !found[id]);
     if (rowsToDelete.length > 0) {
@@ -3315,17 +3378,19 @@ function resetMemberPasswordFromProperties() {
   }
 }
 
-function deleteRecord_(tableName, idField, idValue, secureUser, ss) {
+function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
-      const sheet = ss.getSheetByName(tableName); 
-      const data = sheet.getDataRange().getDisplayValues(); 
-      const idIndex = data[0].indexOf(idField);
-      
       if (tableName !== 'Orders' && secureUser.Role !== 'Admin') {
         return { status: 'error', message: 'Permission Denied: Admin only' };
       }
+      const idField = tableName === 'Orders' ? 'OrderID' : recordIdField_(tableName);
+      const sheet = ss.getSheetByName(tableName);
+      if (!sheet) return { status: 'error', message: 'Record not found' };
+      const data = sheet.getDataRange().getDisplayValues(); 
+      const idIndex = data[0].map(cellText_).indexOf(idField);
+      if (idIndex === -1) return { status: 'error', message: 'โครงสร้างชีต ' + tableName + ' ไม่ถูกต้อง (ไม่พบคอลัมน์ ' + idField + ')' };
   
       if (tableName === 'Orders') {
           if (secureUser.Role === 'Sales' || secureUser.Role === 'Manager') return { status: 'error', message: 'ไม่มีสิทธิ์ลบรายการออเดอร์' };
@@ -3389,6 +3454,10 @@ function deleteRecord_(tableName, idField, idValue, secureUser, ss) {
           return { status: 'success' };
         }
       } else {
+        if (tableName === 'Branches' && data.filter((r, i) => i > 0 && r[idIndex] == idValue).length === 1) {
+          const block = branchDeleteBlock_(ss, [cellText_(idValue)], confirmed);
+          if (block) return block;
+        }
         for (let i = 1; i < data.length; i++) {
           if (data[i][idIndex] == idValue) {
             sheet.deleteRow(i + 1); 

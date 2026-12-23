@@ -321,6 +321,16 @@ window.app.grid = {
         } else window.app.alertError('Error', res ? res.message : 'Error');
       } catch (e) { window.app.hideLoading(); window.app.alertError('Error', e.message || 'Error'); }
     },
+    // ลบผ่าน api; server ตอบ status 'confirm' (เช่น สาขาที่มีใบจองเดิม) = ถามอีกครั้งแล้วส่ง confirmed — คืน null เมื่อผู้ใช้ยกเลิก
+    deleteApi: async function(action, payload) {
+      const res = await window.app.api(action, payload);
+      if (!res || res.status !== 'confirm') return res;
+      window.app.hideLoading();
+      const r = await Swal.fire({ title: 'ยืนยันลบอีกครั้ง?', text: res.message || '', icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48', confirmButtonText: 'ลบต่อ', cancelButtonText: 'ยกเลิก' });
+      if (!r.isConfirmed) return null;
+      window.app.showLoading('กำลังลบข้อมูล...');
+      return window.app.api(action, Object.assign({}, payload, { confirmed: true }));
+    },
     deleteSelected: async function() {
       const ids = Object.keys(this.selected);
       if (!this.canBulk()) return;
@@ -329,7 +339,8 @@ window.app.grid = {
       if (!r.isConfirmed) return;
       window.app.showLoading('กำลังลบ ' + ids.length + ' รายการ...');
       try {
-        const res = await window.app.api('DELETE_RECORDS', { tableName: this.tableName, idValues: ids });
+        const res = await this.deleteApi('DELETE_RECORDS', { tableName: this.tableName, idValues: ids });
+        if (res === null) return;
         window.app.hideLoading();
         if (res && res.status === 'success') {
           this.selected = {};
@@ -787,7 +798,12 @@ window.app.grid = {
 
       // ส่ง _rowIndex ของแถวเดิมไปด้วยตอนแก้ไข (ไม่ใช่ Orders — มี field '_rowIndex' hidden ของตัวเองอยู่แล้วในคอลัมน์ config) ให้ saveRecord (Code.js)
       // ใช้ชี้แถวที่จะอัปเดตตรงๆ แทนการไล่เทียบค่า ID เฉยๆ — กันกรณี ID ที่พิมพ์แก้ไขบังเอิญไปชนกับแถวอื่น
-      if (this.editingData && this.tableName !== 'Orders') pay._rowIndex = this.editingData._rowIndex;
+      // _orig = รหัสเดิมก่อนแก้ ให้ server ตรวจว่าแถวนั้นยังเป็นรายการเดิม (มีคนลบ/เพิ่มแถวระหว่างเปิดฟอร์มได้)
+      if (this.editingData) {
+        const ed = this.editingData;
+        if (this.tableName === 'Orders') pay._orig = { id: ed.OrderID, sku: ed.SKU };
+        else { pay._rowIndex = ed._rowIndex; pay._orig = { id: ed[this.idField] }; if (this.tableName === 'Branches') pay._orig.channel = ed.Channel; }
+      }
 
       // เงื่อนไขของแถมที่เปิดใช้ต้องมีสินค้าเป้าหมายและของแถมอย่างน้อยหนึ่งช่อง — ไม่งั้นบันทึกได้แต่ไม่มีผลอะไรเลย (server ตรวจซ้ำใน saveRecord)
       if (this.tableName === 'GiftMappings' && pay.Status !== 'ปิด') {
@@ -856,7 +872,8 @@ window.app.grid = {
       if((await Swal.fire({ title: 'คุณต้องการลบข้อมูลนี้?', text: "การดำเนินการนี้ไม่สามารถย้อนกลับได้ประจำระบบล็อกไฟล์", icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48', confirmButtonText: 'ลบถาวร', cancelButtonText: 'ยกเลิก' })).isConfirmed){
         window.app.showLoading('กำลังลบข้อมูล...');
         try {
-          const res = await window.app.api('DELETE_RECORD', { tableName:this.tableName, idField:this.idField, idValue:id });
+          const res = await this.deleteApi('DELETE_RECORD', { tableName:this.tableName, idField:this.idField, idValue:id });
+          if (res === null) return;
           if(res && res.status==='success') { await window.app.refreshGlobalData(); await this.loadData(); Swal.fire({ icon: 'success', title: 'ลบ' + this.subject() + 'แล้ว', text: String(id === undefined || id === null ? '' : id), showConfirmButton: false, timer: 1400 }); } else window.app.alertError('Error', res ? res.message : 'Error');
         } catch(e) { window.app.alertError('Error', e.message || 'Error'); }
       }

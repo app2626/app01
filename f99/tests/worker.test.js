@@ -183,7 +183,7 @@ function t(name, fn) { tests.push({ name, fn }); }
   });
 
   t('POST /api/setup initializes database', async () => {
-    const r = await req('POST', '/api/setup', {});
+    const r = await req('POST', '/api/setup', { opts: { demo: true } });
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.json.status, 'success');
     adminPw = r.json.initialAdmin && r.json.initialAdmin.password;
@@ -316,6 +316,17 @@ function t(name, fn) { tests.push({ name, fn }); }
     }, salesToken);
     assert.strictEqual(co.status, 'success', JSON.stringify(co));
     assert.ok(co.orderId, 'orderId returned');
+  });
+
+  t('branch delete guard sees Members and Orders on D1: staff blocks it, old orders ask first', async () => {
+    const orders = (await api('GET_TABLE', { tableName: 'Orders' }, adminToken)).data;
+    const code = orders[0]['Branch Code'];
+    const blocked = await api('DELETE_RECORD', { tableName: 'Branches', idValue: code }, adminToken);
+    assert.ok(blocked.status === 'error' && /sales_cf_test/.test(blocked.message), JSON.stringify(blocked));
+    assert.strictEqual((await api('DELETE_RECORD', { tableName: 'Members', idValue: 'sales_cf_test' }, adminToken)).status, 'success');
+    const ask = await api('DELETE_RECORD', { tableName: 'Branches', idValue: code }, adminToken);
+    assert.deepStrictEqual([ask.status, ask.orderCount], ['confirm', 1]);
+    assert.ok((await api('GET_TABLE', { tableName: 'Branches' }, adminToken)).data.some(b => b['Branch Code'] === code), 'still there');
   });
 
   t('EXPORT_BACKUP + IMPORT_BACKUP round-trip works on Cloudflare D1', async () => {

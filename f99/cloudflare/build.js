@@ -97,8 +97,8 @@ const CLIENT_BRIDGE_JS = `(function() {
       apiHandler: function(action, payload, userToken) {
         call('/api', { action: action, payload: payload || {}, userToken: userToken || null });
       },
-      setupDatabase: function(userToken) {
-        call('/api/setup', { userToken: userToken || null });
+      setupDatabase: function(userToken, opts) {
+        call('/api/setup', { userToken: userToken || null, opts: opts || null });
       },
       getPublicConfig: function() {
         fetch('/api/public-config').then(function(r) { return r.json(); })

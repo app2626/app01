@@ -1259,6 +1259,28 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await A('DELETE_RECORDS', { tableName: 'Channels', idValues: ['UIBD-3', 'UIBD-4'] });
     await ev("window.app.refreshGlobalData().then(()=>true)");
   });
+  await T('data safety UI: stock history shows the branch; editing a moved row hits the right record; a branch with orders asks twice before deleting', async () => {
+    const A = (a, pl) => P(`window.app.api(${JSON.stringify(a)},${JSON.stringify(pl)})`);
+    sheets.InventoryLog.rows.push(['INV-UI-1', '12/23/2026, 1:00:00 PM', 'SKU-UI', 'SALE', -1, 'BR-UI-77', 'admin']);
+    await ev("window.location.hash='#inventorylog';true"); await sleep(1500);
+    ok(await ev("(()=>{const i=document.getElementById('gridSearch');i.value='INV-UI-1';window.app.grid.filter();return /BR-UI-77/.test(document.getElementById('dataGridBody').textContent)})()"), 'branch code is shown');
+    sheets.InventoryLog.rows.pop();
+    for (const c of ['UISF-1', 'UISF-2', 'UISF-3']) await A('SAVE_RECORD', { tableName: 'Branches', idField: 'Branch Code', data: { Channel: 'Retail', 'Branch Code': c, 'Branch Name': 'n-' + c } });
+    await ev("window.location.hash='#branches';true"); await sleep(1500);
+    await ev("window.app.grid.openForm(window.app.grid.dataList.find(r=>r['Branch Code']==='UISF-2'));true"); await sleep(500);
+    await A('DELETE_RECORD', { tableName: 'Branches', idValue: 'UISF-1' });
+    await ev("document.getElementById('field_Branch Name').value='edited-ui';window.app.grid.saveForm();true"); await sleep(2200);
+    const names = () => sheets.Branches.rows.filter(r => /^UISF-/.test(r[1])).map(r => r[1] + ':' + r[2]);
+    eq(names(), ['UISF-2:edited-ui', 'UISF-3:n-UISF-3']);
+    const h = sheets.Orders.rows[0], o = h.map(() => ''); o[h.indexOf('OrderID')] = 'UISF-ORD'; o[h.indexOf('Branch Code')] = 'UISF-2'; sheets.Orders.rows.push(o);
+    try {
+      const askTwice = async (last) => { await ev("window.app.grid.deleteRecord('UISF-2');true"); await sleep(500); await ev('Swal.clickConfirm();true'); await sleep(1000); ok(await ev("/ใบจองเดิม 1 ใบ/.test(Swal.getHtmlContainer().textContent)"), 'second question names the order count'); await ev(last + ';true'); await sleep(1800); };
+      await askTwice('Swal.clickCancel()'); ok(names().some(n => n.startsWith('UISF-2')), 'cancel keeps the branch');
+      await askTwice('Swal.clickConfirm()'); eq(names(), ['UISF-3:n-UISF-3']);
+    } finally { sheets.Orders.rows.splice(sheets.Orders.rows.indexOf(o), 1); }
+    await A('DELETE_RECORD', { tableName: 'Branches', idValue: 'UISF-3' });
+    await ev("Swal.close();window.app.refreshGlobalData().then(()=>true)");
+  });
   await T('bulk status: เปิดที่เลือก/ปิดที่เลือก buttons only on tables with a Status column; flips only the selected rows', async () => {
     await ev("window.location.hash='#promotions';true"); await sleep(1500);
     ok(await ev("!document.getElementById('gridBulkOnBtn').classList.contains('hidden') && !document.getElementById('gridBulkOffBtn').classList.contains('hidden')"), 'buttons visible on Promotions');
