@@ -25,24 +25,30 @@ window.app = {
       { label: 'หลังร้าน', sub: 'Back Office', isCategory: true, roles: ['Admin', 'Manager'] },
       { id: 'setupguide', icon: 'fa-list-check', label: 'เริ่มต้นใช้งาน', sub: 'Setup Guide', roles: ['Admin'] },
       {
-        // กลุ่มย่อยเรียงตามงาน: สินค้า / ร้านและสาขา / โปรโมชั่น / เนื้อหาและระบบ — id ของทุกเมนูคงเดิม (สิทธิ์ Accessible Menus และ route ผูกกับ id)
+        // เมนูข้างแสดงเฉพาะ groups (6 รายการ) ส่วน children คือหน้าจริงทั้งหมด (id = hash = สิทธิ์เมนู ห้ามเปลี่ยน)
+        // หน้าในกลุ่มเดียวกันสลับกันด้วยแถบแท็บ #pageTabs (renderPageTabs) — หน้าใหม่ต้องใส่ทั้ง children และ tabs ของกลุ่ม
+        // hint = คำอธิบายหนึ่งบรรทัดใต้แถบแท็บ
         id: 'admin_settings', icon: 'fa-cogs', label: 'จัดการร้าน', sub: 'Store Admin', roles: ['Admin', 'Manager'],
         isParent: true,
+        groups: [
+          { id: 'g_products', icon: 'fa-box-open', label: 'สินค้า', sub: 'Products', tabs: ['products', 'inventorylog'] },
+          { id: 'g_branches', icon: 'fa-store-alt', label: 'สาขาและช่องทาง', sub: 'Branches & Channels', tabs: ['branches', 'channels'] },
+          { id: 'g_members', icon: 'fa-users', label: 'ผู้ใช้งาน', sub: 'Members', tabs: ['members'] },
+          { id: 'g_promos', icon: 'fa-tags', label: 'โปรโมชั่น', sub: 'Promotions', tabs: ['giftmappings', 'autopromotions', 'promotions', 'coupons'] },
+          { id: 'g_content', icon: 'fa-images', label: 'เนื้อหาหน้าร้าน', sub: 'Storefront Content', tabs: ['banners', 'news', 'newscats'] },
+          { id: 'g_settings', icon: 'fa-sliders-h', label: 'ตั้งค่าระบบ', sub: 'System Settings', tabs: ['systemsettings', 'interests', 'auditlog'] }
+        ],
         children: [
-          { label: 'สินค้า', sub: 'Products', isCategory: true, roles: ['Admin'] },
-          { id: 'products', icon: 'fa-box-open', label: 'สินค้า', sub: 'Products', roles: ['Admin'] },
+          { id: 'products', icon: 'fa-box-open', label: 'รายการสินค้า', sub: 'Products', roles: ['Admin'] },
           { id: 'inventorylog', icon: 'fa-boxes', label: 'ประวัติสต็อก', sub: 'Stock History', roles: ['Admin'] },
-          { label: 'ร้านและสาขา', sub: 'Store & Branches', isCategory: true, roles: ['Admin'] },
           { id: 'channels', icon: 'fa-network-wired', label: 'ช่องทางขาย', sub: 'Channels', roles: ['Admin'] },
           { id: 'branches', icon: 'fa-store-alt', label: 'สาขา', sub: 'Branches', roles: ['Admin'] },
           { id: 'members', icon: 'fa-users', label: 'ผู้ใช้งาน', sub: 'Members', roles: ['Admin'] },
           { id: 'interests', icon: 'fa-heart', label: 'ตัวเลือกความสนใจลูกค้า', sub: 'Booking Form Options', roles: ['Admin'] },
-          { label: 'โปรโมชั่น', sub: 'Promotions', isCategory: true, roles: ['Admin', 'Manager'] },
-          { id: 'giftmappings', icon: 'fa-project-diagram', label: 'ชุดของแถม', sub: 'Gift Sets', roles: ['Admin', 'Manager'] },
-          { id: 'autopromotions', icon: 'fa-magic', label: 'ส่วนลดซื้อคู่อัตโนมัติ', sub: 'Auto Promotions', roles: ['Admin', 'Manager'] },
-          { id: 'promotions', icon: 'fa-tags', label: 'ส่วนลดตอนจอง', sub: 'Checkout Discounts', roles: ['Admin'] },
-          { id: 'coupons', icon: 'fa-ticket-alt', label: 'โค้ดส่วนลด', sub: 'Coupons', roles: ['Admin'] },
-          { label: 'เนื้อหาและระบบ', sub: 'Content & System', isCategory: true, roles: ['Admin'] },
+          { id: 'giftmappings', icon: 'fa-project-diagram', label: 'ชุดของแถม', sub: 'Gift Sets', hint: 'ซื้อรุ่นที่กำหนดแล้วลูกค้าได้เลือกของแถม', roles: ['Admin', 'Manager'] },
+          { id: 'autopromotions', icon: 'fa-magic', label: 'ส่วนลดซื้อคู่อัตโนมัติ', sub: 'Auto Promotions', hint: 'ซื้อสินค้าสองหมวดด้วยกันแล้วได้ส่วนลดเอง เช่น มือถือคู่กับอุปกรณ์เสริม', roles: ['Admin', 'Manager'] },
+          { id: 'promotions', icon: 'fa-tags', label: 'ส่วนลดตอนจอง', sub: 'Checkout Discounts', hint: 'ส่วนลดที่พนักงานเลือกเองในตะกร้าตอนจอง', roles: ['Admin'] },
+          { id: 'coupons', icon: 'fa-ticket-alt', label: 'โค้ดส่วนลด', sub: 'Coupons', hint: 'ส่วนลดที่ได้เมื่อกรอกโค้ด กำหนดวันหมดอายุและจำนวนครั้งได้', roles: ['Admin'] },
           { id: 'banners', icon: 'fa-images', label: 'แบนเนอร์', sub: 'Banners', roles: ['Admin'] },
           { id: 'news', icon: 'fa-newspaper', label: 'ข่าวสาร', sub: 'News', roles: ['Admin'] },
           { id: 'newscats', icon: 'fa-tags', label: 'หมวดหมู่ข่าว', sub: 'News Categories', roles: ['Admin'] },
@@ -1808,7 +1814,7 @@ window.app = {
           if (list.includes(menuId.toLowerCase())) return true;
           // รอบ 9 — สมาชิกเก่าอาจระบุ id หน้า settings เดิม (เช่น 'bookingsettings') ไว้ใน Accessible Menus:
           // ให้นับเป็นสิทธิ์เข้าหน้า systemsettings ที่ยุบรวมแล้วด้วย
-          if (menuId === 'systemsettings') return window.app.systemSettings.tabs.some(t => list.includes(t.id));
+          if (menuId === 'systemsettings') return list.some(id => !!window.app.systemSettings.tabFor(id));
           // สิทธิ์เมนูแบนเนอร์เก่า (herobanners/promogrids/popupbanners) นับเป็นสิทธิ์หน้า banners ใหม่
           if (menuId === 'banners') return ['herobanners', 'promogrids', 'popupbanners'].some(id => list.includes(id));
           return false;
@@ -1823,6 +1829,30 @@ window.app = {
   },
   navCategoryHtml: function(m, cls) {
     return `<div class="${cls} truncate whitespace-nowrap">${this.esc(m.label)}${m.sub ? ` <span class="normal-case tracking-normal font-semibold opacity-60">· ${this.esc(m.sub)}</span>` : ''}</div>`;
+  },
+
+  // กลุ่มเมนูของหน้า id (null = หน้าที่ไม่อยู่ในกลุ่ม) และหน้าในกลุ่มที่ผู้ใช้คนนี้เข้าได้
+  pageGroup_: function(id) {
+    const p = this.menuConfig.find(m => m.isParent);
+    return p.groups.find(g => g.tabs.indexOf(id) > -1) || null;
+  },
+  groupPages_: function(g) {
+    const p = this.menuConfig.find(m => m.isParent);
+    return g.tabs.map(id => p.children.find(x => x.id === id)).filter(x => x && this.checkMenuAccess(x.id, x.roles));
+  },
+  // แถบแท็บเหนือเนื้อหา: หน้าในกลุ่มเดียวกัน; กลุ่มตั้งค่าระบบใช้แท็บของ systemSettings (หน้าในช่อง pages ของแท็บนั้นถือว่าอยู่ในแท็บนั้น)
+  renderPageTabs: function(hash) {
+    const el = document.getElementById('pageTabs'); if (!el) return;
+    const g = this.pageGroup_(hash), pages = g ? this.groupPages_(g) : [], ss = window.app.systemSettings, esc = this.esc;
+    let items = pages.map(x => ({ href: x.id, label: x.label, on: x.id === hash }));
+    if (pages.some(x => x.id === 'systemsettings')) items = ss.tabs.map(t => ({ href: t.id, label: t.label, ss: true, on: hash === 'systemsettings' ? t.id === ss.activeTab : (t.pages || []).indexOf(hash) > -1 }));
+    const cur = pages.find(x => x.id === hash);
+    el.classList.toggle('hidden', items.length < 2);
+    el.innerHTML = items.length < 2 ? '' : '<div class="pt-row">' + items.map(t => '<a href="#' + t.href + '" class="pt-tab' + (t.on ? ' on' : '') + '"' + (t.on ? ' aria-current="page"' : '')
+      + (t.ss ? ' id="ssTab-' + t.href + '"' : '') + (t.ss && hash === 'systemsettings' ? ' onclick="window.app.systemSettings.openTab(\'' + t.href + '\');return false;"' : '') + '>' + esc(t.label) + '</a>').join('') + '</div>'
+      + (cur && cur.hint ? '<p class="pt-hint">' + esc(cur.hint) + '</p>' : '');
+    const on = el.querySelector('.pt-tab.on'), row = el.querySelector('.pt-row');
+    if (on && row) row.scrollLeft = on.offsetLeft - row.offsetLeft - 16; // จอแคบ: เลื่อนให้เห็นแท็บที่เปิดอยู่
   },
 
   buildMenu: function() {
@@ -1844,15 +1874,11 @@ window.app = {
           let childMobHtml = '';
           let hasChildAccess = false;
           
-          m.children.forEach(child => {
-             if(child.isCategory) {
-                 if(this.checkMenuAccess('category', child.roles)) {
-                    childDeskHtml += this.navCategoryHtml(child, 'px-3 pt-3 pb-1 text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1');
-                    childMobHtml += this.navCategoryHtml(child, 'px-4 pt-3 pb-1 text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1');
-                 }
-             } else if(this.checkMenuAccess(child.id, child.roles)) {
-                childDeskHtml += `<a href="#${child.id}" class="nav-link flex items-center px-3 py-2 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all" id="nav-desk-${child.id}" title="${this.esc(child.label)}${child.sub ? ' — ' + this.esc(child.sub) : ''}"><i class="fas ${child.icon} mr-2 w-4 text-center opacity-50 text-[11px]"></i>${this.navLabelHtml(child)}</a>`;
-                childMobHtml += `<a href="#${child.id}" class="nav-link flex items-center px-4 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all" id="nav-mob-${child.id}" onclick="window.app.closeMobileMenu()"><i class="fas ${child.icon} mr-2 w-4 text-center opacity-50 text-[11px]"></i>${this.navLabelHtml(child)}</a>`;
+          m.groups.forEach(child => {
+             const first = this.groupPages_(child)[0]; // หน้าแรกในกลุ่มที่ผู้ใช้เข้าได้ — ไม่มีเลย = ไม่แสดงเมนูกลุ่มนี้
+             if(first) {
+                childDeskHtml += `<a href="#${first.id}" class="nav-link flex items-center px-3 py-2 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all" id="nav-desk-${child.id}" title="${this.esc(child.label)}${child.sub ? ' — ' + this.esc(child.sub) : ''}"><i class="fas ${child.icon} mr-2 w-4 text-center opacity-50 text-[11px]"></i>${this.navLabelHtml(child)}</a>`;
+                childMobHtml += `<a href="#${first.id}" class="nav-link flex items-center px-4 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all" id="nav-mob-${child.id}" onclick="window.app.closeMobileMenu()"><i class="fas ${child.icon} mr-2 w-4 text-center opacity-50 text-[11px]"></i>${this.navLabelHtml(child)}</a>`;
                 hasChildAccess = true;
              }
           });
@@ -1906,7 +1932,7 @@ window.app = {
       window.location.replace('#banners');
       return;
     }
-    if (window.app.systemSettings.tabs.some(t => t.id === hash)) {
+    if (window.app.systemSettings.tabFor(hash)) {
       window.app.systemSettings.pendingTab = hash;
       window.location.replace('#systemsettings');
       return;
@@ -1928,8 +1954,10 @@ window.app = {
        if(el.id.startsWith('nav-mob-')) el.classList.add('text-slate-600', 'hover:bg-indigo-50', 'hover:text-indigo-600');
     });
     
-    const deskActive = document.getElementById('nav-desk-' + hash);
-    const mobActive = document.getElementById('nav-mob-' + hash);
+    const navGroup = this.pageGroup_(hash), navId = navGroup ? navGroup.id : hash;
+    this.renderPageTabs(hash);
+    const deskActive = document.getElementById('nav-desk-' + navId);
+    const mobActive = document.getElementById('nav-mob-' + navId);
     
     if(deskActive) {
       deskActive.classList.remove('text-slate-500', 'hover:bg-indigo-50');
@@ -1940,7 +1968,14 @@ window.app = {
         const parentBtn = document.getElementById('nav-desk-' + subWrap.id.replace('desk-sub-', ''));
         if (parentBtn) parentBtn.classList.add('is-open');
       }
-      if(document.getElementById('pageTitle')) { const th = deskActive.querySelector('.nav-th'); document.getElementById('pageTitle').innerText = th ? th.textContent : deskActive.innerText; }
+      // เมนูยาวกว่าแถบข้าง: เลื่อนเฉพาะแถบเมนูให้เห็นรายการที่เปิดอยู่ (ไม่ใช้ scrollIntoView เพราะจะเลื่อนทั้งหน้า)
+      const navBox = document.getElementById('desktopMenu');
+      if (navBox && navBox.contains(deskActive)) {
+        const nb = navBox.getBoundingClientRect(), ab = deskActive.getBoundingClientRect();
+        if (ab.bottom > nb.bottom - 8) navBox.scrollTop += ab.bottom - nb.bottom + 16;
+        else if (ab.top < nb.top + 8) navBox.scrollTop -= nb.top - ab.top + 16;
+      }
+      if(document.getElementById('pageTitle')) document.getElementById('pageTitle').innerText = targetMenu.label;
       const bcEl = document.getElementById('pageBreadcrumbGroup');
       if (bcEl) bcEl.innerText = subWrap ? 'จัดการร้าน' : 'ระบบหลังร้าน';
       const qsEl = document.getElementById('nav-desk-quick-settings');

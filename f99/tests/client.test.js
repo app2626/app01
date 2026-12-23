@@ -307,7 +307,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(r.sent && r.sent.act === 'SAVE_SETTINGS_ITEM' && r.sent.pl.bannerId === 'BAN-XYZ' && r.sent.pl.rowIndex === 7 && r.sent.pl.type === 'herobanner', JSON.stringify(r.sent));
     eq(JSON.stringify(r.good), JSON.stringify({ s: '2026-11-11', e: '2026-11-15' })); eq(r.bad, false, 'start > end must be rejected');
     ok(!r.tabs.some(t => /banner|promogrid/.test(t)), 'old banner tabs must be gone: ' + r.tabs.join());
-    ok(r.tabs.includes('loginbg') && r.tabs.includes('bookingsettings') && r.tabs.includes('autosetup'), 'other tabs kept');
+    ok(r.tabs.includes('ss_shop') && r.tabs.includes('bookingsettings') && r.tabs.includes('autosetup'), 'other tabs kept');
   });
   await T('URL load: search term + page restored', async () => { await P("window.app.pos.applyUrlParams({q:['Test1'],page:['1']},false);true"); await sleep(300); ok(await P("document.getElementById('searchProduct').value==='Test1'")); await P("window.app.pos.clearStoreFilters(true);true"); await sleep(200); });
   await T('URL load: hostile params are sanitized (no XSS, bad values ignored)', async () => { await P("window.app.pos.applyUrlParams({cat:['<img src=x onerror=window.__xss=1>'],sort:['<script>'],pr:['x'],pmin:['abc'],grp:['\"><svg onload=window.__xss=1>']},true);true"); await sleep(400); ok(!(await P("window.__xss")), 'XSS executed'); ok(await P("!document.querySelector('.sf-h1 img') && !document.querySelector('.sf-crumb img, .sf-crumb svg, #storeSidebar svg[onload]')"), 'injected element'); const f = JSON.parse(await P("JSON.stringify(window.app.pos.storeFilters)")); ok(f.sort === '' && f.priceRange === '' && f.priceMin === '', JSON.stringify(f)); await P("window.app.pos.clearStoreFilters(true);true"); await sleep(200); });
@@ -1131,16 +1131,17 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.location.hash='#pos';true"); await sleep(1500);
     await ev(`(()=>{const c=document.getElementById('posChannelSelect');c.value='Retail';c.dispatchEvent(new Event('change'));const b=document.getElementById('posBranchSelect');b.value='B01';b.dispatchEvent(new Event('change'));window.app.pos.checkCriteria();return true})()`); await sleep(900);
   });
-  await T('system settings: five grouped tabs, each shows only its own cards, unsaved edits are confirmed before switching, old hashes still land on the right tab', async () => {
+  await T('system settings: four grouped tabs, each shows only its own cards, unsaved edits are confirmed before switching, old hashes still land on the right tab', async () => {
     await ev("window.location.hash='#systemsettings';true"); await sleep(1500);
     const vis = "[...document.querySelectorAll('#ssTabContent [data-sec]')].filter(e=>!e.classList.contains('hidden')).map(e=>e.getAttribute('data-sec')).join(',')";
     const a = JSON.parse(await ev("JSON.stringify({tabs:[...document.querySelectorAll('[id^=ssTab-]')].map(b=>b.textContent.trim()),active:window.app.systemSettings.activeTab,vis:" + vis + "})"));
-    eq(a.tabs.length, 5, a.tabs.join('|')); eq(a.active, 'ss_shop'); eq(a.vis, 'appname,contact', 'shop tab cards');
+    eq(a.tabs, ['ร้านค้า', 'การจอง', 'เอกสารและนโยบาย', 'ระบบ']); eq(a.active, 'ss_shop'); eq(a.vis, 'appname,contact,loginbg', 'shop tab cards');
     await shot('admin-settings-shop');
     await ev("window.app.systemSettings.openTab('ss_docs');true"); await sleep(900);
     eq(await ev(vis), 'policies,company', 'documents tab cards'); ok(await ev("!!document.getElementById('policyBookingInput') && document.getElementById('policyBookingInput').offsetParent !== null"), 'policy editor not visible');
     await ev("window.app.systemSettings.openTab('autosetup');true"); await sleep(900);
-    eq(await ev(vis), 'notify,cache,backup,drive,setup', 'system tab cards');
+    eq(await ev(vis), 'backup,audit,adv,notify,cache,drive,setup', 'system tab cards');
+    eq(JSON.parse(await ev("JSON.stringify(['webhookUrlInput','driveFolderIdInput','restoreBackupFileInput'].map(i=>!!document.getElementById(i).closest('details[data-sec=adv]')).concat(document.querySelector('[data-sec=adv]').open))")), [true, true, false, false], 'technical cards folded, backup outside');
     await ev("window.app.systemSettings.openTab('bookingsettings');true"); await sleep(900);
     eq(await ev("document.querySelectorAll('#ssTabContent [data-sec]').length"), 0, 'booking tab has its own form');
     // unsaved edit -> switching asks first; declining keeps the tab and the typed value
@@ -1152,7 +1153,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.app.systemSettings.openTab('ss_shop');true"); await sleep(400); await ev("Swal.clickConfirm();true"); await sleep(1000);
     eq(await ev("window.app.systemSettings.activeTab + '|' + window.app.systemSettings.dirty"), 'ss_shop|false');
     await ev("window.location.hash='#loginbg';true"); await sleep(1500);
-    eq(await ev("location.hash + '|' + window.app.systemSettings.activeTab"), '#systemsettings|loginbg', 'old hash redirect');
+    eq(await ev("location.hash + '|' + window.app.systemSettings.activeTab"), '#systemsettings|ss_shop', 'old hash redirect'); ok(await ev("(()=>{const r=document.querySelector('[data-sec=loginbg]').getBoundingClientRect();return r.top<innerHeight&&r.bottom>0})()"), 'old #loginbg link lands on its card');
     await ev("window.Swal&&Swal.close();window.location.hash='#pos';true"); await sleep(1500);
     await ev(`(()=>{const c=document.getElementById('posChannelSelect');c.value='Retail';c.dispatchEvent(new Event('change'));const b=document.getElementById('posBranchSelect');b.value='B01';b.dispatchEvent(new Event('change'));window.app.pos.checkCriteria();return true})()`); await sleep(900);
   });
@@ -1380,11 +1381,29 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("document.querySelector('#formModal [aria-label=\"ปิดฟอร์ม\"]').click();true"); await sleep(300);
   });
   const closeForm = async () => { await ev("(()=>{try{Swal.close()}catch(e){}const b=document.querySelector('#formModal [aria-label=\"ปิดฟอร์ม\"]');if(b)b.click();return true})()"); await sleep(300); };
-  await T('admin menu: four task groups under one parent, ids unchanged', async () => {
-    const m = JSON.parse(await ev("(()=>{const sub=document.getElementById('desk-sub-admin_settings');return JSON.stringify({parent:document.querySelector('#nav-desk-admin_settings .nav-th').textContent.trim(),heads:[...sub.children].filter(e=>e.tagName==='DIV').map(e=>e.childNodes[0].textContent.trim()),ids:[...sub.querySelectorAll('a')].map(a=>a.id.replace('nav-desk-',''))})})()"));
-    eq(m.parent, 'จัดการร้าน'); eq(m.heads, ['สินค้า', 'ร้านและสาขา', 'โปรโมชั่น', 'เนื้อหาและระบบ']);
-    eq(m.ids.slice().sort(), ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'coupons', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'systemsettings']);
-    eq(m.ids[0], 'products', 'products stays the first page of the group');
+  await T('admin menu: six items; every old page is a tab inside one of them, ids and permissions unchanged', async () => {
+    const m = JSON.parse(await ev("(()=>{const a=[...document.querySelectorAll('#desk-sub-admin_settings a')],p=window.app.menuConfig.find(x=>x.isParent);return JSON.stringify({parent:document.querySelector('#nav-desk-admin_settings .nav-th').textContent.trim(),items:a.map(x=>x.querySelector('.nav-th').textContent),hrefs:a.map(x=>x.getAttribute('href')),mob:document.querySelectorAll('#sub-admin_settings a').length,tabs:p.groups.flatMap(g=>g.tabs),kids:p.children.map(x=>x.id)})})()"));
+    eq(m.parent, 'จัดการร้าน'); eq(m.items, ['สินค้า', 'สาขาและช่องทาง', 'ผู้ใช้งาน', 'โปรโมชั่น', 'เนื้อหาหน้าร้าน', 'ตั้งค่าระบบ']); eq(m.mob, 6);
+    eq(m.hrefs, ['#products', '#branches', '#members', '#giftmappings', '#banners', '#systemsettings']);
+    const all = ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'coupons', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'systemsettings'];
+    eq(m.tabs.slice().sort(), all, 'every page belongs to exactly one item'); eq(m.kids.slice().sort(), all);
+  });
+  await T('page tabs: shown above the page, follow the route, highlight the menu item, respect permissions', async () => {
+    const st = async h => { await ev("window.location.hash='#" + h + "';true"); await sleep(1300); return JSON.parse(await ev("JSON.stringify({t:[...document.querySelectorAll('#pageTabs .pt-tab')].map(x=>x.textContent+(x.classList.contains('on')?'*':'')),hint:(document.querySelector('.pt-hint')||{}).textContent||'',nav:[...document.querySelectorAll('#desk-sub-admin_settings .active-link')].map(x=>x.id),title:document.getElementById('pageTitle').textContent,over:document.documentElement.scrollWidth-innerWidth,hash:location.hash})")); };
+    const a = await st('giftmappings'); eq(a.t, ['ชุดของแถม*', 'ส่วนลดซื้อคู่อัตโนมัติ', 'ส่วนลดตอนจอง', 'โค้ดส่วนลด']); eq(a.nav, ['nav-desk-g_promos']); ok(a.hint && a.over <= 1, JSON.stringify(a)); ok(await ev("(()=>{const n=document.getElementById('desktopMenu').getBoundingClientRect(),r=document.getElementById('nav-desk-g_promos').getBoundingClientRect();return r.top>=n.top&&r.bottom<=n.bottom})()"), 'open menu item is visible in the sidebar'); await shot('page-tabs-promos');
+    await ev("[...document.querySelectorAll('#pageTabs .pt-tab')][3].click();true"); await sleep(1300); const b = JSON.parse(await ev("JSON.stringify([location.hash,window.app.grid.tableName,document.querySelector('#pageTabs .on').textContent,document.getElementById('pageTitle').textContent])")); eq(b, ['#coupons', 'Coupons', 'โค้ดส่วนลด', 'โค้ดส่วนลด']);
+    eq((await st('members')).t, [], 'single page: no tab bar'); eq((await st('dashboard')).t, []);
+    const i = await st('interests'); eq(i.t, ['ร้านค้า', 'การจอง*', 'เอกสารและนโยบาย', 'ระบบ']); eq(i.nav, ['nav-desk-g_settings']); eq((await st('auditlog')).t[3], 'ระบบ*');
+    await ev("document.getElementById('ssTab-ss_docs').click();true"); await sleep(1500); eq(await ev("location.hash+'|'+window.app.systemSettings.activeTab+'|'+document.querySelector('#pageTabs .on').textContent"), '#systemsettings|ss_docs|เอกสารและนโยบาย');
+    await ev("window.app.systemSettings.showTab('bookingsettings');true"); await sleep(1000);
+    await ev("window.app.systemSettings.dirty=true;document.querySelector('#ssTabContent a[href=\"#interests\"]').click();true"); await sleep(500); ok(await ev("Swal.isVisible()&&location.hash==='#systemsettings'"), 'link out of a card asks about unsaved edits'); await ev("Swal.clickCancel();true"); await sleep(400);
+    await ev("window.app.systemSettings.dirty=false;document.querySelector('#ssTabContent a[href=\"#interests\"]').click();true"); await sleep(1200); eq(await ev("location.hash"), '#interests');
+    await ev("window.location.hash='#autosetup';true"); await sleep(1500); await ev("document.querySelector('[data-sec=adv]').open=true;window.app.settingsManager.render();true"); ok(await ev("document.querySelector('[data-sec=adv]').open"), 'advanced part stays open after a save redraws the tab');
+    const lim = JSON.parse(await ev("(()=>{const a=window.app,u=a.user,bk={r:u.Role,m:u['Accessible Menus']};const see=(r,m)=>{u.Role=r;u['Accessible Menus']=m;a.buildMenu();return [...document.querySelectorAll('#desk-sub-admin_settings a')].map(x=>x.querySelector('.nav-th').textContent+x.getAttribute('href')).join()};const out=[see('Manager',''),see('Sales',''),see('Sales','pos,coupons,auditlog'),see('Sales','pos,herobanners')];a.renderPageTabs('coupons');u.Role=bk.r;u['Accessible Menus']=bk.m;a.buildMenu();return JSON.stringify(out)})()"));
+    eq(lim, ['โปรโมชั่น#giftmappings', '', 'โปรโมชั่น#coupons,ตั้งค่าระบบ#auditlog', 'เนื้อหาหน้าร้าน#banners']);
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    const ph = await st('coupons'); ok(ph.over <= 1 && ph.t.length === 4, 'phone overflow ' + ph.over); ok(await ev("(()=>{const r=document.querySelector('.pt-tab.on').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})()"), 'open tab visible on a phone'); await shot('page-tabs-phone');
+    await send('Emulation.clearDeviceMetricsOverride'); await ev("window.location.hash='#products';true"); await sleep(1200);
   });
   await T('member form: branch is a list (blank / ALL / real branches), role shows what it can do, Sales without a branch is stopped before the form closes', async () => {
     await ev("window.location.hash='#members';true"); await sleep(1400);
@@ -1441,7 +1460,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   });
   await T('system tab holds the technical cards (webhook, cache, drive, collapsed Auto Setup); booking tab keeps only booking fields', async () => {
     await ev("window.location.hash='#systemsettings';true"); await sleep(1500);
-    await ev("window.app.systemSettings.showTab('autosetup');true"); await sleep(1000);
+    await ev("window.app.systemSettings.showTab('autosetup');true"); await sleep(1000); await shot('admin-settings-system-folded'); await ev("document.querySelector('[data-sec=adv]').open=true;true"); await sleep(200);
     const a = JSON.parse(await ev("(()=>{const vis=id=>{const e=document.getElementById(id);return !!e&&e.offsetParent!==null};const d=document.querySelector('#ssTabContent [data-sec=setup]');return JSON.stringify({hook:vis('webhookUrlInput'),cache:!!document.querySelector('#ssTabContent [data-sec=cache]:not(.hidden) button'),tag:d.tagName,open:d.open})})()"));
     ok(a.hook && a.cache, 'webhook + cache cards: ' + JSON.stringify(a)); eq(a.tag + '|' + a.open, 'DETAILS|false', 'Auto Setup must start collapsed');
     await shot('admin-settings-system');

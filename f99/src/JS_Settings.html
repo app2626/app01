@@ -5,66 +5,55 @@
 window.app.systemSettings = {
     pendingTab: '',   // ตั้งโดย route() ตอน redirect จาก hash เก่า เพื่อเปิด tab ที่ตรงกัน
     activeTab: '',
-    // id = hash/type เดิมทั้ง 6 — ใช้เป็นทั้ง redirect map ใน route() และ alias สิทธิ์ใน checkMenuAccess
-    // type = ชนิดที่ settingsManager.render รู้จัก (bookingsettings / loginbg / autosetup); secs = การ์ดของชนิด autosetup ที่แท็บนี้แสดง (data-sec)
-    // id สามตัวเดิม (bookingsettings / loginbg / autosetup) ต้องคงไว้ — เป็น hash เก่าที่ route() redirect มา และเป็นสิทธิ์เมนูเก่าใน checkMenuAccess
+    // id = hash เดิม — ใช้เป็นทั้ง redirect ใน route() และ alias สิทธิ์ใน checkMenuAccess (ผ่าน tabFor) จึงห้ามเปลี่ยน
+    // type = ชนิดที่ settingsManager.render รู้จัก (bookingsettings / autosetup); secs = การ์ดของชนิด autosetup ที่แท็บนี้แสดง (data-sec)
+    // also = hash เก่าที่ยุบมาอยู่ในแท็บนี้ (เลื่อนไปที่การ์ดชื่อเดียวกัน); pages = หน้าอื่นที่เปิดจากแท็บนี้ (แถบแท็บจะเน้นแท็บนี้)
     tabs: [
-      { id: 'ss_shop',         icon: 'fa-store',           label: 'ร้านค้า',            type: 'autosetup', secs: ['appname', 'contact'] },
-      { id: 'bookingsettings', icon: 'fa-clock',           label: 'การจอง',            type: 'bookingsettings' },
-      { id: 'ss_docs',         icon: 'fa-file-contract',   label: 'เอกสารและนโยบาย',   type: 'autosetup', secs: ['policies', 'company'] },
-      { id: 'loginbg',         icon: 'fa-image',           label: 'หน้า Login',         type: 'loginbg' },
-      { id: 'autosetup',       icon: 'fa-database',        label: 'ระบบ',              type: 'autosetup', secs: ['notify', 'cache', 'backup', 'drive', 'setup'] }
+      { id: 'ss_shop',         label: 'ร้านค้า',          type: 'autosetup', secs: ['appname', 'contact', 'loginbg'], also: ['loginbg'] },
+      { id: 'bookingsettings', label: 'การจอง',          type: 'bookingsettings', pages: ['interests'] },
+      { id: 'ss_docs',         label: 'เอกสารและนโยบาย', type: 'autosetup', secs: ['policies', 'company'] },
+      { id: 'autosetup',       label: 'ระบบ',            type: 'autosetup', secs: ['backup', 'audit', 'adv', 'notify', 'cache', 'drive', 'setup'], pages: ['auditlog'] }
     ],
+    tabFor: function(id) { return this.tabs.find(t => t.id === id || (t.also || []).indexOf(id) > -1) || null; },
+    focusSec: '', // การ์ดที่ต้องเลื่อนไปหลังวาดเสร็จ (มาจาก hash เก่าใน also)
     dirty: false,
 
     init: function() {
       const content = document.getElementById('page-content');
       if (!content) return;
-      const startTab = this.tabs.some(t => t.id === this.pendingTab) ? this.pendingTab : this.tabs[0].id;
+      const want = this.pendingTab || this.tabs[0].id;
       this.dirty = false;
       this.pendingTab = '';
-      // tab bar สไตล์ sub-chips ของ POS (เส้นใต้ตัว active) — icon/label เป็น literal จาก tabs ข้างบน ไม่ใช่ข้อมูลผู้ใช้
-      const barHtml = this.tabs.map(t =>
-        `<button type="button" role="tab" id="ssTab-${t.id}" class="px-1 pb-2 text-sm whitespace-nowrap border-b-2 transition-colors border-transparent text-slate-500 hover:text-indigo-600" onclick="window.app.systemSettings.openTab('${t.id}')"><i class="fas ${t.icon} mr-1.5 text-[11px] opacity-70"></i>${t.label}</button>`
-      ).join('');
       content.innerHTML = `
-        <div class="space-y-6 animate-fade-in-up">
-          <div class="cms-page"><div class="cms-head" style="margin-bottom:0"><h1>ตั้งค่าระบบ</h1><span class="cms-crumb">จัดการร้าน &gt; ตั้งค่าระบบ</span></div></div>
-          <div class="bg-white border border-slate-200 shadow-sm rounded-3xl px-6 pt-3" style="margin-top:16px">
-            <div class="flex gap-5 overflow-x-auto custom-scrollbar" role="tablist">${barHtml}</div>
-          </div>
+        <div class="animate-fade-in-up">
+          <div class="cms-page"><div class="cms-head"><h1>ตั้งค่าระบบ</h1><span class="cms-crumb">จัดการร้าน &gt; ตั้งค่าระบบ</span></div></div>
           <div id="ssTabContent" oninput="window.app.systemSettings.dirty = true" onchange="window.app.systemSettings.dirty = true"></div>
         </div>`;
-      this.showTab(startTab);
+      this.showTab(want);
     },
 
     // เปลี่ยนแท็บ — ถ้าพิมพ์แก้ไว้แล้วยังไม่กดบันทึก ถามก่อน (แต่ละการ์ดบันทึกแยกกัน การเปลี่ยนแท็บจะวาดฟอร์มใหม่และค่าที่พิมพ์ค้างจะหาย)
     openTab: async function(tabId) {
       if (tabId === this.activeTab) return;
-      if (this.dirty) {
-        const r = await Swal.fire({ icon: 'warning', title: 'ยังไม่ได้บันทึกการแก้ไข', text: 'ถ้าเปลี่ยนแท็บตอนนี้ ค่าที่พิมพ์ไว้ในแท็บนี้จะหายไป', showCancelButton: true, confirmButtonText: 'เปลี่ยนแท็บ ไม่บันทึก', cancelButtonText: 'กลับไปบันทึก', confirmButtonColor: '#0f2a43' });
-        if (!r.isConfirmed) return;
-      }
-      this.showTab(tabId);
+      if (await this.canLeave_()) this.showTab(tabId);
+    },
+    // ลิงก์ในการ์ดที่พาไปหน้าอื่น (ตัวเลือกความสนใจ / บันทึกการใช้งาน) — ถามก่อนเหมือนเปลี่ยนแท็บ
+    openPage: async function(id) {
+      if (await this.canLeave_()) { this.dirty = false; window.location.hash = '#' + id; }
+    },
+    canLeave_: async function() {
+      if (!this.dirty) return true;
+      const r = await Swal.fire({ icon: 'warning', title: 'ยังไม่ได้บันทึกการแก้ไข', text: 'ถ้าเปลี่ยนแท็บตอนนี้ ค่าที่พิมพ์ไว้ในแท็บนี้จะหายไป', showCancelButton: true, confirmButtonText: 'เปลี่ยนแท็บ ไม่บันทึก', cancelButtonText: 'กลับไปบันทึก', confirmButtonColor: '#0f2a43' });
+      return r.isConfirmed;
     },
     activeSecs: function() { const t = this.tabs.find(x => x.id === this.activeTab); return (t && t.secs) || null; },
 
     showTab: function(tabId) {
-      this.activeTab = tabId; this.dirty = false;
-      this.tabs.forEach(t => {
-        const btn = document.getElementById('ssTab-' + t.id);
-        if (!btn) return;
-        const active = t.id === tabId;
-        btn.setAttribute('aria-selected', active ? 'true' : 'false');
-        btn.classList.toggle('border-indigo-600', active);
-        btn.classList.toggle('text-indigo-600', active);
-        btn.classList.toggle('font-bold', active);
-        btn.classList.toggle('border-transparent', !active);
-        btn.classList.toggle('text-slate-500', !active);
-      });
-      // render เฉพาะ tab ที่เปิด — เรียก logic เดิมของหน้าเดิมลง container ของ tab
-      const cur = this.tabs.find(t => t.id === tabId) || this.tabs[0];
-      window.app.settingsManager.init(cur.type || cur.id, 'ssTabContent');
+      const cur = this.tabFor(tabId) || this.tabs[0];
+      this.activeTab = cur.id; this.dirty = false;
+      this.focusSec = (cur.also || []).indexOf(tabId) > -1 ? tabId : '';
+      window.app.renderPageTabs('systemsettings'); // แถบแท็บอยู่เหนือเนื้อหา (#pageTabs) ใช้ร่วมกับหน้าอื่นในกลุ่ม
+      window.app.settingsManager.init(cur.type, 'ssTabContent'); // วาดเฉพาะแท็บที่เปิด
     }
   };
 
@@ -119,6 +108,8 @@ window.app.settingsManager = {
       let html = '';
       
       if (this.currentType === 'autosetup') {
+        const bgUrl = window.app.esc(this.data.loginBg || '');
+        const previewUrl = window.app.esc(window.app.formatImageUrl(this.data.loginBg || ''));
         html = `
           <div class="ss-stack animate-fade-in-up">
           <div data-sec="appname" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
@@ -175,6 +166,34 @@ window.app.settingsManager = {
               </div>
             </div>
           </div>
+          <div data-sec="loginbg" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
+            <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
+              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-image text-indigo-500 mr-2"></i> ภาพพื้นหลังหน้า Login</h3>
+              <p class="text-xs text-slate-500 mt-1">รูปที่แสดงด้านข้างฟอร์มเข้าสู่ระบบ ไม่ใส่ก็ได้</p>
+            </div>
+            <div class="ss-body p-8 space-y-6">
+              <div class="h-[240px] w-full rounded-2xl border border-slate-200 bg-slate-100 flex items-center justify-center overflow-hidden relative group">
+                <img id="loginBgPreview" src="${previewUrl}" class="max-h-full max-w-full object-cover w-full h-full transition-transform duration-300 group-hover:scale-105" onerror="this.src='https:\/\/via.placeholder.com/600x300?text=No+Preview+Available'">
+                <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <span class="text-white text-xs font-bold bg-slate-900/80 px-3 py-1.5 rounded-full"><i class="fas fa-search-plus mr-1"></i> ภาพตัวอย่าง</span>
+                </div>
+              </div>
+              
+              <div class="space-y-2">
+                <label class="block text-xs font-bold text-slate-700">ลิงก์รูปภาพ (Image URL)</label>
+                <div class="flex gap-2">
+                  <input type="text" id="loginBgUrlInput" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${bgUrl}" placeholder="วาง URL ของรูปภาพ เช่น https:\/\/images.unsplash.com/... หรือ Google Drive link" oninput="document.getElementById('loginBgPreview').src = window.app.formatImageUrl(this.value)">
+                  <button type="button" id="loginBgUpBtn" class="px-4 py-3 bg-white border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm whitespace-nowrap" onclick="document.getElementById('loginBgFile').click()"><i class="fas fa-upload mr-1"></i> อัปโหลด</button>
+                  <input type="file" id="loginBgFile" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="window.app.selectImageForUpload(this, 'loginBg', function(localUrl){ const p=document.getElementById('loginBgPreview'); if(p) p.src=localUrl; window.app.toast('เลือกรูปแล้ว — จะอัปโหลดขึ้น Drive ตอนกดบันทึกข้อมูล'); })">
+                </div>
+              </div>
+              
+              <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                <button onclick="window.app.settingsManager.testImage('loginBgUrlInput')" class="px-5 py-2.5 bg-white border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm"><i class="fas fa-eye mr-2"></i> พรีวิวภาพ</button>
+                <button onclick="window.app.settingsManager.saveLoginBg()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md transition-colors flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูล</button>
+              </div>
+            </div>
+          </div>
           <div data-sec="policies" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-file-contract text-indigo-500 mr-2"></i> เงื่อนไขและนโยบาย</h3>
@@ -215,6 +234,32 @@ window.app.settingsManager = {
               </div>
             </div>
           </div>
+          <div data-sec="backup" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
+            <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
+              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-download text-indigo-500 mr-2"></i> สำรองข้อมูลทั้งระบบ (Full Backup)</h3>
+              <p class="text-xs text-slate-500 mt-1">ดาวน์โหลดข้อมูลทุกตารางในระบบ (สินค้า, สาขา, สมาชิก, ใบจอง, เป้าหมาย, ตั้งค่า ฯลฯ) เป็นไฟล์ JSON แนะนำให้สำรองเก็บไว้ก่อนเริ่มแคมเปญใหม่ทุกครั้ง</p>
+            </div>
+            <div class="ss-body p-8 space-y-4">
+              <div class="flex flex-wrap gap-3 items-center">
+                <button type="button" onclick="window.app.settingsManager.downloadBackup(this)" class="cms-btn cms-btn-line"><i class="fas fa-file-export"></i> ดาวน์โหลดไฟล์สำรองข้อมูล (.json)</button>
+                <label class="cms-btn cms-btn-line cursor-pointer"><i class="fas fa-file-import"></i> กู้คืนข้อมูลจากไฟล์ (.json)<input type="file" id="restoreBackupFileInput" accept=".json,application/json" class="hidden" onchange="window.app.settingsManager.restoreBackupFile(this)"></label>
+              </div>
+              <p class="text-xs text-slate-400">การกู้คืนจะเขียนทับข้อมูลในตารางที่มีอยู่ในไฟล์สำรอง แนะนำให้ดาวน์โหลดไฟล์สำรองปัจจุบันเก็บไว้ก่อนกู้คืนทุกครั้ง</p>
+            </div>
+          </div>
+          <div data-sec="audit" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
+            <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
+              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-history text-indigo-500 mr-2"></i> บันทึกการใช้งาน</h3>
+              <p class="text-xs text-slate-500 mt-1">ดูว่าใครเพิ่ม แก้ไข หรือลบอะไร เมื่อไร</p>
+            </div>
+            <div class="ss-body p-8"><a href="#auditlog" class="cms-btn cms-btn-line" onclick="window.app.systemSettings.openPage('auditlog');return false;">เปิดบันทึกการใช้งาน <i class="fas fa-chevron-right" aria-hidden="true"></i></a></div>
+          </div>
+          <details data-sec="adv" class="ss-card ss-adv bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
+            <summary class="ss-head p-6 cursor-pointer">
+              <span class="text-lg font-extrabold text-slate-800">ขั้นสูง</span>
+              <span class="block text-xs text-slate-500 mt-1">แจ้งเตือน Webhook, ล้างแคช, โฟลเดอร์รูปใน Drive และ Auto Setup ใช้งานประจำวันไม่ต้องแก้ส่วนนี้</span>
+            </summary>
+            <div class="ss-adv-body">
           <div data-sec="notify" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-bell text-indigo-500 mr-2"></i> แจ้งเตือนใบจองใหม่ (Webhook)</h3>
@@ -233,7 +278,6 @@ window.app.settingsManager = {
               </div>
             </div>
           </div>
-
           <div data-sec="cache" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-broom text-indigo-500 mr-2"></i> ล้างแคชข้อมูล</h3>
@@ -246,21 +290,6 @@ window.app.settingsManager = {
               </div>
             </div>
           </div>
-
-          <div data-sec="backup" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
-            <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
-              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-download text-indigo-500 mr-2"></i> สำรองข้อมูลทั้งระบบ (Full Backup)</h3>
-              <p class="text-xs text-slate-500 mt-1">ดาวน์โหลดข้อมูลทุกตารางในระบบ (สินค้า, สาขา, สมาชิก, ใบจอง, เป้าหมาย, ตั้งค่า ฯลฯ) เป็นไฟล์ JSON แนะนำให้สำรองเก็บไว้ก่อนเริ่มแคมเปญใหม่ทุกครั้ง</p>
-            </div>
-            <div class="ss-body p-8 space-y-4">
-              <div class="flex flex-wrap gap-3 items-center">
-                <button type="button" onclick="window.app.settingsManager.downloadBackup(this)" class="cms-btn cms-btn-line"><i class="fas fa-file-export"></i> ดาวน์โหลดไฟล์สำรองข้อมูล (.json)</button>
-                <label class="cms-btn cms-btn-line cursor-pointer"><i class="fas fa-file-import"></i> กู้คืนข้อมูลจากไฟล์ (.json)<input type="file" id="restoreBackupFileInput" accept=".json,application/json" class="hidden" onchange="window.app.settingsManager.restoreBackupFile(this)"></label>
-              </div>
-              <p class="text-xs text-slate-400">การกู้คืนจะเขียนทับข้อมูลในตารางที่มีอยู่ในไฟล์สำรอง แนะนำให้ดาวน์โหลดไฟล์สำรองปัจจุบันเก็บไว้ก่อนกู้คืนทุกครั้ง</p>
-            </div>
-          </div>
-
           <div data-sec="drive" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-folder text-indigo-500 mr-2"></i> โฟลเดอร์เก็บรูปอัปโหลด (Drive Folder ID)</h3>
@@ -277,7 +306,6 @@ window.app.settingsManager = {
               </div>
             </div>
           </div>
-
           <details data-sec="setup" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <summary class="ss-head p-6 cursor-pointer">
               <span class="text-lg font-extrabold text-slate-800"><i class="fas fa-database text-indigo-500 mr-2"></i> เครื่องมือติดตั้งระบบ (Auto Setup)</span>
@@ -292,7 +320,8 @@ window.app.settingsManager = {
               </div>
             </div>
           </details>
-
+            </div>
+          </details>
           <div data-sec="company" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-building text-indigo-500 mr-2"></i> ข้อมูลบริษัท (ใบเสนอราคา/ใบแจ้งหนี้)</h3>
@@ -415,48 +444,25 @@ window.app.settingsManager = {
               </div>
             </div>
           </div>
-        `;
-      } else if (this.currentType === 'loginbg') {
-        const bgUrl = window.app.esc(this.data.loginBg || '');
-        const previewUrl = window.app.esc(window.app.formatImageUrl(this.data.loginBg || ''));
-        
-        html = `
-          <div class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden animate-fade-in-up">
+          <div class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
-              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-image text-indigo-500 mr-2"></i> ตั้งค่ารูปพื้นหลังหน้าล็อกอิน (Login BG)</h3>
-              <p class="text-xs text-slate-500 mt-1">กำหนดลิ้งก์รูปภาพที่จะแสดงในพื้นหลังของหน้าจอเข้าสู่ระบบ</p>
+              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-heart text-indigo-500 mr-2"></i> ตัวเลือกความสนใจลูกค้า</h3>
+              <p class="text-xs text-slate-500 mt-1">ช่องติ๊กความสนใจในแบบฟอร์มจอง เพิ่มหรือปิดตัวเลือกได้</p>
             </div>
-            <div class="ss-body p-8 space-y-6">
-              <div class="h-[240px] w-full rounded-2xl border border-slate-200 bg-slate-100 flex items-center justify-center overflow-hidden relative group">
-                <img id="loginBgPreview" src="${previewUrl}" class="max-h-full max-w-full object-cover w-full h-full transition-transform duration-300 group-hover:scale-105" onerror="this.src='https:\/\/via.placeholder.com/600x300?text=No+Preview+Available'">
-                <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  <span class="text-white text-xs font-bold bg-slate-900/80 px-3 py-1.5 rounded-full"><i class="fas fa-search-plus mr-1"></i> ภาพตัวอย่าง</span>
-                </div>
-              </div>
-              
-              <div class="space-y-2">
-                <label class="block text-xs font-bold text-slate-700">ลิงก์รูปภาพ (Image URL)</label>
-                <div class="flex gap-2">
-                  <input type="text" id="loginBgUrlInput" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${bgUrl}" placeholder="วาง URL ของรูปภาพ เช่น https:\/\/images.unsplash.com/... หรือ Google Drive link" oninput="document.getElementById('loginBgPreview').src = window.app.formatImageUrl(this.value)">
-                  <button type="button" id="loginBgUpBtn" class="px-4 py-3 bg-white border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm whitespace-nowrap" onclick="document.getElementById('loginBgFile').click()"><i class="fas fa-upload mr-1"></i> อัปโหลด</button>
-                  <input type="file" id="loginBgFile" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="window.app.selectImageForUpload(this, 'loginBg', function(localUrl){ const p=document.getElementById('loginBgPreview'); if(p) p.src=localUrl; window.app.toast('เลือกรูปแล้ว — จะอัปโหลดขึ้น Drive ตอนกดบันทึกข้อมูล'); })">
-                </div>
-              </div>
-              
-              <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
-                <button onclick="window.app.settingsManager.testImage('loginBgUrlInput')" class="px-5 py-2.5 bg-white border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm"><i class="fas fa-eye mr-2"></i> พรีวิวภาพ</button>
-                <button onclick="window.app.settingsManager.saveLoginBg()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md transition-colors flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูล</button>
-              </div>
-            </div>
+            <div class="ss-body p-8"><a href="#interests" class="cms-btn cms-btn-line" onclick="window.app.systemSettings.openPage('interests');return false;">จัดการตัวเลือก <i class="fas fa-chevron-right" aria-hidden="true"></i></a></div>
           </div>
         `;
       }
       
+      const adv = content.querySelector('[data-sec="adv"]'), advOpen = !!(adv && adv.open); // บันทึกการ์ดในส่วน "ขั้นสูง" แล้ววาดใหม่ ต้องยังกางอยู่
       content.innerHTML = html;
-      // หน้า "ตั้งค่าระบบ": ชนิด autosetup มี 6 การ์ด แบ่งไปอยู่ 3 แท็บ — แสดงเฉพาะการ์ดของแท็บที่เปิดอยู่
+      if (advOpen && content.querySelector('[data-sec="adv"]')) content.querySelector('[data-sec="adv"]').open = true;
+      // หน้า "ตั้งค่าระบบ": ชนิด autosetup มีหลายการ์ด แบ่งไปอยู่ 3 แท็บ — แสดงเฉพาะการ์ดของแท็บที่เปิดอยู่
       const ss = window.app.systemSettings, secs = (this.containerId === 'ssTabContent' && ss) ? ss.activeSecs() : null;
       if (secs) content.querySelectorAll('[data-sec]').forEach(el => { el.classList.toggle('hidden', secs.indexOf(el.getAttribute('data-sec')) === -1); });
       if (ss) ss.dirty = false;
+      const focus = secs && ss.focusSec ? content.querySelector('[data-sec="' + ss.focusSec + '"]') : null;
+      if (focus) { ss.focusSec = ''; focus.scrollIntoView({ block: 'center' }); }
     },
     
     testImage: function(inputId) {

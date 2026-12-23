@@ -3590,4 +3590,23 @@
   html.dark .imp del { color: #94a3b8; }
   html.dark .imp-map { background: #0f172a; }
   html.dark .pg-more { border-color: #334155; }
+
+  /* ===== PAGE TABS (2026-12-23): แถบสลับหน้าในกลุ่มเมนูเดียวกัน (#pageTabs) + ส่วน "ขั้นสูง" ในตั้งค่าระบบ ===== */
+  .pt { padding: 16px 16px 0; }
+  .pt-row { display: flex; gap: 4px; border-bottom: 1px solid #e2e8f0; overflow-x: auto; scrollbar-width: none; }
+  .pt-row::-webkit-scrollbar { display: none; }
+  .pt-tab { flex: 0 0 auto; padding: 10px 12px; border-bottom: 2px solid transparent; font-size: 14px; font-weight: 500; color: #475569; white-space: nowrap; text-decoration: none; }
+  .pt-tab:hover { color: #0f172a; }
+  .pt-tab:focus-visible { outline: 2px solid #2f6fa3; outline-offset: -2px; border-radius: 6px; }
+  .pt-tab.on { border-bottom-color: #0f2a43; color: #0f172a; font-weight: 700; }
+  .pt-hint { margin: 10px 0 0; font-size: 13px; color: #475569; }
+  @media (min-width: 768px) { .pt { padding: 20px 24px 0; } .pt:not(.hidden) + #page-content { padding-top: 20px; } }
+  @media (min-width: 1024px) { .pt { padding: 20px 32px 0; } }
+  html.dark .pt-row { border-color: #334155; }
+  html.dark .pt-tab, html.dark .pt-hint { color: #cbd5e1; }
+  html.dark .pt-tab:hover { color: #ffffff; }
+  html.dark .pt-tab.on { border-bottom-color: #93c5fd; color: #ffffff; }
+  #ssTabContent .ss-adv-body { padding: 16px; background: #f8fafc; }
+  #ssTabContent .ss-body > a.cms-btn { display: inline-flex; align-items: center; text-decoration: none; }
+  html.dark #ssTabContent .ss-adv-body { background: #0f172a; }
 </style>
