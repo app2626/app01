@@ -16,7 +16,7 @@ window.app.orders = {
   },
   quickOk: function(o) {
     if (!this.quick) return true;
-    const t = new Date(this.clean(o.ts)).getTime(), now = new Date();
+    const t = window.app.savedTime(o.ts).getTime(), now = new Date();
     if (isNaN(t)) return false;
     if (this.quick === 'stale') return o.status === 'Pending' && t < now.getTime() - 3 * 86400000;
     if (this.quick === 'today') return o.status !== 'Cancelled' && t >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -41,13 +41,7 @@ window.app.orders = {
   num: function(v) { const n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(n) ? 0 : n; },
   baht: function(n) { return '฿' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); },
   clean: function(v) { return String(v == null ? '' : v).replace(/^'+/, '').trim(); },
-  fmtDate: function(v) {
-    const s = this.clean(v); if (!s) return '';
-    const d = new Date(s);
-    if (isNaN(d.getTime())) return s;
-    const p = (n) => String(n).padStart(2, '0');
-    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-  },
+  fmtDate: function(v) { return window.app.fmtTime(this.clean(v)); },
   pill: function(s) {
     return '<span class="od-pill" style="--od-c:' + window.app.esc(this.statusColor(s)) + '">' + window.app.esc(this.statusLabel(s)) + '</span>';
   },

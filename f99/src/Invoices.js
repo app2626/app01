@@ -32,8 +32,7 @@ function getInvoices_(secureUser, ss) {
 }
 
 function saveInvoice_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     const sheet = getOrCreateInvoicesSheet_(ss);
     const d = payload.data || {};
@@ -53,7 +52,7 @@ function saveInvoice_(payload, secureUser, ss) {
     if (items.length === 0) throw new Error("กรุณาเพิ่มรายการอย่างน้อย 1 รายการ");
 
     const logoUrl = (d.logoUrl || '').toString();
-    const now = new Date().toLocaleString("en-US", { timeZone: "Asia/Bangkok" });
+    const now = nowText_();
 
     // sanitizeSheetText_ กัน formula injection — setNumberFormat('@') ด้านล่างกันแค่การแปลงชนิดตัวเลข/วันที่ ไม่กัน "=..." ตีความเป็นสูตร
     const values = {
@@ -128,8 +127,7 @@ function saveInvoice_(payload, secureUser, ss) {
 
 function approveInvoice_(payload, secureUser, ss) {
   if (!['Admin', 'Manager'].includes(secureUser.Role)) throw new Error("เฉพาะ Admin/Manager เท่านั้นที่อนุมัติเอกสารได้");
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     const sheet = getOrCreateInvoicesSheet_(ss);
     const invoiceId = (payload.invoiceId || '').toString().trim();
@@ -151,7 +149,7 @@ function approveInvoice_(payload, secureUser, ss) {
     // ไม่ใช่ชื่อ user ที่ล็อกอินกดปุ่ม (คนกดถูกบันทึกใน AuditLog อยู่แล้ว) — fallback เป็นชื่อคนกดเมื่อยังไม่ตั้งค่า
     const settings = getKeyValueSettings_(ss);
     const approverName = ((settings.ApproverName || '').toString().trim() || secureUser.Name || secureUser.Username).toString();
-    const now = new Date().toLocaleString("en-US", { timeZone: "Asia/Bangkok" });
+    const now = nowText_();
     data[rowIdx][statusCol] = 'อนุมัติแล้ว';
     data[rowIdx][abCol] = approverName;
     data[rowIdx][aaCol] = now;
@@ -167,8 +165,7 @@ function approveInvoice_(payload, secureUser, ss) {
 }
 
 function deleteInvoice_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     const sheet = getOrCreateInvoicesSheet_(ss);
     const invoiceId = (payload.invoiceId || '').toString().trim();

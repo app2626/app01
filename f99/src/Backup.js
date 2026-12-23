@@ -55,44 +55,50 @@ function importBackup_(payload, secureUser, ss) {
   };
   if (dryRun) return { status: 'success', dryRun: true, summary: summary };
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  const lock = writeLock_(30000);
+  const failed = [];
   try {
+    // ทีละตาราง: ตารางที่เขียนไม่สำเร็จคงข้อมูลเดิมไว้ และไม่ทำให้ตารางอื่นหยุด — รายงานชื่อกลับไปให้ครบ
     validSheets.forEach(item => {
-      let sh = ss.getSheetByName(item.name);
-      if (!sh) sh = ss.insertSheet(item.name);
-      if (typeof sh.clearContents === 'function') {
-        sh.clearContents();
-      } else {
-        while (sh.getLastRow() > 0) sh.deleteRow(sh.getLastRow());
-      }
-      if (item.rows.length === 0) return;
-
-      const width = item.rows.reduce((m, r) => Math.max(m, r.length), 0);
-      if (width === 0) return;
-      const normRows = item.rows.map(r => {
-        const out = [];
-        for (let c = 0; c < width; c++) {
-          const v = c < r.length ? r[c] : '';
-          out.push(v === null || v === undefined ? '' : v);
-        }
-        return out;
-      });
-      const header = normRows[0].map(h => String(h || '').trim());
-      // รหัส / เบอร์ / วันที่แบบข้อความ ต้องเป็นเซลล์ข้อความก่อนเขียน — ชีตที่สร้างใหม่ไม่มีรูปแบบเดิมติดมา เลข 0 นำหน้าจะหาย
-      header.forEach((h, c) => { if (BACKUP_TEXT_COLS_.indexOf(h) > -1 || (item.name === 'Settings' && h === 'Value')) skuAsText_(sh, normRows, 1, c); });
-      // ไฟล์สำรองเก็บค่าที่แสดงผล จึงไม่มี ' ที่เคยกันสูตรไว้ — ใส่คืนให้ข้อความที่ขึ้นต้นด้วย = + - @ ยกเว้นตัวเลข (เช่น ส่วนลด -500)
-      for (let r = 1; r < normRows.length; r++) normRows[r] = normRows[r].map(v => (typeof v === 'string' && !/^[+\-]?[\d,]+(\.\d+)?%?$/.test(v)) ? sanitizeSheetText_(v) : v);
-      sh.getRange(1, 1, normRows.length, width).setValues(normRows);
+      try { restoreSheet_(ss, item); } catch (e) { failed.push({ name: item.name, message: errMsg_(e) }); }
     });
 
     const cache = CacheService.getScriptCache();
     Object.keys(TABLES_).forEach(t => { try { clearTableCache_(t); } catch (e) {} });
     try { cache.remove('POPULAR_MODELS_V1'); } catch (e) {}
-    logAudit_(secureUser.Username, "IMPORT_BACKUP", "Restored " + validSheets.length + " sheets" + (skipped.length ? " (skipped " + skipped.length + ")" : ""));
+    logAudit_(secureUser.Username, "IMPORT_BACKUP", "Restored " + (validSheets.length - failed.length) + " sheets" + (skipped.length ? " (skipped " + skipped.length + ")" : "") + (failed.length ? ", failed: " + failed.map(f => f.name).join(', ') : ""));
   } finally {
     lock.releaseLock();
   }
 
-  return { status: 'success', restored: validSheets.length, skipped: skipped, summary: summary };
+  const restored = validSheets.length - failed.length;
+  if (failed.length) return { status: 'error', restored: restored, failed: failed, message: "กู้คืนได้ " + restored + " จาก " + validSheets.length + " ตาราง ตารางที่ไม่สำเร็จยังเป็นข้อมูลเดิม: " + failed.map(f => f.name + " (" + f.message + ")").join(', ') };
+  return { status: 'success', restored: restored, skipped: skipped, summary: summary };
+}
+
+// เขียนข้อมูลสำรองหนึ่งตาราง: เขียนทับของเดิมให้สำเร็จก่อน แล้วค่อยล้างแถว/คอลัมน์ที่เกิน
+// (เดิมล้างทั้งแผ่นก่อนเขียน — เขียนไม่สำเร็จเท่ากับข้อมูลเดิมหาย)
+function restoreSheet_(ss, item) {
+  const sh = ss.getSheetByName(item.name) || ss.insertSheet(item.name);
+  const width = item.rows.reduce((m, r) => Math.max(m, r.length), 0);
+  if (width === 0) { sh.clearContents(); return; }
+  const oldRows = sh.getLastRow(), oldCols = sh.getLastColumn(), n = item.rows.length;
+  const normRows = item.rows.map(r => {
+    const out = [];
+    for (let c = 0; c < width; c++) {
+      const v = c < r.length ? r[c] : '';
+      out.push(v === null || v === undefined ? '' : v);
+    }
+    return out;
+  });
+  const header = normRows[0].map(h => String(h || '').trim());
+  // ไฟล์สำรองเก็บค่าที่แสดงผล จึงไม่มี ' ที่เคยกันสูตรไว้ — ใส่คืนให้ข้อความที่ขึ้นต้นด้วย = + - @ ยกเว้นตัวเลข (เช่น ส่วนลด -500)
+  for (let r = 1; r < n; r++) normRows[r] = normRows[r].map(v => (typeof v === 'string' && !/^[+\-]?[\d,]+(\.\d+)?%?$/.test(v)) ? sanitizeSheetText_(v) : v);
+  growSheet_(sh, n, width);
+  // รหัส / เบอร์ / วันเวลาแบบข้อความ ต้องเป็นเซลล์ข้อความก่อนเขียน — ชีตที่สร้างใหม่ไม่มีรูปแบบเดิมติดมา เลข 0 นำหน้าจะหาย
+  header.forEach((h, c) => { if (BACKUP_TEXT_COLS_.indexOf(h) > -1 || (item.name === 'Settings' && h === 'Value')) skuAsText_(sh, normRows, 1, c); });
+  sh.getRange(1, 1, n, width).setValues(normRows);
+  SpreadsheetApp.flush(); // ให้ error ของการเขียนเกิดก่อนล้างส่วนที่เกิน
+  if (oldRows > n) sh.getRange(n + 1, 1, oldRows - n, Math.max(oldCols, width)).clearContent();
+  if (oldCols > width) sh.getRange(1, width + 1, n, oldCols - width).clearContent();
 }

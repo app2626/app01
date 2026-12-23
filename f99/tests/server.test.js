@@ -430,7 +430,7 @@ t('popular: ranks models by booked qty, windows widen 7→30d, ignores cancelled
   const pRows = sheets.Products.rows.length, savedOrders = sheets.Orders.rows.splice(1), ph = sheets.Products.rows[0], oh = ctx.ORDERS_HEADERS_; // isolate: earlier CHECKOUT tests left real orders in the sheet
   const addP = (sku, model, cat, status) => { const o = { SKU: sku, 'Product Name': model, Model: model, Category: cat, Status: status, Price: 100, Stock: 10, Channel: 'ALL' }; sheets.Products.rows.push(ph.map(h => (h in o ? o[h] : ''))); };
   const NOW = new Date(), day = n => new Date(NOW.getTime() - n * 86400000);
-  const addO = (sku, qty, ts, status) => { const o = { OrderID: 'POP-' + sheets.Orders.rows.length, Timestamp: ts, SKU: sku, Qty: qty, 'Order Status': status || 'Pending' }; sheets.Orders.rows.push(oh.map(h => (h in o ? o[h] : ''))); };
+  const addO = (sku, qty, ts, status) => { const o = { OrderID: 'POP-' + sheets.Orders.rows.length, Timestamp: ctx.Utilities.formatDate(ts, 'GMT+7', 'yyyy-MM-dd HH:mm:ss'), SKU: sku, Qty: qty, 'Order Status': status || 'Pending' }; sheets.Orders.rows.push(oh.map(h => (h in o ? o[h] : ''))); };
   const clear = () => { cache.remove('TABLE_Products'); cache.remove('POPULAR_MODELS_V1'); };
   try {
     ['A', 'B', 'C', 'D', 'E'].forEach(k => addP('POP-' + k, 'M-' + k, 'โมบาย', 'เปิด'));
@@ -440,7 +440,7 @@ t('popular: ranks models by booked qty, windows widen 7→30d, ignores cancelled
     addO('POP-E', 50, day(20));
     clear();
     eq(ctx.getPopularModels_(ss, NOW), ['M-A', 'M-B', 'M-C', 'M-D'], '7-day window has 4 models, M-E (20 days ago) excluded');
-    const later = new Date(NOW.getTime() + 10 * 86400000);
+    const later = new Date(NOW.getTime() + 9 * 86400000);
     eq(ctx.getPopularModels_(ss, later), ['M-A', 'M-B', 'M-C', 'M-D'], 'served from cache');
     cache.remove('POPULAR_MODELS_V1');
     eq(ctx.getPopularModels_(ss, later), ['M-E', 'M-A', 'M-B', 'M-C', 'M-D'], '7-day window empty (<4) -> widens to 30 days');
@@ -505,7 +505,7 @@ t('import: Admin only; dryRun never writes; real run adds only new valid SKUs; r
     const a = get('IMP-A'), b = get('IMP-B');
     eq(a.Price, 29900); eq(a.Stock, 5); eq(a.Status, 'เปิด'); eq(a.Channel, 'ALL'); eq(a.Category, 'โมบาย'); eq(a.Model, 'IMP-M1');
     eq(a['Product Name'], ctx.buildAutoProductName_('IMP-M1', 'Black'), 'Product Name is derived, never typed');
-    ok(a.Display !== '' || a.Processor !== '', 'specs inferred when none given');
+    ok(ctx.PRODUCT_SPEC_COLS_.every(c => a[c] === ''), 'no specs in the file = blank, never a guess');
     eq([b.Stock, b.Status, b.Price], [0, 'ปิด', 29900], 'second SKU of same new model shares first row price');
     eq(get('IMP-BADSTOCK'), null); eq(get('IMP-NEWMODEL-NOPRICE'), null); eq(get('IMP-NEWMODEL-NOCAT'), null);
     ok(!sheets.Products.rows.some(x => String(x[ph.indexOf('SKU')]).startsWith('=')), 'formula-looking SKU rejected');
@@ -1400,6 +1400,168 @@ t('tidy sheets: one failing step does not stop the others', () => {
   const o = sheets.Orders; o.tabColor = ''; sheets.Products.tabColor = ''; o.setTabColor = () => { throw new Error('no access'); };
   try { const r = unwrap(tidy(false)); eq([r.done, r.failed.length, r.failed[0].sheet], [1, 1, 'Orders']); ok(/no access/.test(r.failed[0].text)); } finally { delete o.setTabColor; unwrap(tidy(false)); }
 });
+
+console.log('== AUDIT FIXES (2026-12-24)');
+const OC = n => ctx.ORDERS_HEADERS_.indexOf(n), PC = n => sheets.Products.rows[0].indexOf(n);
+const rowsOf = id => sheets.Orders.rows.filter(r => r[0] === id), pRow = sku => sheets.Products.rows.find((r, i) => i > 0 && String(r[PC('SKU')]) === sku);
+const setP = (sku, vals) => { const r = pRow(sku); Object.keys(vals).forEach(k => { r[PC(k)] = vals[k]; }); cache.remove('TABLE_Products'); };
+// ชีตสินค้า/ใบจอง/ผู้ใช้ กลับเป็นเหมือนเดิมหลังแต่ละเทสต์
+const keepData = fn => () => { const names = ['Products', 'Orders', 'InventoryLog', 'Members', 'Promotions', 'Settings', 'Branches'].filter(n => sheets[n]); const back = snapSheets(names); setP('SKU-S24U', { Price: 46900, Stock: 50, Status: 'เปิด', Channel: 'ALL' }); try { return fn(); } finally { back(); names.forEach(n => cache.remove('TABLE_' + n)); cache.remove('POPULAR_MODELS_V1'); } };
+const book = (over, u) => unwrap(api('CHECKOUT', co(over), u || admin)).orderId;
+const money = id => rowsOf(id).map(r => [Number(r[OC('Unit Price')]), Number(r[OC('Row Total')])]);
+// ส่งแบบเดียวกับฟอร์ม "ตารางละเอียด": ทุกช่องของแถวเป็นข้อความ + รหัสเดิม แล้วทับด้วยช่องที่แก้
+const editRow = (id, sku, over) => { const i = sheets.Orders.rows.findIndex(r => r[0] === id && String(r[OC('SKU')]) === sku), d = { _rowIndex: String(i + 1), _orig: { id, sku } }; ['SKU', 'Product Name', 'Qty', 'Unit Price', 'Row Total', 'Deposit', 'Order Status', 'Remark', 'Customer Name'].forEach(k => { d[k] = String(sheets.Orders.rows[i][OC(k)]); }); return api('UPDATE_FULL_ORDER', { data: Object.assign(d, over) }, admin); };
+const GIFT = [{ name: 'Samsung Adapter 25W (Black)', qty: 1 }], OFF500 = [{ name: 'ส่วนลดลูกค้าเก่า 500 บาท', value: 500 }];
+
+t('booked price: a status change never touches the amounts, even after the product price changed', keepData(() => {
+  const id = book({}, sales); setP('SKU-S24U', { Price: 48900 });
+  [['Paid', sales], ['Delivered', admin], ['Cancelled', sales], ['Pending', admin]].forEach(([s, u]) => { eq(api('SET_ORDER_STATUS', { orderIds: [id], status: s }, u).updated, [id], s); eq(money(id), [[46900, 46900]], s); });
+}));
+t('booked price: an order whose product was deleted can still be paid and cancelled', keepData(() => {
+  const id = book({ cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: GIFT, channelGifts: [] }] });
+  sheets.Products.rows.splice(sheets.Products.rows.indexOf(pRow('SKU-S24U')), 1); cache.remove('TABLE_Products'); const g = stockOf('GF-SAM-ADPT');
+  ['Paid', 'Cancelled'].forEach(s => { const r = api('SET_ORDER_STATUS', { orderIds: [id], status: s }, admin); eq(r.updated, [id], JSON.stringify(r)); });
+  eq(money(id)[0], [46900, 46900]); eq(stockOf('GF-SAM-ADPT'), g + 1, 'the gift that still exists goes back to stock');
+}));
+t('order form: editing the customer or the quantity keeps the booked unit price', keepData(() => {
+  const id = book(); setP('SKU-S24U', { Price: 48900 });
+  unwrap(editRow(id, 'SKU-S24U', { 'Customer Name': 'ชื่อใหม่' })); eq(money(id), [[46900, 46900]]);
+  unwrap(editRow(id, 'SKU-S24U', { Qty: '2' })); eq(money(id), [[46900, 93800]]);
+}));
+t('order form: the total uses the unit price typed in the form; a bad price is refused and nothing is written', keepData(() => {
+  const id = book(); unwrap(editRow(id, 'SKU-S24U', { 'Unit Price': '45000' })); eq(money(id), [[45000, 45000]]);
+  ['abc', '-5'].forEach(v => ok(/ราคาต่อหน่วย/.test(editRow(id, 'SKU-S24U', { 'Unit Price': v }).message), v)); eq(money(id), [[45000, 45000]]);
+}));
+t('order form: another product without a price sent takes that product\'s price', keepData(() => {
+  const id = book(), sku = 'ACC-1', other = pRow('SKU-S24U').slice(); sheets.Products.rows.push(other); Object.entries({ SKU: sku, 'Product Name': 'Case One', Category: 'อุปกรณ์เสริม', Price: 1290, Stock: 5 }).forEach(([k, v]) => { other[PC(k)] = v; });
+  unwrap(editRow(id, 'SKU-S24U', { SKU: sku, 'Product Name': other[PC('Product Name')], 'Unit Price': '' })); eq(money(id), [[1290, 1290]]); eq(rowsOf(id)[0][OC('Product Name')], 'Case One', 'the name follows the code'); eq([stockOf(sku), stockOf('SKU-S24U')], [4, 50], 'stock moved to the new product');
+}));
+t('order form: gift and discount lines can be edited; a gift stays free and a discount keeps its amount', keepData(() => {
+  setP('GF-SAM-ADPT', { Price: 590 }); const id = book({ cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: GIFT, channelGifts: [] }], discounts: OFF500 });
+  const all = [[46900, 46900], [0, 0], [-500, -500]]; eq(money(id), all);
+  unwrap(editRow(id, 'GF-SAM-ADPT', { Remark: 'ส่งตามหลัง' })); unwrap(editRow(id, 'DISCOUNT', { Remark: 'ลูกค้าเก่า' })); eq(money(id), all);
+  eq(rowsOf(id).map(r => r[OC('Deposit')]), [0, '', ''], 'blank deposit stays blank');
+  ok(/มัดจำ/.test(editRow(id, 'SKU-S24U', { Deposit: '' }).message), 'the first line still needs a number');
+}));
+
+t('product form: bookings made while the form was open are not lost', keepData(() => {
+  const shared = Object.assign({}, flipShared, { Model: 'STK M', 'Marketing Model': 'STK M' }), stock = s => Number(pRow(s)[PC('Stock')]);
+  unwrap(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, shared), variants: [{ sku: 'STK-A', color: 'A', stock: 43 }, { sku: 'STK-B', color: 'B', stock: 5 }] }, admin));
+  const save = v => unwrap(api('UPDATE_PRODUCT_GROUP', { originalModel: 'STK M', shared: Object.assign({}, shared), variants: v }, admin));
+  setP('STK-A', { Stock: 42 }); // จองไป 1 เครื่องระหว่างที่ฟอร์มเปิดค้าง
+  let r = save([{ sku: 'STK-A', origSku: 'STK-A', color: 'A', stock: '43', stockWas: '43' }, { sku: 'STK-B', origSku: 'STK-B', color: 'B', stock: '15', stockWas: '5' }]);
+  eq([stock('STK-A'), stock('STK-B')], [42, 15]); eq(r.stockAdjusted, [{ sku: 'STK-A', typed: 43, saved: 42 }]);
+  setP('STK-A', { Stock: 40 }); r = save([{ sku: 'STK-A2', origSku: 'STK-A', color: 'A', stock: '52', stockWas: '42' }]); eq(stock('STK-A2'), 50, '+10 on top of the real stock, code renamed in the same save');
+  setP('STK-A2', { Stock: 1 }); save([{ sku: 'STK-A2', origSku: 'STK-A2', color: 'A', stock: '0', stockWas: '50' }]); eq(stock('STK-A2'), 0, 'never below zero');
+  r = save([{ sku: 'STK-A2', origSku: 'STK-A2', color: 'A', stock: '7', stockWas: '0' }, { sku: 'STK-N', color: 'N', stock: '3' }]); eq([stock('STK-A2'), stock('STK-N')], [7, 3]); eq(r.stockAdjusted, []);
+}));
+
+t('checkout: a closed product or one of another channel is refused, nothing is written', keepData(() => {
+  const n = sheets.Orders.rows.length, no = re => { const r = api('CHECKOUT', co(), sales); ok(r.status === 'error' && re.test(r.message) && /S24 Ultra/.test(r.message), JSON.stringify(r)); eq([sheets.Orders.rows.length, stockOf('SKU-S24U')], [n, 50]); };
+  setP('SKU-S24U', { Status: 'ปิด' }); no(/ปิดการขาย/); setP('SKU-S24U', { Status: '' }); no(/ปิดการขาย/);
+  setP('SKU-S24U', { Status: 'เปิด', Channel: 'Online' }); no(/ช่องทาง/);
+  ['Online, Retail', 'ทั้งหมด', '*', ''].forEach(c => { setP('SKU-S24U', { Channel: c }); eq(api('CHECKOUT', co(), sales).status, 'success', 'channel ' + c); });
+}));
+t('checkout: a price that changed since the page was loaded is refused with the old and new price', keepData(() => {
+  const n = sheets.Orders.rows.length; setP('SKU-S24U', { Price: 48900 });
+  const r = api('CHECKOUT', co(), sales); eq([r.status, r.code], ['error', 'CART_CHANGED'], JSON.stringify(r)); eq(r.changes, [{ sku: 'SKU-S24U', name: 'Samsung Galaxy S24 Ultra', was: 46900, now: 48900 }]); ok(/46,900/.test(r.message) && /48,900/.test(r.message), r.message);
+  eq([sheets.Orders.rows.length, stockOf('SKU-S24U')], [n, 50], 'nothing written');
+  ['48,900', '฿48,900.00', 48900, undefined].forEach(p => { const c = cartFor(1); c[0].Price = p; eq(api('CHECKOUT', co({ cart: c }), sales).status, 'success', 'price ' + p); });
+}));
+t('checkout: a price whose decimals are hidden by the cell format is the same price', keepData(() => {
+  setP('SKU-S24U', { Price: { toString: () => '46900.4', display: '46,900' } }); const c = cartFor(1); c[0].Price = '46,900'; const r = api('CHECKOUT', co({ cart: c }), sales); eq(r.status, 'success', JSON.stringify(r));
+  c[0].Price = '46,000'; eq(api('CHECKOUT', co({ cart: c }), sales).code, 'CART_CHANGED');
+}));
+t('checkout: a gift that was closed after the page was loaded is refused', keepData(() => {
+  setP('GF-SAM-ADPT', { Status: 'ปิด' }); const r = api('CHECKOUT', co({ cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: GIFT, channelGifts: [] }] }), sales); ok(r.code === 'CART_CHANGED' && /ของแถม/.test(r.message) && /ปิดใช้งาน/.test(r.message), JSON.stringify(r)); eq(stockOf('SKU-S24U'), 50);
+}));
+t('checkout: a full sheet gets more rows before the booking is written', keepData(() => {
+  const S2 = [sheets.Orders, sheets.InventoryLog], full = S2.map(s => { s.maxRows = s.getLastRow(); return s.maxRows; });
+  try { book({ cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: GIFT, channelGifts: [] }] }); eq(S2.map(s => s.getMaxRows()), full.map(n => n + 2)); } finally { S2.forEach(s => { delete s.maxRows; }); }
+}));
+t('checkout: discounts never take the total below zero', keepData(() => {
+  setP('SKU-S24U', { Price: 300 }); const cart = [{ SKU: 'SKU-S24U', qty: 1 }]; let id = book({ cart, discounts: OFF500 }); eq(money(id), [[300, 300], [-300, -300]]);
+  const ph = sheets.Promotions.rows[0]; sheets.Promotions.rows.push(ph.map(h => ({ 'Promo ID': 'P-CAP', 'Promo Name': 'ลดเพิ่ม 200', 'Discount Type': 'Fixed', Value: 200, Status: 'เปิด' })[h] || '')); cache.remove('TABLE_Promotions');
+  setP('SKU-S24U', { Price: 600 }); id = book({ cart, discounts: OFF500.concat([{ name: 'ลดเพิ่ม 200', value: 200 }]) }); eq(money(id), [[600, 600], [-500, -500], [-100, -100]]);
+  setP('SKU-S24U', { Price: 500 }); id = book({ cart, discounts: OFF500.concat([{ name: 'ลดเพิ่ม 200', value: 200 }]) }); eq(money(id), [[500, 500], [-500, -500]], 'a discount with nothing left to take is not written');
+}));
+
+const TS = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/;
+t('saved times are text cells in year-month-day order (Google cannot swap day and month)', keepData(() => {
+  const cell = (n, i) => { const c = sheets[n].rows[0].indexOf('Timestamp') + 1; return [TS.test(sheets[n].rows[i][c - 1]), sheets[n].getRange(i + 1, c).getNumberFormat()]; }, inv = () => sheets.InventoryLog.rows;
+  const o0 = sheets.Orders.rows.length, i0 = inv().length, id = book({ cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: GIFT, channelGifts: [] }], discounts: OFF500 });
+  for (let i = o0; i < sheets.Orders.rows.length; i++) eq(cell('Orders', i), [true, '@'], 'Orders row ' + i);
+  api('SET_ORDER_STATUS', { orderIds: [id], status: 'Cancelled' }, admin); api('SET_ORDER_STATUS', { orderIds: [id], status: 'Pending' }, admin); eq(api('DELETE_RECORD', { tableName: 'Orders', idValue: id }, admin).status, 'success');
+  const kinds = inv().slice(i0).map(r => r[3]); ['SALE', 'GIFT', 'EDIT (REVERT)', 'EDIT (APPLY)', 'DELETE (REVERT)'].forEach(k => ok(kinds.includes(k), k + ' missing in ' + kinds));
+  for (let i = i0; i < inv().length; i++) eq(cell('InventoryLog', i), [true, '@'], 'InventoryLog ' + inv()[i][3]);
+  ok(TS.test(String(sheets.AuditLog.rows[sheets.AuditLog.rows.length - 1][1]).replace(/^'/, '')) && String(sheets.AuditLog.rows[sheets.AuditLog.rows.length - 1][1])[0] === "'", 'AuditLog: ' + sheets.AuditLog.rows[sheets.AuditLog.rows.length - 1][1]);
+}));
+t('popular shelf: old cells that Google already turned into a swapped date are read by the text shown in the sheet', keepData(() => {
+  const id = book(), now = new Date(2027, 0, 6, 12), row = rowsOf(id)[0], swapped = new Date(2027, 4, 1, 15); swapped.display = '1/5/2027, 15:00:00'; // จอง 5 ม.ค. แต่ชีตเก็บเป็น 1 พ.ค.
+  sheets.Orders.rows.length = 1; sheets.Orders.rows.push(row); const run = v => { row[OC('Timestamp')] = v; cache.remove('POPULAR_MODELS_V1'); return ctx.getPopularModels_(ss, now); };
+  const want = [pRow('SKU-S24U')[PC('Model')]]; eq(run('2027-01-05 15:00:00'), want, 'new format'); eq(run('1/5/2027, 3:00:00 PM'), want, 'old text'); eq(run(swapped), want, 'swapped cell');
+}));
+t('restoring a backup keeps times as text', () => ok(ctx.BACKUP_TEXT_COLS_.includes('Timestamp')));
+
+t('passport numbers with letters are shown as stored; old encoded phone / ID numbers are still decoded', keepData(() => {
+  const enc = s => Buffer.from(s).toString('base64');
+  ['0812345678', '1234567890121', '+66812345678', 'AB123456', 'AA1234567'].forEach(v => eq(ctx.deobfuscate_(enc(v)), v, 'old value ' + v));
+  let seed = 7; const rnd = n => { seed = (seed * 48271) % 2147483647; return seed % n; }, A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  for (let i = 0; i < 5000; i++) { let p = ''; for (let k = 6 + rnd(4); k > 0; k--) p += A[rnd(36)]; if (ctx.deobfuscate_(p) !== p) throw new Error('changed ' + p + ' -> ' + ctx.deobfuscate_(p)); }
+  const id = book({ idCard: 'AB123456' }); eq(tbl('Orders', admin).find(r => r.OrderID === id)['ID Card_Passport'], 'AB123456');
+}));
+t('launch date typed as day/month/year is kept (as year-month-day) when a colour is added or the key is not sent', keepData(() => {
+  const shared = Object.assign({}, flipShared, { Model: 'LDT M', 'Marketing Model': 'LDT M' }), ld = s => pRow(s)[PC('Launch Date')];
+  unwrap(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, shared), variants: [{ sku: 'LDT-1', color: 'A', stock: 1 }] }, admin)); setP('LDT-1', { 'Launch Date': '10/11/2026' });
+  unwrap(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, shared), variants: [{ sku: 'LDT-2', color: 'B', stock: 1 }] }, admin)); eq(ld('LDT-2'), '2026-11-10');
+  setP('LDT-1', { 'Launch Date': '1/12/2569' }); unwrap(api('UPDATE_PRODUCT_GROUP', { originalModel: 'LDT M', shared: Object.assign({}, shared), variants: [{ sku: 'LDT-1', color: 'A', stock: 1 }] }, admin)); eq(ld('LDT-1'), '2026-12-01');
+}));
+
+t('specs are never invented: a product saved or imported without specs keeps them blank', keepData(() => {
+  const blank = s => ctx.PRODUCT_SPEC_COLS_.every(c => pRow(s)[PC(c)] === ''), shared = Object.assign({}, flipShared, { Model: 'NOSPEC Z Fold9', 'Marketing Model': 'Galaxy Z Fold9' });
+  unwrap(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, shared), variants: [{ sku: 'NSP-1', color: 'A', stock: 1 }] }, admin)); ok(blank('NSP-1'), 'new product');
+  unwrap(api('UPDATE_PRODUCT_GROUP', { originalModel: 'NOSPEC Z Fold9', shared: Object.assign({}, shared), variants: [{ sku: 'NSP-1', color: 'A', stock: 1 }] }, admin)); ok(blank('NSP-1'), 'edited product');
+  unwrap(api('IMPORT_PRODUCTS', { rows: [{ SKU: 'NSP-2', Model: 'NOSPEC S30', Capacity: '256GB', Price: '100', Stock: '1', Category: 'โมบาย' }], dryRun: false }, admin)); ok(blank('NSP-2'), 'imported product');
+  const before = JSON.stringify(sheets.Products.rows); [sales, admin].forEach(u => tbl('Products', u)); unwrap(api('GET_ALL_DATA', {}, admin)); eq(JSON.stringify(sheets.Products.rows) === before, true, 'reading the table must not write to it');
+}));
+
+// ล็อกที่ใช้งานไม่ได้ตั้งแต่ครั้งที่ from เป็นต้นไป
+const busyFrom = (from, fn) => { const old = ctx.LockService.getScriptLock; let n = 0; ctx.LockService.getScriptLock = () => ({ waitLock() { if (++n >= from) throw new Error('Lock timeout: another process was holding the lock for too long.'); }, tryLock: () => false, releaseLock() {} }); try { return fn(); } finally { ctx.LockService.getScriptLock = old; } };
+t('too many people saving at once: every action answers in Thai and says nothing was saved', keepData(() => {
+  const thai = r => ok(r.status === 'error' && /ใช้งานพร้อมกัน/.test(r.message) && !/Lock timeout|Error/.test(r.message), JSON.stringify(r));
+  busyFrom(1, () => { thai(api('CHECKOUT', co(), sales)); thai(api('UPDATE_PRODUCT_GROUP', { originalModel: 'x', shared: {}, variants: [] }, admin)); thai(api('SAVE_RECORD', { tableName: 'Channels', data: {} }, admin)); thai(api('DELETE_RECORD', { tableName: 'Channels', idValue: 'x' }, admin)); });
+  const a = book(), b = book(), r = busyFrom(2, () => api('SET_ORDER_STATUS', { orderIds: [a, b], status: 'Paid' }, admin)); eq([r.updated, r.failed.length], [[a], 1], JSON.stringify(r)); ok(/ใช้งานพร้อมกัน/.test(r.failed[0].message), r.failed[0].message);
+}));
+t('error answers carry only the message, without the word "Error:" that JavaScript adds', keepData(() => {
+  const P = sheets.Products.rows, sku = String(P[1][P[0].indexOf('SKU')]);
+  [['SAVE_RECORD', { tableName: 'Members', data: { Username: 'x' } }], ['DELETE_RECORDS', { tableName: 'Orders', ids: ['1'] }], ['BULK_SET_STATUS', { tableName: 'Products', ids: [sku], status: '?' }],
+   ['SAVE_PRODUCT_GROUP', { shared: {}, variants: [] }], ['UPDATE_PRODUCT_GROUP', { originalModel: '', shared: {}, variants: [] }], ['BULK_UPDATE_PRODUCTS', { updates: [] }],
+   ['IMPORT_PRODUCTS', { rows: [] }], ['IMPORT_RECORDS', { tableName: 'Orders', rows: [] }], ['UPDATE_FULL_ORDER', { _rowIndex: 99999 }], ['SAVE_SETTINGS_ITEM', { type: 'nope' }],
+   ['NEWS_SAVE', { title: '' }], ['NEWS_DELETE', { id: 'none' }], ['CHANGE_PASSWORD', { oldPassword: 'x', newPassword: '1' }]
+  ].forEach(([a, p]) => { const r = api(a, p, admin); ok(r.status === 'error' && r.message && !/^Error:/.test(r.message), a + ': ' + JSON.stringify(r)); });
+}));
+t('checkout: writes are committed before the lock is released, the chat alert goes out after it and names the customer', keepData(() => {
+  const log = [], oldLock = ctx.LockService.getScriptLock, oldFlush = ctx.SpreadsheetApp.flush, oldFetch = ctx.UrlFetchApp.fetch; let sent = null;
+  sheets.Settings.rows.push(['WebhookUrl', 'https://chat.example.com/x', '']); const T = sheets.Settings.rows.findIndex(r => r[0] === 'WebhookUrl'); sheets.Settings.rows[T][1] = 'https://chat.example.com/x';
+  ctx.LockService.getScriptLock = () => ({ waitLock() { log.push('lock'); }, tryLock: () => true, releaseLock() { log.push('release'); } }); ctx.SpreadsheetApp.flush = () => { log.push('flush'); }; ctx.UrlFetchApp.fetch = (u, o) => { log.push('send'); sent = JSON.parse(o.payload).text; throw new Error('chat is down'); };
+  try { const r = api('CHECKOUT', co({ customerName: 'สมชาย ใจดี' }), sales); eq(r.status, 'success', JSON.stringify(r)); } finally { ctx.LockService.getScriptLock = oldLock; ctx.SpreadsheetApp.flush = oldFlush; ctx.UrlFetchApp.fetch = oldFetch; }
+  eq(log.filter((x, i) => x !== log[i - 1]), ['lock', 'flush', 'release', 'send']); ok(/ลูกค้า: สมชาย ใจดี/.test(sent), sent);
+}));
+t('the shop always keeps one Admin: own account cannot be deleted, the last Admin cannot change role', keepData(() => {
+  const M = n => sheets.Members.rows[0].indexOf(n), me = () => sheets.Members.rows.find(r => r[M('Username')] === 'admin'), admins = () => sheets.Members.rows.filter(r => r[M('Role')] === 'Admin').length;
+  sheets.Members.rows.slice(1).filter(r => r[M('Role')] === 'Admin' && r[M('Username')] !== 'admin').forEach(r => { r[M('Role')] = 'Manager'; }); eq(admins(), 1);
+  const role = to => api('SAVE_RECORD', { tableName: 'Members', data: { _rowIndex: sheets.Members.rows.indexOf(me()) + 1, _orig: { id: 'admin' }, Username: 'admin', Password: '', Role: to, Name: 'Admin', 'Branch Code': 'ALL', 'Accessible Menus': '*' } }, admin);
+  let r = api('DELETE_RECORD', { tableName: 'Members', idValue: 'admin' }, admin); ok(r.status === 'error' && /บัญชีของตัวเอง/.test(r.message), JSON.stringify(r)); ok(me());
+  r = role('Sales'); ok(r.status === 'error' && /Admin อย่างน้อย 1/.test(r.message), JSON.stringify(r)); eq(me()[M('Role')], 'Admin');
+  const x = sheets.Members.rows[0].map(() => ''); x[M('Username')] = 'boss2'; x[M('Role')] = 'Admin'; sheets.Members.rows.push(x); eq(role('Manager').status, 'success', 'allowed while another Admin exists'); eq(me()[M('Role')], 'Manager');
+}));
+t('restoring a backup: a table that fails keeps its old rows, the answer names it, the other tables are restored', keepData(() => {
+  const before = JSON.stringify(sheets.Orders.rows), h = sheets.Branches.rows[0], newBranches = [h.slice(), h.map((x, i) => 'v' + i)], real = sheets.Orders.getRange;
+  sheets.Orders.getRange = function (...a) { const r = real.apply(this, a); r.setValues = () => { throw new Error('Service error'); }; return r; };
+  let r; try { r = api('IMPORT_BACKUP', { backup: { sheets: { Orders: [ctx.ORDERS_HEADERS_.slice(), ctx.ORDERS_HEADERS_.map(() => 'x')], Branches: newBranches } }, dryRun: false }, admin); } finally { delete sheets.Orders.getRange; }
+  eq(JSON.stringify(sheets.Orders.rows) === before, true, 'Orders must be untouched'); eq(sheets.Branches.getDataRange().getValues(), newBranches, 'Branches restored (and the longer old table is cut)');
+  ok(r.status === 'error' && /Orders/.test(r.message) && /ข้อมูลเดิม/.test(r.message), JSON.stringify(r));
+}));
 
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

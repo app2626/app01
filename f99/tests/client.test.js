@@ -7,7 +7,7 @@ if (!process.env.CLIENT_PART) {
     const c = spawn(process.execPath, [__filename], { env: Object.assign({}, process.env, { CLIENT_PART: String(n) }) }); let out = '';
     c.stdout.on('data', d => (out += d)); c.stderr.on('data', d => (out += d)); c.on('close', code => done({ out, code }));
   });
-  Promise.all([1, 2, 3, 4, 5].map(run)).then(rs => {
+  Promise.all([1, 2, 3, 4, 5, 6].map(run)).then(rs => {
     let p = 0, f = 0, errs = 0, broken = 0;
     rs.forEach((r, i) => {
       console.log('---- part ' + (i + 1) + '\n' + r.out.trim());
@@ -46,7 +46,8 @@ const cats = ['โมบาย', 'แท็บเล็ต', 'อุปกรณ
 const colors = ['Black', 'Blue', 'Silver'];
 for (let m = 1; m <= 30; m++) {
   const r = ctx.apiHandler('SAVE_PRODUCT_GROUP', {
-    shared: { Model: 'Galaxy Test' + m, 'Marketing Model': 'Samsung Galaxy Test' + m, 'Product Group': 'Series-' + (m % 4), Capacity: m % 2 ? '128GB' : '256GB', Price: 5000 + m * 1500, 'Original Price': m % 3 ? 0 : 5000 + m * 1500 + 2000, Category: cats[m % 3], Status: 'เปิด', Channel: 'Retail,Online', Unit: 'เครื่อง', 'Image URL': '' },
+    shared: { Model: 'Galaxy Test' + m, 'Marketing Model': 'Samsung Galaxy Test' + m, 'Product Group': 'Series-' + (m % 4), Capacity: m % 2 ? '128GB' : '256GB', Price: 5000 + m * 1500, 'Original Price': m % 3 ? 0 : 5000 + m * 1500 + 2000, Category: cats[m % 3], Status: 'เปิด', Channel: 'Retail,Online', Unit: 'เครื่อง', 'Image URL': '',
+      ...(m === 1 ? { Display: '6.8 นิ้ว ทดสอบ', Processor: 'ชิปทดสอบ', RAM: '12GB' } : {}) }, // สเปคมาจากชีตเท่านั้น รุ่นอื่นไม่มีสเปค
     variants: colors.slice(0, 1 + (m % 3)).map((c, k) => ({ sku: 'T' + m + '-' + k, color: c, stock: m % 5 === 0 ? 0 : 10 + k })),
   }, AT);
   if (r.status !== 'success') throw new Error('seed failed ' + JSON.stringify(r));
@@ -88,7 +89,7 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const waitFor = async (expr, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await ev(expr)) return true; } catch (e) {} await sleep(100); } throw new Error('timeout waiting: ' + expr); };
 
-// แบ่งชุดเทสต์เป็น 5 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
+// แบ่งชุดเทสต์เป็น 6 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
 let pass = 0, fail = 0; const fails = []; let curPart = 1;
 const section = (name, part) => { curPart = part; if (inPart()) console.log('== ' + name); };
 const inPart = () => !PART || PART === curPart;
@@ -1405,6 +1406,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     const all = ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'coupons', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'systemsettings'];
     eq(m.tabs.slice().sort(), all, 'every page belongs to exactly one item'); eq(m.kids.slice().sort(), all);
   });
+  section('TIDY SHEETS / PAGE TABS / SYSTEM TAB', 4);
   await T('tidy sheets: report first, cancel writes nothing, confirm applies, second check is clean', async () => {
     await ev("window.location.hash='#autosetup';true"); await sleep(1500); await ev("document.querySelector('[data-sec=adv]').open=true;document.getElementById('tidySheetsBtn').click();true"); await sleep(1200);
     const txt = await ev("document.querySelector('.td-rep').textContent"); ok(/เรียงแท็บใหม่/.test(txt) && /ควรตรวจเอง/.test(txt), txt); await shot('tidy-sheets');
@@ -1721,6 +1723,132 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(await ev("!!document.getElementById('odBody') && !document.documentElement.classList.contains('sf-site')"), 'orders page not rendered');
     ok(await ev("(()=>{const a=document.createElement('a');a.href='#';document.body.appendChild(a);const e=new MouseEvent('click',{bubbles:true,cancelable:true});a.dispatchEvent(e);a.remove();return e.defaultPrevented===false})()"), 'a bare # link must be left alone');
   });
+  // ปัญหาจริงที่พบตอนตรวจทั้งระบบ: หน้าเว็บต้องแสดง/ส่งข้อมูลให้ตรงกับที่ server บันทึก
+  section('AUDIT FIXES (2026-12-24)', 6);
+  curPhase = 'audit';
+  if (inPart()) {
+    const PH = () => sheets.Products.rows[0], pcol = n => PH().indexOf(n), prow = sku => sheets.Products.rows.find(r => r[pcol('SKU')] === sku);
+    const setP = (sku, o) => { Object.keys(o).forEach(k => { prow(sku)[pcol(k)] = o[k]; }); ctx.clearTableCache_('Products'); };
+    const go = async (hash, ms) => { await ev(`window.Swal&&Swal.close();window.location.hash='${hash}';true`); await sleep(ms || 1300); };
+    const swalText = () => ev("(window.Swal&&Swal.isVisible())?(document.querySelector('.swal2-title').textContent+' | '+document.querySelector('.swal2-html-container').textContent):''");
+    const orders = () => sheets.Orders.rows.slice(1), ocol = n => sheets.Orders.rows[0].indexOf(n);
+    const cart = async (...skus) => { await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();p._companionPrompted={};p.isBookingBlocked=false;p.appliedCoupons=[];document.getElementById('cartPromosContainer').innerHTML='';p.cartData=${JSON.stringify(skus)}.map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()`); await sleep(250); };
+    const fillCheckout = async () => { await ev(`(()=>{const pick=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))};pick('posChannelSelect','Retail');pick('posBranchSelect','B01');window.app.pos.openCheckoutModal();const set=(id,v)=>{document.getElementById(id).value=v};set('coCustomer','ลูกค้า ทดสอบ');set('coPhone','0812345678');set('coEmail','a@b.co');set('coIdCard','AB123456');set('bkStaffName','พนักงาน');set('bkPhone','0899999999');document.getElementById('radResF').checked=true;document.getElementById('coConsent').checked=true;return true})()`); await sleep(300); };
+    const confirmBooking = async () => { await ev("window.app.pos.submitCheckout();true"); await waitFor("Swal.isVisible()&&/ยืนยัน/.test(Swal.getConfirmButton().textContent)&&!!Swal.getCancelButton()&&Swal.getCancelButton().offsetParent!==null"); await ev("Swal.getConfirmButton().click();true"); await sleep(1700); };
+    const coState = async () => JSON.parse(await ev("JSON.stringify({open:!document.getElementById('checkoutModal').classList.contains('hidden'),name:document.getElementById('coCustomer').value,total:document.getElementById('coBarTotal').textContent,price:(window.app.pos.cartData[0]||{}).Price,done:!document.getElementById('orderDoneModal').classList.contains('hidden')})"));
+    // เบราว์เซอร์ที่อ่าน "2026-12-24 01:11:00" ด้วย new Date ไม่ได้ (iPhone รุ่นเก่า)
+    const oldSafari = body => `(()=>{const R=window.Date;window.Date=class extends R{constructor(...a){if(a.length===1&&typeof a[0]==='string'&&/^[0-9]{4}-[0-9]{2}-[0-9]{2} /.test(a[0]))super(NaN);else super(...a)}};try{${body}}finally{window.Date=R}})()`;
+    const pad = n => String(n).padStart(2, '0'), today = new Date(), stamp = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+
+    await T('saved times: new and old text both read as the time in the sheet, unreadable text is not a date', async () => {
+      const r = JSON.parse(await ev(`JSON.stringify(["2026-12-24 01:11:05","'2027-01-05 23:59:59","12/9/2026, 1:11:00 AM","12/9/2026, 12:05:00 PM","12/9/2026, 13:05:00","9/12/2026",'','abc',null].map(v=>{const d=window.app.savedTime(v);return isNaN(d)?null:[d.getFullYear(),d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds()].join()}))`));
+      eq(r, ['2026,12,24,1,11,5', '2027,1,5,23,59,59', '2026,12,9,1,11,0', '2026,12,9,12,5,0', '2026,12,9,13,5,0', '2026,9,12,0,0,0', null, null, null]);
+      eq(await ev("[window.app.fmtTime('2027-01-05 09:08:07'),window.app.fmtTime('1/5/2027, 9:08:07 PM'),window.app.fmtTime('ไม่ทราบ'),window.app.fmtTime('')].join('|')"), '05/01/2027 09:08|05/01/2027 21:08|ไม่ทราบ|');
+    });
+    await T('dashboard, orders page, analytics, target and booking summary all count an order saved with the new time text (also on old iPhones)', async () => {
+      const row = JSON.stringify([{ OrderID: 'TM-1', Timestamp: stamp(today), SKU: 'T3-0', Qty: 2, 'Row Total': '1,000', 'Branch Code': 'B01', 'Order Status': 'Pending', Category: 'โมบาย', 'Product Name': 'X', Staff: 'admin', 'Reservation Status': 'จอง T (มีการจอง)' }]);
+      const day = stamp(today).slice(0, 10), dmy = today.getDate() + '/' + (today.getMonth() + 1) + '/' + today.getFullYear();
+      await go('#dashboard', 1600);
+      eq(JSON.parse(await ev(oldSafari(`const d=window.app.dashboard;d.rawOrders=${row};document.getElementById('dashStartDate').value='${day}';document.getElementById('dashEndDate').value='${day}';d.applyFilters();return JSON.stringify([d.filteredOrders.length,d.todoStats().today,d.todoStats().stale])`))), [1, 1, 0], 'dashboard');
+      await go('#orders');
+      eq(await ev(oldSafari(`const o=window.app.orders;o.quick='today';const r=o.quickOk({ts:'${stamp(today)}',status:'Pending'})+'|'+o.fmtDate('2027-01-05 09:08:07');o.quick='';return r`)), 'true|05/01/2027 09:08', 'orders page');
+      await go('#target');
+      ok(/ 2 /.test(await ev(oldSafari(`window.app.target.render([{Area:'ALL BRANCHES','เป้า':1000}],${row});return [...document.querySelectorAll('#page-content table tr')].pop().innerText.replace(/\\s+/g,' ')+' '`))), 'target');
+      await go('#analytics');
+      eq(await ev(oldSafari(`window.app.analytics.render(${row});return document.getElementById('anKpiMobile').innerText`)), '2', 'analytics');
+      await go('#bookingsummary');
+      ok((await ev(oldSafari(`const b=window.app.bookingSummary;b.rawOrders=${row};b.currentCategory='โมบาย';b.render();return document.getElementById('bookingSummaryTableWrap').innerText`))).includes(dmy), 'booking summary');
+    });
+    await T('invoice approval stamp prints the time as day/month/year, for old and new documents', async () => {
+      await go('#invoice', 1000);
+      eq(await ev("['2027-01-05 09:08:07','1/5/2027, 9:08:07 PM',''].map(v=>{window.app.invoice.renderStamp({Status:'อนุมัติแล้ว','Approved By':'x','Approved At':v});return document.getElementById('invStampDate').textContent}).join('|')"), '· 05/01/2027 09:08|· 05/01/2027 21:08|');
+    });
+    await T('launch date typed in the sheet as day/month/year: the form shows it, saving keeps it, the NEW badge can read it', async () => {
+      setP('T6-0', { 'Launch Date': '10/11/2026' }); await go('#products', 1600);
+      await ev("window.app.grid.editForm(window.app.grid.dataList.findIndex(x=>x.SKU==='T6-0'));true"); await sleep(700);
+      eq(await ev("document.getElementById('pgLaunchDate').value"), '2026-11-10');
+      await ev("window.app.productGroup.save();true"); await sleep(1800);
+      eq(String(prow('T6-0')[pcol('Launch Date')]), '2026-11-10', 'saved');
+      eq(await ev("(()=>{const p=window.app.pos,f=v=>{const a=p.launchAgeDays_({'Launch Date':v});return a===null?'null':a.toFixed(3)};return [f('10/11/2026')===f('2026-11-10'),f('10/11/2569')===f('2026-11-10'),f(''),f('เร็วๆ นี้')].join()})()"), 'true,true,null,null');
+    });
+    await T('product form: a booking made while the form is open is not undone by saving, and the admin is told', async () => {
+      const s0 = Number(prow('T6-0')[pcol('Stock')]); await go('#products', 1600);
+      const open = async () => { await ev("window.app.grid.loadData();true"); await sleep(900); await ev("window.app.grid.editForm(window.app.grid.dataList.findIndex(x=>x.SKU==='T6-0'));true"); await sleep(700); };
+      await open(); setP('T6-0', { Stock: s0 - 1 });
+      await ev("document.getElementById('pgPrice').value='15555';window.app.productGroup.save();true"); await sleep(2200);
+      eq([Number(prow('T6-0')[pcol('Stock')]), Number(prow('T6-0')[pcol('Price')])], [s0 - 1, 15555]);
+      const m = await swalText(); ok(/T6-0/.test(m) && m.includes(String(s0 - 1)), 'message: ' + m); await ev("Swal.close();true"); await sleep(300);
+      await open(); setP('T6-0', { Stock: s0 - 3 }); // เติมของ 10 ชิ้นระหว่างที่มีคนจองอีก 2
+      await ev(`(()=>{const r=[...document.querySelectorAll('#pgVariantRows > div')].find(x=>x.querySelector('.pgSku').value==='T6-0');r.querySelector('.pgStock').value='${s0 - 1 + 10}';window.app.productGroup.save();return true})()`); await sleep(2200);
+      eq(Number(prow('T6-0')[pcol('Stock')]), s0 - 3 + 10); await ev("window.Swal&&Swal.close();true");
+    });
+    await T('specs: only what is in the sheet is shown - no guess on the detail page, the compare table, the copied text or the product form', async () => {
+      await go('#pos', 1600);
+      eq(JSON.parse(await ev("JSON.stringify(Object.values(window.app.pos.getDeviceSpecs({Model:'SAMSUNG GALAXY Z FOLD 8 ULTRA',Category:'โมบาย',Price:'74900',Capacity:'512GB'})))")).join(''), '', 'a phone without specs');
+      eq(await ev("(()=>{const s=window.app.pos.getDeviceSpecs({Model:'X',Category:'โมบาย',Price:'74900',Display:'8.0 นิ้ว',RAM:'12GB'});return s.display+'|'+s.memory+'|'+s.chipset})()"), '8.0 นิ้ว|12GB|');
+      await ev("window.app.pos.openAddToCartModal('T9-0');true"); await sleep(500); ok(/ยังไม่มีข้อมูลสเปค/.test(await ev("document.getElementById('pdSpecs').textContent")), 'detail page');
+      await ev("window.app.hideModal('addToCartModal');window.app.pos.compareList=['Galaxy Test1','Galaxy Test9'];window.app.pos.openCompareModal();true"); await sleep(500);
+      const cmp = await ev("document.getElementById('compareModal').textContent"); ok(cmp.includes('6.8 นิ้ว ทดสอบ') && !/กล้องหลังระดับ|ชิปเซ็ตระดับ|ชิปเซ็ต Octa|ระบบปฏิบัติการเวอร์ชันล่าสุด/.test(cmp), 'compare table still guesses'); ok(!/กล้องหน้า/.test(cmp), 'a row no model has data for is left out'); await shot('compare-no-guess');
+      const txt = await ev("(async()=>{let t='';const o=navigator.clipboard;Object.defineProperty(navigator,'clipboard',{value:{writeText:s=>{t=s;return Promise.resolve()}},configurable:true});window.app.pos.copyCompareSummary();Object.defineProperty(navigator,'clipboard',{value:o,configurable:true});return t})()");
+      ok(/หน้าจอ: 6\.8 นิ้ว ทดสอบ/.test(txt) && !/undefined|: *(\n|$)/.test(txt) && (txt.match(/หน้าจอ:/g) || []).length === 1, txt);
+      await ev("window.app.hideModal('compareModal');window.app.pos.compareList=[];window.app.pos.renderCompareBar();true");
+      const ix = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8'); ok(!/autoFillSpecs|ดึงสเปคอัตโนมัติ|ระบบเติมตามชื่อรุ่น/.test(ix), 'the form must not offer or promise guessed specs');
+    });
+    await T('discounts larger than the goods: cart, summary and the booking sent all stop at the price of the goods', async () => {
+      await go('#pos', 1600); await cart('CASE-T3'); const price = await ev("window.app.pos.getCartSubtotal()"); ok(price > 0, 'fixture price ' + price);
+      await ev(`(()=>{const g=window.app.globalData;g.__pb=g.promotions;g.promotions=[{'Promo Name':'ลดใหญ่','Discount Type':'Fixed','Value':${price + 100},'Status':'เปิด'}];const p=window.app.pos;p.addPromoRow();const s=document.querySelector('.cart-promo-select');s.selectedIndex=1;p.appliedCoupons=[{code:'EXTRA',type:'Fixed',value:50,minSpend:0}];p.updateTotal();return true})()`);
+      const r = JSON.parse(await ev("(()=>{const p=window.app.pos,s=p.checkoutSummary(),d=document.createElement('div');d.innerHTML=s.html;return JSON.stringify({list:p.capDiscounts().map(x=>[x.name,x.value]),disc:document.getElementById('cartDiscount').textContent,total:document.getElementById('cartTotal').textContent,rows:d.querySelectorAll('.co-disc').length,sum:s.total})})()"));
+      eq(r.list, [['ลดใหญ่', price]]); eq([r.disc, r.total, r.rows, r.sum], ['-฿' + price.toLocaleString('en-US'), '฿0', 1, 0]);
+      await ev("window.app.globalData.promotions=window.app.globalData.__pb;true"); await cart();
+    });
+    await T('checkout: the price changed after the page was opened -> nothing saved, both prices shown, form kept, second confirm books at the new price', async () => {
+      setP('T9-0', { Price: 20000 }); await go('#dashboard', 900); await ev("window.app.refreshGlobalData();true"); await sleep(700); await go('#pos', 1500); await cart('T9-0'); await fillCheckout();
+      setP('T9-0', { Price: 21500 }); const n0 = orders().length; await confirmBooking();
+      const m = await swalText(); ok(/20,000/.test(m) && /21,500/.test(m) && !/ระบบขัดข้อง|Error/.test(m), 'message: ' + m); eq(orders().length, n0, 'nothing may be saved'); await shot('checkout-price-changed');
+      await ev("Swal.close();true"); await sleep(350);
+      const s = await coState(); eq([s.open, s.name, s.total, Number(String(s.price).replace(/,/g, ''))], [true, 'ลูกค้า ทดสอบ', '฿21,500', 21500]);
+      await confirmBooking(); const rows = orders().slice(n0); eq(rows.map(r => [r[ocol('SKU')], Number(r[ocol('Row Total')])]), [['T9-0', 21500]]); ok((await coState()).done, 'confirmation page');
+      ok(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(rows[0][ocol('Timestamp')])), 'time text ' + rows[0][ocol('Timestamp')]); await ev("window.app.hideModal('orderDoneModal');true");
+    });
+    await T('checkout: a product closed after the page was opened -> refused by name, form kept, the product leaves the shop page', async () => {
+      await cart('T12-0'); await fillCheckout(); setP('T12-0', { Status: 'ปิด' }); const n0 = orders().length; await confirmBooking();
+      const m = await swalText(); ok(/ปิดการขาย/.test(m) && /Test12/i.test(m) && !/ระบบขัดข้อง/.test(m), 'message: ' + m); eq(orders().length, n0); await ev("Swal.close();true"); await sleep(300);
+      const s = await coState(); eq([s.open, s.name], [true, 'ลูกค้า ทดสอบ']); eq(await ev("window.app.globalData.products.find(p=>p.SKU==='T12-0').Status"), 'ปิด', 'shop data refreshed');
+      setP('T12-0', { Status: 'เปิด' }); await ev("window.app.hideModal('checkoutModal');true"); await cart();
+    });
+    await T('a cart kept from an earlier day shows today\'s price as soon as the shop page opens', async () => {
+      await cart('T9-0'); await go('#dashboard', 900);
+      await ev("(()=>{const c=JSON.parse(localStorage.getItem('tg_cart'));c[0].Price='1,000';c[0].qty=1;localStorage.setItem('tg_cart',JSON.stringify(c));return true})()"); await go('#pos', 1300);
+      const r = JSON.parse(await ev("JSON.stringify({p:window.app.pos.getCartSubtotal(),t:document.getElementById('cartTotal').textContent,store:JSON.parse(localStorage.getItem('tg_cart'))[0].Price})"));
+      eq([r.p, r.t, Number(String(r.store).replace(/,/g, ''))], [21500, '฿21,500', 21500]); ok(/ราคา/.test(await swalText()), 'the change is announced'); await cart();
+    });
+    await T('detailed orders table: a gift swapped for another gift stays free; a line whose product was deleted keeps its name and price', async () => {
+      const gifts = sheets.Products.rows.filter(r => /ของแถมแบรนด์/.test(r[pcol('Category')])).map(r => r[pcol('SKU')]);
+      const extra = prow(gifts[0]).slice(); extra[pcol('SKU')] = 'GF-NEW'; extra[pcol('Product Name')] = 'GIFT NEW'; extra[pcol('Price')] = 590; extra[pcol('Stock')] = 9; sheets.Products.rows.push(extra); ctx.clearTableCache_('Products');
+      const gName = prow(gifts[0])[pcol('Product Name')];
+      const bk = ctx.apiHandler('CHECKOUT', { customerName: 'ลูกค้า ของแถม', contactPhone: '0812345678', idCard: '1234567890121', resStatus: 'จอง F (สวมสิทธิ์การจอง)', branch: 'B01', channel: 'Retail', clientRequestId: 'REQ-GIFT-1', cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: [{ name: gName, qty: 1 }], channelGifts: [] }, { SKU: 'T8-0', qty: 1, brandGifts: [], channelGifts: [] }] }, AT);
+      eq(bk.status, 'success', JSON.stringify(bk)); const line = sku => orders().find(r => r[ocol('OrderID')] === bk.orderId && r[ocol('SKU')] === sku), was = Number(line('T8-0')[ocol('Row Total')]), nameWas = line('T8-0')[ocol('Product Name')];
+      ctx.apiHandler('DELETE_RECORD', { tableName: 'Products', idField: 'SKU', idValue: 'T8-0' }, AT);
+      await go('#orders', 1200); await ev("window.app.refreshGlobalData().then(()=>window.app.ordersTableInit());true"); await sleep(1800);
+      const edit = async sku => { await ev(`window.app.grid.editForm(window.app.grid.filteredDataList.findIndex(x=>x.OrderID==='${bk.orderId}'&&x.SKU==='${sku}'));true`); await sleep(500); }, save = async () => { await ev("window.app.grid.saveForm();true"); await sleep(2000); const m = await swalText(); await ev("window.Swal&&Swal.close();true"); await sleep(200); return m; };
+      await edit(gifts[0]); await ev("(()=>{const s=document.getElementById('field_Product Name');s.selectedIndex=[...s.options].findIndex(o=>o.dataset.sku==='GF-NEW');s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+      eq(await ev("document.getElementById('field_Unit Price').value"), '0', 'gift price in the form'); const m1 = await save(); ok(line('GF-NEW'), m1); eq([Number(line('GF-NEW')[ocol('Unit Price')]), Number(line('GF-NEW')[ocol('Row Total')])], [0, 0]);
+      await edit('T8-0'); eq(await ev("(()=>{const s=document.getElementById('field_Product Name'),o=s.options[s.selectedIndex];return s.value+'|'+/ค่าเดิม/.test(o.textContent)+'|'+document.getElementById('field_SKU').value})()"), nameWas + '|true|T8-0');
+      await ev("document.getElementById('field_Remark').value='แก้หมายเหตุ';true"); const m2 = await save(); eq([line('T8-0')[ocol('Remark')], line('T8-0')[ocol('Product Name')], Number(line('T8-0')[ocol('Row Total')])], ['แก้หมายเหตุ', nameWas, was], m2);
+    });
+    await T('restore: success says so; a restore that could not write every table names the ones that kept their old data', async () => {
+      await go('#autosetup', 1300);
+      const restore = async answer => {
+        await ev(`(()=>{const a=window.app;window.__api=window.__api0||(window.__api0=a.api);a.api=function(act,p){if(act!=='IMPORT_BACKUP')return window.__api.apply(a,arguments);return Promise.resolve(p.dryRun?{status:'success',dryRun:true,summary:{sheets:[{name:'Orders',rows:2},{name:'Branches',rows:2}],skipped:[]}}:${JSON.stringify(answer)})};a.settingsManager.restoreBackupFile({files:[new File(['{"sheets":{}}'],'b.json',{type:'application/json'})],value:''});return true})()`);
+        await waitFor("Swal.isVisible()&&/ยืนยันกู้คืน/.test(Swal.getConfirmButton().textContent)"); await ev("Swal.getConfirmButton().click();true"); await waitFor("Swal.isVisible()&&/^กู้คืนข้อมูล/.test(document.querySelector('.swal2-title').textContent)");
+        const m = await swalText(); await ev("window.app.api=window.__api;window.Swal&&Swal.close();true"); await sleep(300); return m;
+      };
+      const good = await restore({ status: 'success', restored: 2 }); ok(/สำเร็จ/.test(good) && /2 ตาราง/.test(good) && !/ไม่สำเร็จ/.test(good), 'message: ' + good);
+      const part = await restore({ status: 'error', restored: 1, message: 'กู้คืนได้ 1 จาก 2 ตาราง ตารางที่ไม่สำเร็จยังเป็นข้อมูลเดิม: Orders (x)' }); ok(/ไม่ครบ/.test(part) && /Orders/.test(part) && /ข้อมูลเดิม/.test(part), 'message: ' + part);
+      ok(await ev("!!document.getElementById('restoreBackupFileInput')"), 'the settings page is still there');
+    });
+  }
+
   section('SALES USER', 5);
   curPhase = 'sales';
   await ev("window.app.logout ? window.app.logout() : (window.app.user=null,true)"); await sleep(600);

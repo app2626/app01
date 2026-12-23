@@ -223,7 +223,7 @@ window.app.productGroup = {
       document.getElementById('pgStatus').value = first['Status'] || 'เปิด';
       document.getElementById('pgPrice').value = (first['Price'] || '').toString().replace(/,/g, '');
       document.getElementById('pgOriginalPrice').value = (first['Original Price'] || '').toString().replace(/,/g, '');
-      { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = /^\d{4}-\d{2}-\d{2}$/.test(String(first['Launch Date'] || '').trim()) ? String(first['Launch Date']).trim() : ''; }
+      { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = window.app.grid.isoDate(first['Launch Date']); }
       const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
       setVal('pgDisplay', first['Display']);
       setVal('pgProcessor', first['Processor']);
@@ -257,6 +257,8 @@ window.app.productGroup = {
         rowEl.querySelector('.pgColor').value = r['Color'] || '';
         rowEl.querySelector('.pgSku').value = r['SKU'] || '';
         rowEl.querySelector('.pgStock').value = (r['Stock'] || '').toString().replace(/,/g, '');
+        // เลขที่ฟอร์มโหลดมา: ส่งกลับไปตอนบันทึก ให้ server รู้ว่าแก้สต็อกไปเท่าไร (มีคนจองระหว่างที่ฟอร์มเปิดอยู่)
+        rowEl.dataset.sku = r['SKU'] || ''; rowEl.dataset.stock = rowEl.querySelector('.pgStock').value;
         // รูปเหมือนชุดรวม = ถือว่าใช้ชุดรวม (เว้นว่าง) เปลี่ยนชุดรวมแล้ว SKU นี้จึงเปลี่ยนตาม
         const own = this.splitImages(r['Image URL']);
         this.setImages('v' + id, own.join() === defaultImg.join() ? [] : own);
@@ -295,7 +297,7 @@ window.app.productGroup = {
           document.getElementById('pgStatus').value = existingRow['Status'] || 'เปิด';
           document.getElementById('pgPrice').value = (existingRow['Price'] || '').toString().replace(/,/g, '');
           document.getElementById('pgOriginalPrice').value = (existingRow['Original Price'] || '').toString().replace(/,/g, '');
-          { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = /^\d{4}-\d{2}-\d{2}$/.test(String(existingRow['Launch Date'] || '').trim()) ? String(existingRow['Launch Date']).trim() : ''; }
+          { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = window.app.grid.isoDate(existingRow['Launch Date']); }
           this.setImages('main', this.splitImages(existingRow['Image URL']));
           const setValAp = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
           setValAp('pgDisplay', existingRow['Display']);
@@ -354,37 +356,6 @@ window.app.productGroup = {
       if (this.variantRows.length === 0) this.addVariantRow();
     },
 
-    autoFillSpecs: function() {
-      const model = (document.getElementById('pgModel').value || '').trim();
-      const marketingModel = (document.getElementById('pgMarketingModel').value || '').trim();
-      const group = (document.getElementById('pgProductGroup').value || '').trim();
-      const cap = (document.getElementById('pgCapacity').value || '').trim();
-      const cat = document.getElementById('pgCategory').value || 'โมบาย';
-      const price = document.getElementById('pgPrice').value || '0';
-      if (!model && !marketingModel) {
-        return Swal.fire('แจ้งเตือน', 'กรุณากรอก Model หรือ Marketing Model ก่อนดึงสเปคอัตโนมัติ', 'info');
-      }
-      const specs = window.app.pos.getDeviceSpecs({
-        'Model': model,
-        'Marketing Model': marketingModel,
-        'Product Group': group,
-        'Capacity': cap,
-        'Category': cat,
-        'Price': price
-      }, true);
-      const setVal = (id, val) => { const el = document.getElementById(id); if (el && !el.disabled) el.value = val || ''; };
-      setVal('pgDisplay', specs.display);
-      setVal('pgProcessor', specs.chipset);
-      setVal('pgRam', specs.memory);
-      setVal('pgRearCamera', specs.rearCamera);
-      setVal('pgFrontCamera', specs.frontCamera);
-      setVal('pgBattery', specs.battery);
-      setVal('pgOs', specs.osAi);
-      setVal('pgConnectivity', specs.connectivity);
-      setVal('pgWarranty', specs.buildWarranty);
-      window.app.toast('ดึงข้อมูลสเปคตามชื่อรุ่นเรียบร้อย สามารถปรับแก้เพิ่มเติมได้ก่อนบันทึก');
-    },
-
     save: async function() {
       if (this.saving) return; // อัปโหลดหลายรูปใช้เวลา — กดบันทึกซ้ำระหว่างรอต้องไม่บันทึกสองรอบ
       // ลิงก์ที่พิมพ์ค้างอยู่ในช่องแต่ยังไม่ได้กด Enter นับเป็นรูปด้วย
@@ -431,7 +402,8 @@ window.app.productGroup = {
           _rowId: id,
           color: row.querySelector('.pgColor').value.trim(),
           sku: row.querySelector('.pgSku').value.trim(),
-          stock: row.querySelector('.pgStock').value
+          stock: row.querySelector('.pgStock').value,
+          origSku: row.dataset.sku, stockWas: row.dataset.stock // มีเฉพาะแถวเดิมตอนแก้ไข
         };
       }).filter(Boolean)
         // แถวที่ไม่ได้กรอกอะไรเลย (ฟอร์มใหม่เปิดมา 2 แถวเสมอ) ไม่นับ — สินค้าสีเดียวไม่ต้องกดลบแถวว่างก่อน
@@ -463,7 +435,9 @@ window.app.productGroup = {
           window.app.hideModal('productGroupModal');
           await window.app.refreshGlobalData();
           await window.app.grid.loadData();
-          window.app.toast(isEditing
+          const adj = res.stockAdjusted || [];
+          if (adj.length) window.app.alertError('บันทึกสินค้าแล้ว', 'สต็อกเปลี่ยนระหว่างที่เปิดฟอร์มอยู่ (เช่น มีการจอง) ระบบจึงบันทึกยอดล่าสุดให้: ' + adj.map(a => a.sku + ' เหลือ ' + a.saved + ' ชิ้น').join(', '), 'info');
+          else window.app.toast(isEditing
             ? 'บันทึกการแก้ไขสินค้า "' + shared['Model'] + '" สำเร็จ (' + res.skuCount + ' SKU)'
             : (res.appended
               ? 'เพิ่ม SKU ใหม่ ' + res.skuCount + ' รายการเข้าสินค้า "' + shared['Model'] + '" สำเร็จ'

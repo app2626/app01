@@ -167,8 +167,7 @@ function validateSettingValue_(key, raw, current) {
 }
 
 function saveSettingsItem_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error("ไม่มีสิทธิ์แก้ไขตั้งค่าระบบ");
     payload = payload || {};
@@ -297,15 +296,14 @@ function saveSettingsItem_(payload, secureUser, ss) {
     }
     return { status: 'success' };
   } catch(e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
 }
 
 function deleteSettingsItem_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error("ไม่มีสิทธิ์แก้ไขตั้งค่าระบบ");
     const bannersSheet = ss.getSheetByName("UI_Banners");
@@ -339,7 +337,7 @@ function deleteSettingsItem_(payload, secureUser, ss) {
     logAudit_(secureUser.Username, "SETTING_DELETE", "Deleted Setting " + type + " at row " + rowIndex);
     return { status: 'success' };
   } catch(e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }

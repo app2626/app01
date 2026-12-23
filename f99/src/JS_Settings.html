@@ -617,11 +617,14 @@ window.app.settingsManager = {
           if (!conf.isConfirmed) return;
           window.app.showLoading('กำลังกู้คืนข้อมูล...');
           const res = await window.app.api('IMPORT_BACKUP', { backup: parsed, dryRun: false });
-          if (!res || res.status !== 'success') {
-            throw new Error(res && res.message ? res.message : 'กู้คืนข้อมูลไม่สำเร็จ');
-          }
-          window.app.toast('กู้คืนข้อมูลสำเร็จ (' + res.restored + ' ตาราง)', 'success');
-          await this.load();
+          const done = !!res && res.status === 'success';
+          if (!done && !(res && res.restored)) throw new Error(res && res.message ? res.message : 'กู้คืนข้อมูลไม่สำเร็จ');
+          // โหลดข้อมูลใหม่ให้เสร็จก่อนแจ้งผล (init เปิด/ปิดแถบ "กำลังโหลด" ทับข้อความได้)
+          await window.app.refreshGlobalData();
+          await this.init(this.currentType);
+          window.app.hideLoading();
+          if (done) window.app.toast('กู้คืนข้อมูลสำเร็จ (' + res.restored + ' ตาราง)', 'success');
+          else window.app.alertError('กู้คืนข้อมูลได้ไม่ครบ', res.message, 'warning');
         } catch (err) {
           window.app.hideLoading();
           window.app.alertError('กู้คืนข้อมูลไม่สำเร็จ', err.message || String(err));

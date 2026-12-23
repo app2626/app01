@@ -7,13 +7,14 @@ class Range {
   constructor(sh, r, c, nr, nc) { Object.assign(this, { sh, r, c, nr, nc }); }
   _grid() { const out = []; for (let i = 0; i < this.nr; i++) { const row = []; for (let j = 0; j < this.nc; j++) row.push(this.sh._get(this.r + i, this.c + j)); out.push(row); } return out; }
   getValues() { return this._grid(); }
-  getDisplayValues() { return this._grid().map(r => r.map(v => v instanceof Date ? v.toISOString() : (v === null || v === undefined ? '' : String(v)))); }
+  getDisplayValues() { return this._grid().map(r => r.map(v => v && v.display ? v.display : v instanceof Date ? v.toISOString() : (v === null || v === undefined ? '' : String(v)))); }
   getValue() { return this.sh._get(this.r, this.c); }
   setValue(v) { this.sh._set(this.r, this.c, v); return this; }
   setValues(vs) { vs.forEach((row, i) => row.forEach((v, j) => this.sh._set(this.r + i, this.c + j, v))); return this; }
   setNumberFormat(f) { for (let i = 0; i < Math.min(this.nr, 2000); i++) for (let j = 0; j < this.nc; j++) this.sh.fmt[(this.r + i) + ':' + (this.c + j)] = f; return this; }
   protect() { return this.sh._protect('RANGE', this); } getRow() { return this.r; } getNumRows() { return this.nr; }
   getNumberFormat() { return this.sh.fmt[this.r + ':' + this.c] || ''; }
+  clearContent() { for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) if (this.sh.rows[this.r + i - 1]) this.sh._set(this.r + i, this.c + j, ''); return this; }
   setFontWeight() { return this; } setBackground() { return this; } setFontColor() { return this; }
 }
 class Sheet {
@@ -39,7 +40,8 @@ class Sheet {
   _protect(type, range) { const p = { type, range, warn: false, setDescription(d) { this.desc = d; return this; }, setWarningOnly(w) { this.warn = w; return this; }, getRange() { return this.range; } }; (this.prot = this.prot || []).push(p); return p; }
   protect() { return this._protect('SHEET', this.getDataRange()); }
   getProtections(t) { return (this.prot || []).filter(p => p.type === t); }
-  getMaxRows() { return 1000; }
+  getMaxRows() { return this.maxRows || 1000; }
+  insertRowsAfter(after, n) { this.maxRows = this.getMaxRows() + n; return this; } insertColumnsAfter() { return this; }
 }
 const sheets = {};
 const ss = {

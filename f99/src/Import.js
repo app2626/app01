@@ -28,8 +28,7 @@ function writeImportEdits_(sheet, headers, edits, textCols) {
 function importTextDiffers_(value, current) { return cellText_(value).replace(/^'/, '') !== cellText_(current).replace(/^'/, ''); }
 
 function importProducts_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
     const rowsIn = Array.isArray(payload && payload.rows) ? payload.rows : [];
@@ -133,7 +132,7 @@ function importProducts_(payload, secureUser, ss) {
       if (shared) {
         const filePrice = num(get('Price'));
         if (get('Price') !== '' && !isNaN(filePrice) && filePrice !== Number(shared['Price'])) { warningCount = note(warnings, warningCount, { line: line, sku: sku, reason: 'ราคาในไฟล์ต่างจากรุ่น ' + model + ' ที่มีอยู่ — ใช้ราคาของรุ่นเดิม' }); }
-        if (launch !== '' && launch !== bannerDateStr_(shared['Launch Date'])) { warningCount = note(warnings, warningCount, { line: line, sku: sku, reason: 'วันเปิดตัวในไฟล์ต่างจากรุ่นเดิม — ใช้ค่าของรุ่นเดิม (' + (bannerDateStr_(shared['Launch Date']) || 'ไม่ระบุ') + ')' }); }
+        if (launch !== '' && launch !== storedLaunchDate_(shared['Launch Date'])) { warningCount = note(warnings, warningCount, { line: line, sku: sku, reason: 'วันเปิดตัวในไฟล์ต่างจากรุ่นเดิม — ใช้ค่าของรุ่นเดิม (' + (bannerDateStr_(shared['Launch Date']) || 'ไม่ระบุ') + ')' }); }
         const fileCap = get('Capacity');
         if (fileCap !== '' && fileCap !== (shared['Capacity'] || '').toString().trim()) { warningCount = note(warnings, warningCount, { line: line, sku: sku, reason: 'ความจุในไฟล์ต่างจากรุ่น ' + model + ' ที่มีอยู่ — ใช้ความจุของรุ่นเดิม' }); }
       } else {
@@ -147,10 +146,6 @@ function importProducts_(payload, secureUser, ss) {
         PRODUCT_IMPORT_SHARED_FIELDS_.forEach(f => { if (f !== 'Price' && f !== 'Original Price') shared[f] = sanitizeSheetText_(get(f)); });
         if (!shared['Channel']) shared['Channel'] = 'ALL';
         if (!shared['Marketing Model']) shared['Marketing Model'] = sanitizeSheetText_(model); // ว่าง = ใช้ Model (ไม่บังคับแล้ว 2026-12-15)
-        if (!PRODUCT_SPEC_COLS_.some(c => (shared[c] || '').toString().trim() !== '')) {
-          const auto = inferDefaultProductSpecs_(shared);
-          PRODUCT_SPEC_COLS_.forEach(c => { shared[c] = auto[c] || ''; });
-        }
         sharedByModel[model] = shared; // แถวถัดไปของรุ่นเดียวกันในไฟล์ใช้ฟิลด์ร่วมนี้
       }
 
@@ -191,7 +186,7 @@ function importProducts_(payload, secureUser, ss) {
     }
     return { status: 'success', dryRun: dryRun, total: rowsIn.length, created: outRows.length, update: update, updated: edits.length, changes: changes, sameCount: sameCount, stockIgnored: stockIgnored, skippedCount: skippedCount, errorCount: errorCount, warningCount: warningCount, skipped: skipped, errors: errors, warnings: warnings };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
@@ -209,8 +204,7 @@ function importCell_(r, k) {
 // payload = { table, rows, dryRun } — กติกาเดียวกับนำเข้าสินค้า: เพิ่มรายการใหม่เท่านั้น (ID ซ้ำ = ข้ามและรายงาน ไม่เขียนทับ), ตรวจทุกแถวฝั่งนี้ซ้ำเสมอ, dryRun ไม่เขียนชีต
 // Members: รหัสผ่านถูกแฮชที่นี่เสมอ (ว่าง = สุ่มให้แล้วคืน generatedPasswords ครั้งเดียวเฉพาะรอบเขียนจริง — ห้ามลง AuditLog/ข้อความสรุป); Username ซ้ำเทียบแบบไม่สนตัวพิมพ์
 function importRecords_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
     const table = ((payload && payload.table) || '').toString();
@@ -396,7 +390,7 @@ function importRecords_(payload, secureUser, ss) {
     if (!dryRun && generated.length > 0) res.generatedPasswords = generated; // แสดงครั้งเดียวหลังนำเข้า — ไม่เก็บไว้ที่ใด
     return res;
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }

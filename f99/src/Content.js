@@ -130,8 +130,7 @@ function newsList_(secureUser, ss) {
 function newsLinkOk_(v) { return /^https?:\/\/[^\s<>"']+$/i.test(v) || /^#[A-Za-z0-9_-]{1,40}$/.test(v); }
 
 function saveNews_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error('ไม่มีสิทธิ์จัดการข่าวสาร');
     payload = payload || {};
@@ -179,7 +178,7 @@ function saveNews_(payload, secureUser, ss) {
     logAudit_(secureUser.Username, 'NEWS_INSERT', 'Added news ' + id + ': ' + f.title.slice(0, 80));
     return { status: 'success', id: id };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
@@ -193,8 +192,7 @@ function newsIdList_(payload) {
 }
 
 function deleteNews_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error('ไม่มีสิทธิ์จัดการข่าวสาร');
     const ids = newsIdList_(payload);
@@ -211,15 +209,14 @@ function deleteNews_(payload, secureUser, ss) {
     logAudit_(secureUser.Username, 'NEWS_DELETE', 'Deleted ' + deleted + ' news: ' + ids.slice(0, 10).join(','));
     return { status: 'success', deleted: deleted };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
 }
 
 function setNewsSeq_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error('ไม่มีสิทธิ์จัดการข่าวสาร');
     ensureNewsSheets_(ss);
@@ -235,15 +232,14 @@ function setNewsSeq_(payload, secureUser, ss) {
     sh.getRange(idx + 2, 7).setNumberFormat('0').setValue(seq);
     return { status: 'success' };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
 }
 
 function saveNewsCategory_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error('ไม่มีสิทธิ์จัดการข่าวสาร');
     payload = payload || {};
@@ -286,15 +282,14 @@ function saveNewsCategory_(payload, secureUser, ss) {
     logAudit_(secureUser.Username, 'NEWS_CAT_UPDATE', 'Updated news category: ' + oldName + ' -> ' + name);
     return { status: 'success', id: id };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
 }
 
 function deleteNewsCategories_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error('ไม่มีสิทธิ์จัดการข่าวสาร');
     const ids = newsIdList_(payload);
@@ -314,7 +309,7 @@ function deleteNewsCategories_(payload, secureUser, ss) {
     logAudit_(secureUser.Username, 'NEWS_CAT_DELETE', 'Deleted ' + deleted + ' news categories');
     return { status: 'success', deleted: deleted };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }

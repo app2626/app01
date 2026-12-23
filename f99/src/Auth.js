@@ -122,8 +122,10 @@ function deobfuscate_(encoded) {
   if (!encoded) return "";
   // Check if it's already plain text (e.g. contains only digits/dashes and length <= 15)
   if (/^[\d\-+()\s]+$/.test(encoded)) return encoded;
+  // เลข Passport ที่มีตัวอักษร (เช่น AB123456) ก็ "ถอดรหัส" ได้แต่ผลเป็นขยะ — ใช้ผลที่ถอดเฉพาะเมื่อหน้าตาเป็นเบอร์/เลขบัตรจริง
   try {
-    return Utilities.newBlob(Utilities.base64DecodeWebSafe(encoded)).getDataAsString();
+    const plain = Utilities.newBlob(Utilities.base64DecodeWebSafe(encoded)).getDataAsString();
+    return /^[A-Za-z0-9\-+() ]+$/.test(plain) && plain.replace(/\D/g, '').length >= 5 ? plain : encoded;
   } catch(e) {
     return encoded;
   }
@@ -213,8 +215,7 @@ var LOGIN_GLOBAL_MAX_ = 30;
 var LOGIN_GLOBAL_TTL_ = 600;
 
 function changePassword_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     const oldPassword = (payload.oldPassword || '').toString();
     const newPassword = (payload.newPassword || '').toString();
@@ -245,7 +246,7 @@ function changePassword_(payload, secureUser, ss) {
     // token เดิมทุกใบของผู้ใช้นี้หมดสภาพแล้ว — ส่ง token ใหม่ให้หน้าที่กำลังใช้อยู่ทำงานต่อได้ (เครื่องอื่นต้อง login ใหม่)
     return { status: 'success', token: generateToken_(secureUser.Username, newHash) };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
@@ -259,8 +260,7 @@ function changePassword_(payload, secureUser, ss) {
 function resetMemberPasswordFromProperties() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('MPOS_RESET_ENABLE') !== 'true') throw new Error('ไม่ได้เปิดใช้งาน: ตั้ง Script property MPOS_RESET_ENABLE = true ก่อน (ดูคอมเมนต์ของฟังก์ชัน)');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     const username = (props.getProperty('MPOS_RESET_USERNAME') || '').toString().trim();
     const password = (props.getProperty('MPOS_RESET_PASSWORD') || '').toString();

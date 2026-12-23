@@ -44,8 +44,7 @@ function branchDeleteBlock_(ss, codes, confirmed, renaming) {
 }
 
 function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     // Orders ต้องผ่าน UPDATE_FULL_ORDER เท่านั้น — สายนี้ไม่ obfuscate PII, ไม่ปรับสต๊อก และไม่มีข้อจำกัด per-field ของ Manager
     if (tableName === 'Orders') throw new Error("Permission Denied: Orders แก้ไขได้ผ่านหน้าจัดการออเดอร์เท่านั้น");
@@ -100,6 +99,7 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
       const rIdx = headers.indexOf("Role");
       const prevRole = (rowIndex > -1 && rIdx > -1) ? data[rowIndex - 1][rIdx].toString().trim() : null;
       if (role !== prevRole && IMPORT_MEMBER_ROLES_.indexOf(role) === -1) throw new Error("บทบาทต้องเป็น Admin, Manager หรือ Sales");
+      if (prevRole === 'Admin' && role !== 'Admin' && !data.some((r, i) => i > 0 && i !== rowIndex - 1 && cellText_(r[rIdx]) === 'Admin')) throw new Error("ต้องมี Admin อย่างน้อย 1 บัญชี กรุณาตั้ง Admin คนอื่นก่อนเปลี่ยนบทบาทบัญชีนี้");
       const bIdx = headers.indexOf("Branch Code");
       let branch = (dataObj['Branch Code'] === undefined || dataObj['Branch Code'] === null ? '' : dataObj['Branch Code']).toString().trim();
       const prevBranch = (rowIndex > -1 && bIdx > -1) ? data[rowIndex - 1][bIdx].toString().trim() : null;
@@ -170,15 +170,14 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
     clearTableCache_(tableName);
     return generatedPassword ? { status: 'success', generatedPassword: generatedPassword } : { status: 'success' };
   } catch(e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
 }
 
 function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
-    const lock = LockService.getScriptLock();
-    lock.waitLock(10000);
+    const lock = writeLock_();
     try {
       if (tableName !== 'Orders' && secureUser.Role !== 'Admin') {
         return { status: 'error', message: 'Permission Denied: Admin only' };
@@ -195,7 +194,7 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
         
         const prodSheet = ss.getSheetByName("Products");
         const invSheet = ss.getSheetByName("InventoryLog");
-        const now = new Date().toLocaleString("en-US", {timeZone: "Asia/Bangkok"});
+        const now = nowText_();
         const prodData = prodSheet.getDataRange().getValues();
         const pSkuIdx = prodData[0].indexOf("SKU");
         const pStockIdx = prodData[0].indexOf("Stock");
@@ -246,12 +245,13 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
             clearTableCache_("Products");
           }
           if (invRows.length > 0) {
-            { const invStart = invSheet.getLastRow() + 1; skuAsText_(invSheet, invRows, invStart, 2); invSheet.getRange(invStart, 1, invRows.length, invRows[0].length).setValues(invRows); }
+            appendInventoryLog_(invSheet, invRows);
           }
           logAudit_(secureUser.Username, "DELETE_ORDER", "Deleted Order ID: " + idValue + " (" + deletedCount + " rows)");
           return { status: 'success' };
         }
       } else {
+        if (tableName === 'Members' && cellText_(idValue).toLowerCase() === cellText_(secureUser.Username).toLowerCase()) return { status: 'error', message: 'ลบบัญชีของตัวเองที่กำลังใช้งานอยู่ไม่ได้' };
         if (tableName === 'Branches' && data.filter((r, i) => i > 0 && r[idIndex] == idValue).length === 1) {
           const block = branchDeleteBlock_(ss, [cellText_(idValue)], confirmed);
           if (block) return block;
@@ -267,7 +267,7 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
       }
       return { status: 'error', message: 'Record not found' };
     } catch(e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
@@ -278,8 +278,7 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
 var BULK_DELETE_MAX_ = 200;
 
 function deleteRecords_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') return { status: 'error', message: 'Permission Denied: Admin only' };
     const table = ((payload && payload.tableName) || '').toString();
@@ -320,7 +319,7 @@ function deleteRecords_(payload, secureUser, ss) {
     }
     return { status: 'success', deleted: rowsToDelete.length, notFound: notFound, protectedIds: protectedIds };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
@@ -328,8 +327,7 @@ function deleteRecords_(payload, secureUser, ss) {
 
 // เปิด/ปิด หลายรายการพร้อมกัน (Admin) — เฉพาะตารางที่มีคอลัมน์ Status จริง; คอลัมน์ ID มาจากตารางฝั่งนี้ ไม่เชื่อ client
 function bulkSetStatus_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') return { status: 'error', message: 'Permission Denied: Admin only' };
     const table = ((payload && payload.tableName) || '').toString();
@@ -368,7 +366,7 @@ function bulkSetStatus_(payload, secureUser, ss) {
     }
     return { status: 'success', updated: updated, unchanged: unchanged, notFound: notFound, newStatus: target };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }

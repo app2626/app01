@@ -330,6 +330,23 @@ window.app = {
     });
   },
 
+  // เวลาที่บันทึกในชีต → Date (แบบใหม่ ปี-เดือน-วัน เวลา, แบบเก่า เดือน/วัน/ปี เวลา AM/PM); อ่านไม่ได้ = Invalid Date
+  // ทุกหน้าที่นับ/กรองตามเวลาต้องเรียกตัวนี้ ไม่ใช้ new Date(ข้อความ) — iPhone รุ่นเก่าอ่านแบบใหม่ไม่ได้ ยอดจะกลายเป็น 0
+  // กติกาอ่านวันที่อยู่ที่ grid.sortKey_ ที่เดียว (ฝั่ง server = savedTimeMs_)
+  savedTime: function(v) {
+    const s = String(v === undefined || v === null ? '' : v).replace(/^\x27+/, '').trim();
+    const n = /\d[-\/]\d/.test(s) ? window.app.grid.sortKey_(s) : '';
+    if (typeof n !== 'number') return new Date(s);
+    const u = new Date(n);
+    return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds());
+  },
+  // เวลาสำหรับแสดงผล วัน/เดือน/ปี ชั่วโมง:นาที; อ่านไม่ได้ = แสดงข้อความเดิม
+  fmtTime: function(v) {
+    const d = window.app.savedTime(v), p = (n) => String(n).padStart(2, '0');
+    if (isNaN(d.getTime())) return String(v === undefined || v === null ? '' : v).trim();
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  },
+
   formatPhone: function(el) {
     let val = el.value.replace(/\D/g, '');
     if (val.length > 3 && val.length <= 6) val = val.slice(0, 3) + '-' + val.slice(3);
@@ -1100,7 +1117,7 @@ window.app = {
                      <i class="fas fa-bolt text-[#E11D48]"></i> DIGITAL BOOKING PASS
                    </div>
                    <h2 class="text-lg font-black text-white font-mono tracking-wide">${esc(o.orderId)}</h2>
-                   <p class="text-[11px] text-slate-300">วันที่ทำการจอง: ${esc(o.timestamp || '-')}</p>
+                   <p class="text-[11px] text-slate-300">วันที่ทำการจอง: ${esc(window.app.fmtTime(o.timestamp) || '-')}</p>
                 </div>
                 <div class="text-right">
                    <span class="inline-block px-3 py-1 rounded-full text-xs font-black shadow-xs ${

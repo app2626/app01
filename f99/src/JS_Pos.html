@@ -208,12 +208,14 @@ window.app.pos = {
       }
       try { const r = localStorage.getItem('bnn_recent_skus'); if(r) this.recentSkus = JSON.parse(r) || []; }
       catch(e) { this.recentSkus = []; localStorage.removeItem('bnn_recent_skus'); }
+      const repriced = this.syncCart();
       this.initWishlist(); this.populateSelects(); this.renderPosHeroAndVouchers(); this.renderStoreHeader(); this.renderRecentlyViewed(); this.renderCompareBar(); this.filter(); this.renderCart(); this.renderCompanions(); this.checkCriteria();
       this.startCountdown();
       this.initStickyHeader();
       window.app.renderSiteHeader();
       this._lastUrlKey = '{}';
       this.loadUrlState();
+      if (repriced.length) window.app.toast('ราคาสินค้าในตะกร้าเปลี่ยน ปรับเป็นราคาปัจจุบันให้แล้ว', 'info');
     },
     populateSelects: function() {
       const pContainer = document.getElementById('cartPromosContainer');
@@ -291,6 +293,31 @@ window.app.pos = {
     },
     getPromoDiscounts: function() {
       return this.getSelectPromoDiscounts().concat(this.getCouponDiscounts());
+    },
+    // ส่วนลดที่ใช้จริงทั้งบิล เรียงตามที่ส่งไป server: ท้ายบิล → คูปอง → ซื้อคู่ (auto) รวมกันไม่เกินค่าสินค้า รายการที่ไม่เหลือให้ลดถูกตัดออก
+    // ตะกร้า สรุปยอด ใบเสนอราคา และใบจองใช้ตัวนี้ที่เดียว — กติกาเดียวกับ goodsLeft ใน checkoutLocked_ (Orders.js) แก้ต้องแก้คู่กัน
+    capDiscounts: function() {
+      const list = this.getPromoDiscounts();
+      if (this.cartAutoDiscount > 0) list.push({ name: 'ส่วนลดพิเศษ (Auto Bundle ' + (this.autoDiscountDesc || '') + ')', value: this.cartAutoDiscount, auto: true });
+      let left = this.getCartSubtotal();
+      return list.map(x => {
+        const v = Math.min(x.value, left);
+        left = Math.round((left - v) * 100) / 100;
+        return Object.assign({}, x, { value: v });
+      }).filter(x => x.value > 0);
+    },
+    // ปรับสินค้าในตะกร้าเป็นราคา/ข้อมูลปัจจุบัน (ตะกร้าจำไว้ในเครื่อง อาจเป็นราคาของวันก่อน) — คืนชื่อสินค้าที่ราคาเปลี่ยน
+    // ไม่ล้าง pendingRequestId: ยังเป็นการจองครั้งเดิม ถ้าครั้งก่อน timeout แต่บันทึกไปแล้ว server ต้องจับซ้ำได้
+    syncCart: function() {
+      const num = v => parseFloat(String(v || '0').replace(/[^\d.\-]/g, '')) || 0, changed = [];
+      this.cartData.forEach(line => {
+        const p = (window.app.globalData.products || []).find(x => String(x.SKU) === String(line.SKU));
+        if (!p) return;
+        if (num(p.Price) !== num(line.Price)) changed.push(p['Product Name']);
+        Object.assign(line, p);
+      });
+      if (changed.length) localStorage.setItem('tg_cart', JSON.stringify(this.cartData));
+      return changed;
     },
     // presetCode = โค้ดที่กดจากหน้า "โปรโมชั่นทั้งหมด" (ไม่ต้องพิมพ์ในช่อง) ; คืน true เมื่อใช้โค้ดสำเร็จ
     applyCouponCode: async function(presetCode) {
@@ -713,212 +740,18 @@ window.app.pos = {
       el.innerHTML = html;
     },
 
-    // ระบบฐานข้อมูลสเปคสินค้าอัจฉริยะ (Smart Device Specification Engine)
-    // อ่านค่าจริงจากคอลัมน์สเปคในชีต Products (Display, Processor, RAM, Rear Camera, Front Camera, Battery, OS, Connectivity, Warranty) เป็นหลักเสมอ
-    // และหากคอลัมน์ใดในชีตยังว่างอยู่ จะวิเคราะห์จากชื่อรุ่น/ซีรีส์/ช่วงราคาเป็นค่า fallback ให้ครบทุกมิติ
-    getDeviceSpecs: function(item, ignoreSheet) {
-      const v = (item && item.variant) ? item.variant : (item || {});
-      const variants = (item && item.variants) ? item.variants : [v];
-      const rawName = [v.Model, v['Marketing Model'], v['Product Name'], v['Product Group']].filter(Boolean).join(' ');
-      const n = rawName.toLowerCase();
-      const cat = (v.Category || '').toString().trim();
-      const priceNum = parseFloat(String(v.Price || '0').replace(/[^\d.\-]/g, '')) || 0;
-      const caps = [...new Set(variants.map(x => x.Capacity).filter(c => c && c !== '-'))];
-      const capStr = caps.length > 0 ? caps.join(' / ') : ((v.Capacity && v.Capacity !== '-') ? v.Capacity : 'ตามรุ่นมาตรฐาน');
-
-      const pickSheetCol = (colNames) => {
-        if (ignoreSheet) return '';
-        for (const col of colNames) {
-          if (v[col] !== undefined && String(v[col]).trim() !== '') return String(v[col]).trim();
-          for (const vr of variants) {
-            if (vr && vr[col] !== undefined && String(vr[col]).trim() !== '') return String(vr[col]).trim();
-          }
-        }
+    // สเปคที่แสดงมาจากคอลัมน์สเปคในชีต Products เท่านั้น ช่องที่ว่าง = '' (แถวอื่นของรุ่นเดียวกันมีค่าก็ใช้ค่านั้น)
+    // ห้ามเดาจากชื่อรุ่นหรือราคา: เคยทำให้รุ่นใหม่แสดงสเปคของรุ่นปีก่อน (เอาออก 2026-12-24)
+    getDeviceSpecs: function(item) {
+      const v = (item && item.variant) ? item.variant : (item || {}), rows = [v].concat((item && item.variants) || []);
+      const pick = (...cols) => {
+        for (const c of cols) for (const r of rows) { const t = String((r && r[c]) || '').trim(); if (t && t !== '-') return t; }
         return '';
       };
-
-      const inferFallback = () => {
-      // กรณีเป็นอุปกรณ์เสริม หรือของแถม
-      if (cat.includes('อุปกรณ์เสริม') || cat.includes('ของแถม') || (!n.includes('iphone') && !n.includes('galaxy s') && !n.includes('galaxy z') && !n.includes('galaxy a') && !n.includes('ipad') && (n.includes('adapter') || n.includes('case') || n.includes('powerbank') || n.includes('bag') || n.includes('cable') || n.includes('หัวชาร์จ') || n.includes('เคส') || n.includes('ฟิล์ม')))) {
-        return {
-          display: 'อุปกรณ์เสริมแท้มาตรฐานศูนย์ (ไม่มีหน้าจอแสดงผล)',
-          chipset: (n.includes('adapter') || n.includes('powerbank') ? 'ชิปควบคุมการจ่ายไฟอัจฉริยะ Smart IC ป้องกันไฟเกิน/ไฟลัดวงจร' : 'วัสดุเกรดพรีเมียม ออกแบบเข้ารูปแม่นยำ'),
-          memory: capStr,
-          rearCamera: '-',
-          frontCamera: '-',
-          battery: (n.includes('powerbank') ? 'แบตเตอรี่ Li-Polymer ความจุสูง รองรับ Fast Charge (PD/QC)' : (n.includes('adapter') ? 'รองรับชาร์จเร็ว Super Fast Charging PD 25W-45W' : '-')),
-          osAi: 'รองรับการใช้งานร่วมกับ iOS และ Android ทุกรุ่น',
-          connectivity: (n.includes('adapter') || n.includes('powerbank') ? 'พอร์ต USB Type-C มาตรฐานสากล' : 'ติดตั้ง/สวมใส่ใช้งานได้ทันที'),
-          buildWarranty: 'ของแท้ 100% รับประกันคุณภาพตามเงื่อนไขศูนย์บริการ'
-        };
-      }
-
-      // 1) ตระกูล Apple iPhone
-      if (n.includes('iphone')) {
-        const isProMax = n.includes('pro max');
-        const isPro = n.includes('pro') && !isProMax;
-        const isPlus = n.includes('plus');
-        const is17 = n.includes('17');
-        const is16 = n.includes('16');
-        const is15 = n.includes('15');
-        const is14 = n.includes('14');
-
-        if (is17 || is16) {
-          return {
-            display: isProMax ? '6.9 นิ้ว Super Retina XDR OLED, ProMotion 120Hz, Always-On (2,000 nits)'
-                   : isPro ? '6.3 นิ้ว Super Retina XDR OLED, ProMotion 120Hz, Always-On (2,000 nits)'
-                   : isPlus ? '6.7 นิ้ว Super Retina XDR OLED, Dynamic Island (2,000 nits)'
-                   : '6.1 นิ้ว Super Retina XDR OLED, Dynamic Island (2,000 nits)',
-            chipset: (isPro || isProMax)
-                   ? (is17 ? 'Apple A19 Pro (3nm) • GPU 6-Core + Ray Tracing • Neural Engine 16-Core' : 'Apple A18 Pro (3nm Gen 2) • GPU 6-Core + Ray Tracing • Neural Engine 16-Core')
-                   : (is17 ? 'Apple A19 Bionic (3nm) • Neural Engine 16-Core' : 'Apple A18 Bionic (3nm) • GPU 5-Core • Neural Engine 16-Core'),
-            memory: ((isPro || isProMax) ? 'RAM 8GB–12GB LPDDR5X • ความจุ ' : 'RAM 8GB LPDDR5 • ความจุ ') + capStr,
-            rearCamera: (isPro || isProMax)
-                   ? 'กล้องโปร 3 ตัว: 48MP Fusion + 48MP Ultra Wide + 12MP Periscope Telephoto (5x Optical Zoom), ProRAW, 4K 120fps Dolby Vision'
-                   : 'กล้องคู่ 48MP Fusion (2x Telephoto คุณภาพออปติคัล) + 12MP Ultra Wide, บันทึกวิดีโอ 4K 60fps Dolby Vision',
-            frontCamera: '12MP TrueDepth Camera (f/1.9) พร้อม Autofocus, Smart HDR 5 และสแกนใบหน้า Face ID',
-            battery: (isProMax ? 'เล่นวิดีโอสูงสุด 33 ชม. ' : isPlus ? 'เล่นวิดีโอสูงสุด 27 ชม. ' : isPro ? 'เล่นวิดีโอสูงสุด 27 ชม. ' : 'เล่นวิดีโอสูงสุด 22 ชม. ')
-                   + '• ชาร์จไว USB-C PD 50% ใน 30 นาที + MagSafe 25W',
-            osAi: 'iOS ล่าสุด • รองรับ Apple Intelligence เต็มรูปแบบ + ปุ่ม Camera Control',
-            connectivity: '5G Sub-6GHz, Wi-Fi 7 (802.11be), Bluetooth 5.3, NFC, USB Type-C, Ultra Wideband Gen 2',
-            buildWarranty: ((isPro || isProMax) ? 'บอดี้ไทเทเนียมเกรด 5 (Grade 5 Titanium) + Ceramic Shield รุ่นใหม่' : 'อะลูมิเนียมเกรดอวกาศ + Ceramic Shield') + ' • กันน้ำกันฝุ่น IP68 (ลึก 6 เมตร) • ประกันศูนย์ Apple 1 ปีเต็ม'
-          };
-        }
-
-        if (is15) {
-          return {
-            display: isProMax ? '6.7 นิ้ว Super Retina XDR OLED, ProMotion 120Hz, Always-On, Dynamic Island'
-                   : isPro ? '6.1 นิ้ว Super Retina XDR OLED, ProMotion 120Hz, Always-On, Dynamic Island'
-                   : isPlus ? '6.7 นิ้ว Super Retina XDR OLED, Dynamic Island (2,000 nits)'
-                   : '6.1 นิ้ว Super Retina XDR OLED, Dynamic Island (2,000 nits)',
-            chipset: (isPro || isProMax)
-                   ? 'Apple A17 Pro (3nm) • GPU 6-Core ระดับคอนโซล • Neural Engine 16-Core'
-                   : 'Apple A16 Bionic (4nm) • CPU 6-Core • GPU 5-Core • Neural Engine 16-Core',
-            memory: ((isPro || isProMax) ? 'RAM 8GB LPDDR5 • ความจุ ' : 'RAM 6GB LPDDR5 • ความจุ ') + capStr,
-            rearCamera: isProMax ? 'กล้องโปร 3 ตัว: 48MP Main + 12MP Ultra Wide + 12MP Telephoto 5x Optical Zoom (25x Digital), ProRAW, Log Video'
-                   : isPro ? 'กล้องโปร 3 ตัว: 48MP Main + 12MP Ultra Wide + 12MP Telephoto 3x Optical Zoom, ProRAW, 4K 60fps'
-                   : 'กล้องคู่ 48MP Main (2x Telephoto) + 12MP Ultra Wide, โหมดภาพถ่ายบุคคลเจเนอเรชันใหม่',
-            frontCamera: '12MP TrueDepth Camera (f/1.9) พร้อม Autofocus + Face ID',
-            battery: (isProMax ? 'เล่นวิดีโอสูงสุด 29 ชม. ' : isPlus ? 'เล่นวิดีโอสูงสุด 26 ชม. ' : isPro ? 'เล่นวิดีโอสูงสุด 23 ชม. ' : 'เล่นวิดีโอสูงสุด 20 ชม. ')
-                   + '• รองรับชาร์จไว USB-C PD 20W+ และไร้สาย MagSafe 15W',
-            osAi: 'iOS (อัปเกรดเวอร์ชันล่าสุดได้) ' + ((isPro || isProMax) ? '• รองรับ Apple Intelligence + Action Button' : '• ฟีเจอร์ Dynamic Island อัจฉริยะ'),
-            connectivity: '5G, ' + ((isPro || isProMax) ? 'Wi-Fi 6E, USB-C 3 (10Gbps)' : 'Wi-Fi 6, USB-C 2.0') + ', Bluetooth 5.3, NFC',
-            buildWarranty: ((isPro || isProMax) ? 'บอดี้ไทเทเนียม (Titanium Design) น้ำหนักเบาแข็งแกร่ง' : 'อะลูมิเนียมเกรดอวกาศ + กระจกแต่งสีในเนื้อวัสดุ') + ' • กันน้ำ IP68 • ประกันศูนย์ Apple 1 ปีเต็ม'
-          };
-        }
-
-        return {
-          display: (isProMax || isPlus) ? '6.7 นิ้ว Super Retina XDR OLED คมชัดสูง True Tone' : '6.1 นิ้ว Super Retina XDR OLED คมชัดสูง True Tone',
-          chipset: is14 ? 'Apple A15 Bionic (GPU 5-Core) ประสิทธิภาพสูงประหยัดพลังงาน' : 'Apple Bionic Chip ประมวลผลเร็วลื่นไหลทุกแอป',
-          memory: 'RAM มาตรฐาน Apple • ความจุ ' + capStr,
-          rearCamera: (isPro || isProMax) ? 'กล้องหลัง 3 ตัว Pro Camera System พร้อมโหมดกลางคืนและถ่ายวิดีโอ 4K Cinematic' : 'กล้องคู่ 12MP Main + 12MP Ultra Wide พร้อม Photonic Engine & Action Mode',
-          frontCamera: '12MP TrueDepth Camera พร้อม Face ID ปลดล็อกใบหน้าปลอดภัย',
-          battery: 'แบตเตอรี่ใช้งานตลอดวัน รองรับชาร์จไว 50% ใน 30 นาที และชาร์จไร้สาย MagSafe',
-          osAi: 'ระบบปฏิบัติการ iOS ล่าสุด เสถียร ปลอดภัย อัปเดตยาวนาน',
-          connectivity: 'รองรับ 5G, Wi-Fi 6, Bluetooth 5.3, NFC',
-          buildWarranty: 'หน้าจอ Ceramic Shield • ทนน้ำทนฝุ่นระดับ IP68 • ประกันศูนย์ Apple 1 ปีเต็ม'
-        };
-      }
-
-      // 2) ตระกูล Samsung Galaxy S / Z / A Series
-      if (n.includes('s24') || n.includes('s25') || n.includes('s23') || n.includes('galaxy s') || n.includes('ultra') || n.includes('fold') || n.includes('flip')) {
-        const isUltra = n.includes('ultra');
-        const isPlus = n.includes('+') || n.includes('plus');
-        const isFold = n.includes('fold');
-        const isFlip = n.includes('flip');
-        const isS25 = n.includes('s25');
-
-        if (isFold || isFlip) {
-          return {
-            display: isFold ? 'จอหลักพับได้ 7.6 นิ้ว QXGA+ Dynamic AMOLED 2X 120Hz + จอนอก 6.3 นิ้ว 120Hz (2,600 nits)'
-                            : 'จอพับ 6.7 นิ้ว FHD+ Dynamic AMOLED 2X 120Hz + จอนอก FlexWindow 3.4 นิ้ว Super AMOLED',
-            chipset: 'Qualcomm Snapdragon 8 Gen 3 for Galaxy (4nm) ความเร็วสูงสุด 3.39GHz',
-            memory: 'RAM 12GB LPDDR5X • ความจุ ' + capStr,
-            rearCamera: isFold ? 'กล้องหลัง 3 ตัว: 50MP OIS + 12MP Ultra Wide + 10MP Telephoto (3x Optical Zoom, 30x Space Zoom)'
-                               : 'กล้องคู่ 50MP Wide OIS + 12MP Ultra Wide พร้อมโหมด FlexCam ถ่ายมุมอิสระ',
-            frontCamera: isFold ? '10MP (จอนอก) + 4MP Under Display Camera (จอใน)' : '10MP Selfie Camera (f/2.2)',
-            battery: (isFold ? '4,400 mAh ' : '4,000 mAh ') + '• ชาร์จไว 25W Super Fast Charging + Wireless Charging 15W',
-            osAi: 'Android 14 / One UI • Galaxy AI เต็มรูปแบบ (Interpreter แปลภาษาสองจอ, Circle to Search, Note Assist)',
-            connectivity: '5G, Wi-Fi 6E, Bluetooth 5.3, NFC, USB Type-C 3.2',
-            buildWarranty: 'กรอบ Armor Aluminum บานพับ Dual Rail Hinge • กันน้ำ IP48 • ประกันศูนย์ไทย 1 ปีเต็ม'
-          };
-        }
-
-        return {
-          display: isUltra ? '6.8 นิ้ว QHD+ Dynamic AMOLED 2X, LTPO 1-120Hz, กระจกลดแสงสะท้อน Corning Gorilla Armor (2,600 nits) + ปากกา S Pen ในตัว'
-                 : isPlus ? '6.7 นิ้ว QHD+ Dynamic AMOLED 2X, Adaptive 120Hz, Vision Booster (2,600 nits)'
-                 : '6.2 นิ้ว FHD+ Dynamic AMOLED 2X, Adaptive 120Hz, Vision Booster (2,600 nits)',
-          chipset: isS25 ? 'Qualcomm Snapdragon 8 Elite for Galaxy (3nm) แรงสุดขั้วสำหรับ AI'
-                 : isUltra ? 'Qualcomm Snapdragon 8 Gen 3 for Galaxy (4nm) • NPU ประมวลผล AI เร็วพิเศษ'
-                 : 'Samsung Exynos 2400 (4nm) Deca-Core 10 แกนสมอง รองรับ Ray Tracing',
-          memory: (isUltra || isPlus ? 'RAM 12GB LPDDR5X • ความจุ ' : 'RAM 8GB LPDDR5X • ความจุ ') + capStr,
-          rearCamera: isUltra
-                 ? 'กล้องระดับเรือธง 4 ตัว: 200MP Wide OIS + 50MP Periscope (5x Optical) + 10MP Telephoto (3x) + 12MP Ultra Wide • 100x Space Zoom, วิดีโอ 8K'
-                 : 'กล้องโปร 3 ตัว: 50MP Main OIS + 10MP Telephoto (3x Optical Zoom) + 12MP Ultra Wide • Super HDR & Nightography',
-          frontCamera: '12MP Dual Pixel Autofocus (f/2.2) รองรับวิดีโอ 4K 60fps',
-          battery: (isUltra ? '5,000 mAh • ชาร์จไว 45W Super Fast Charging 2.0'
-                 : isPlus ? '4,900 mAh • ชาร์จไว 45W Super Fast Charging 2.0'
-                 : '4,000 mAh • ชาร์จไว 25W Super Fast Charging') + ' + ชาร์จไร้สาย 15W & Wireless PowerShare',
-          osAi: 'Android + One UI • Galaxy AI ภาษาไทยครบชุด (Live Translate แปลสายโทรศัพท์สด, Circle to Search, Generative Photo Edit)',
-          connectivity: '5G Dual SIM, ' + (isUltra ? 'Wi-Fi 7' : 'Wi-Fi 6E') + ', Bluetooth 5.3, NFC, Samsung DeX, USB-C 3.2',
-          buildWarranty: (isUltra ? 'เฟรมไทเทเนียม (Titanium Frame) + ปากกา S Pen ในตัว' : 'เฟรม Armor Aluminum แข็งแกร่งพิเศษ') + ' • กันน้ำกันฝุ่น IP68 • ประกันศูนย์ Samsung 1 ปีเต็ม'
-        };
-      }
-
-      // 3) ตระกูล iPad / Tablet
-      if (n.includes('ipad') || n.includes('tab')) {
-        const isPro = n.includes('pro');
-        const isAir = n.includes('air');
-        return {
-          display: isPro ? 'Ultra Retina XDR Tandem OLED 120Hz ProMotion สีสันแม่นยำระดับสตูดิโอ'
-                 : isAir ? '11" / 13" Liquid Retina IPS เคลือบกันสะท้อน ขอบเขตสี P3 True Tone'
-                 : '10.9" / 11" หน้าจอความละเอียดสูง สีสันสดใส ถนอมสายตา',
-          chipset: isPro ? 'ชิป Apple M4 ประสิทธิภาพระดับคอมพิวเตอร์โปร + Neural Engine เร่งความเร็ว AI'
-                 : isAir ? 'ชิป Apple M2 (CPU 8-Core / GPU 9-Core) ทำงานกราฟิกและตัดต่อลื่นไหล'
-                 : 'ชิปประมวลผล Octa-Core ประสิทธิภาพสูง รองรับการเรียนและการทำงานมัลติทาสก์',
-          memory: 'ความจุตัวเครื่อง ' + capStr + ' • รองรับปากกาสไตลัสและคีย์บอร์ดเสริม',
-          rearCamera: 'กล้องหลัง 12MP Wide คมชัดสูง รองรับสแกนเอกสารและถ่ายวิดีโอ 4K',
-          frontCamera: 'กล้องหน้า 12MP Ultra Wide แนวนอน พร้อมฟีเจอร์จัดให้อยู่ตรงกลาง (Center Stage)',
-          battery: 'แบตเตอรี่ใช้งานต่อเนื่องสูงสุด 10 ชั่วโมง • ชาร์จผ่านพอร์ต USB Type-C',
-          osAi: 'iPadOS / Tablet OS รองรับการแบ่งหน้าจอหลายแอปพร้อมกัน',
-          connectivity: 'Wi-Fi 6E ความเร็วสูง, Bluetooth 5.3, พอร์ต USB-C ต่อจอนอกได้',
-          buildWarranty: 'บอดี้อะลูมิเนียมบางเฉียบน้ำหนักเบา • ประกันศูนย์ไทย 1 ปีเต็ม'
-        };
-      }
-
-      // 4) สมาร์ทโฟนรุ่นอื่นๆ (วิเคราะห์ตามระดับราคา Flagship / Mid-range / Entry)
-      const isFlagship = priceNum >= 28000;
-      const isMidRange = priceNum >= 10000 && priceNum < 28000;
       return {
-        display: isFlagship ? '6.7–6.8 นิ้ว LTPO AMOLED 120Hz ความละเอียดสูง สู้แสงกลางแจ้งดีเยี่ยม'
-               : isMidRange ? '6.6–6.7 นิ้ว Super AMOLED 120Hz สีสันสดใส ลื่นไหลสบายตา'
-               : '6.5–6.7 นิ้ว HD+/FHD+ 90Hz–120Hz หน้าจอกว้างดูคอนเทนต์เต็มตา',
-        chipset: isFlagship ? 'ชิปเซ็ตระดับเรือธง Octa-Core (4nm) ประมวลผล AI และเกมกราฟิกสูงลื่นไหล'
-               : isMidRange ? 'ชิปเซ็ต 5G Octa-Core (4nm/6nm) ประหยัดพลังงาน เล่นเกมและโซเชียลลื่นไหล'
-               : 'ชิปเซ็ต Octa-Core ประสิทธิภาพคุ้มค่า ใช้งานแอปธนาคารและโซเชียลครบครัน',
-        memory: (isFlagship ? 'RAM 12GB • ความจุ ' : isMidRange ? 'RAM 8GB • ความจุ ' : 'RAM 6GB/8GB • ความจุ ') + capStr,
-        rearCamera: isFlagship ? 'กล้องหลังระดับโปร 50MP OIS กันสั่น + เลนส์ Ultra Wide & Telephoto ซูมคมชัด'
-                  : isMidRange ? 'กล้องหลัง 50MP OIS กันสั่นออปติคัล + เลนส์ Ultra Wide ถ่ายสวยทั้งกลางวัน-กลางคืน'
-                  : 'กล้องหลังคู่ AI Camera 50MP โหมดบิวตี้และภาพถ่ายบุคคลคมชัด',
-        frontCamera: isFlagship ? 'กล้องหน้า 32MP/12MP รองรับวิดีโอ 4K' : 'กล้องหน้าเซลฟี่คมชัด พร้อม AI Portrait Mode',
-        battery: 'แบตเตอรี่อึด 5,000 mAh • รองรับระบบชาร์จไว ' + (isFlagship ? '45W–80W Super Fast Charge' : isMidRange ? '25W–45W Fast Charge' : '25W Fast Charge') + ' ผ่าน USB-C',
-        osAi: 'ระบบปฏิบัติการเวอร์ชันล่าสุด พร้อมฟีเจอร์ AI ช่วยแต่งภาพและประหยัดพลังงาน',
-        connectivity: (priceNum >= 8000 ? 'รองรับ 5G, ' : 'รองรับ 4G/5G, ') + 'Wi-Fi Dual-Band, Bluetooth 5.3, พอร์ต USB Type-C, สแกนลายนิ้วมือ/ใบหน้า',
-        buildWarranty: (isFlagship ? 'วัสดุเกรดพรีเมียม กันน้ำกันฝุ่น IP68' : 'ดีไซน์บางเฉียบ ทนทานละอองน้ำ IP54/IP67') + ' • สินค้าของแท้ประกันศูนย์ไทย 1 ปีเต็ม'
-      };
-      };
-
-      const fb = inferFallback();
-      return {
-        display: pickSheetCol(['Display', 'Screen']) || fb.display,
-        chipset: pickSheetCol(['Processor', 'CPU', 'Chipset']) || fb.chipset,
-        memory: pickSheetCol(['RAM']) || fb.memory,
-        rearCamera: pickSheetCol(['Rear Camera', 'Camera']) || fb.rearCamera,
-        frontCamera: pickSheetCol(['Front Camera']) || fb.frontCamera,
-        battery: pickSheetCol(['Battery']) || fb.battery,
-        osAi: pickSheetCol(['OS']) || fb.osAi,
-        connectivity: pickSheetCol(['Connectivity']) || fb.connectivity,
-        buildWarranty: pickSheetCol(['Warranty']) || fb.buildWarranty
+        display: pick('Display', 'Screen'), chipset: pick('Processor', 'CPU', 'Chipset'), memory: pick('RAM'),
+        rearCamera: pick('Rear Camera', 'Camera'), frontCamera: pick('Front Camera'), battery: pick('Battery'),
+        osAi: pick('OS'), connectivity: pick('Connectivity'), buildWarranty: pick('Warranty')
       };
     },
 
@@ -1148,7 +981,8 @@ window.app.pos = {
         { key: 'osAi', icon: 'fa-wand-magic-sparkles', label: 'ระบบปฏิบัติการ & AI' },
         { key: 'connectivity', icon: 'fa-wifi', label: 'การเชื่อมต่อ & พอร์ต' },
         { key: 'buildWarranty', icon: 'fa-shield-halved', label: 'วัสดุ / กันน้ำ / ประกัน' }
-      ];
+      ].filter(sr => specsList.some(sp => sp[sr.key])); // หัวข้อที่ไม่มีรุ่นไหนมีข้อมูลไม่ต้องแสดง
+      if (!specRows.length) html += '<tr><td colspan="' + (resolved.length + 1) + '" class="p-3 text-slate-500">ยังไม่มีข้อมูลสเปคของรุ่นที่เลือก</td></tr>';
 
       specRows.forEach(sr => {
         const vals = specsList.map(sp => (sp[sr.key] || '-').toString().trim());
@@ -1221,10 +1055,8 @@ window.app.pos = {
         lines.push((i + 1) + ') ' + window.app.titleCaseName(item.dispName) + ' (' + window.app.titleCaseName(v.Capacity || '-') + ')');
         lines.push('   💰 ราคาพิเศษ: ฿' + pr.toLocaleString('en-US', window.app.MONEY) + (pr >= 3000 ? ' (ผ่อน 0% 10 เดือน เพียง ฿' + Math.ceil(pr / 10).toLocaleString('en-US', window.app.MONEY) + '/ด.)' : ''));
         lines.push('   🎁 ของแถม: ฟรี ' + gInfo.total + ' รายการ');
-        lines.push('   📱 หน้าจอ: ' + sp.display);
-        lines.push('   🚀 ชิปเซ็ต: ' + sp.chipset);
-        lines.push('   📸 กล้องหลัง: ' + sp.rearCamera);
-        lines.push('   🔋 แบตเตอรี่: ' + sp.battery);
+        [['📱 หน้าจอ', sp.display], ['🚀 ชิปเซ็ต', sp.chipset], ['📸 กล้องหลัง', sp.rearCamera], ['🔋 แบตเตอรี่', sp.battery]]
+          .forEach(x => { if (x[1]) lines.push('   ' + x[0] + ': ' + x[1]); });
         lines.push('----------------------------------------');
       });
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1698,8 +1530,8 @@ window.app.pos = {
     },
     // อายุสินค้าเป็นวันนับจาก Launch Date (yyyy-MM-dd เวลาไทย); null = ไม่มีวันที่ — ค่าติดลบ = ยังไม่ถึงวันวางขาย (ถือเป็นของใหม่ เหมาะกับ Pre Booking)
     launchAgeDays_: function(p) {
-      const s = String((p && p['Launch Date']) || '').trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+      const s = window.app.grid.isoDate(p && p['Launch Date']); // พิมพ์ในชีตเป็น วัน/เดือน/ปี ก็อ่านได้
+      if (!s) return null;
       const t = Date.parse(s + 'T00:00:00+07:00');
       return isNaN(t) ? null : (Date.now() - t) / 864e5;
     },
@@ -2728,7 +2560,7 @@ window.app.pos = {
           '<button type="button" onclick="window.app.pos.openTradeInStandalone(\'' + escJs(prod.SKU) + '\')"><i class="fas fa-retweet"></i> คำนวณเก่าแลกใหม่</button>'
           + '<button type="button" onclick="window.app.hideModal(\'addToCartModal\'); window.app.pos.addCompareFromSelect(\'' + escJs(cKey) + '\');"><i class="fas fa-scale-balanced"></i> เทียบสเปคกับรุ่นอื่น</button>');
 
-        // แท็บสเปค: ทุกหัวข้อที่มีข้อมูล (ค่าจากคอลัมน์สเปคในชีต Products; ช่องที่ว่างใช้ค่าประมาณตามรุ่นจาก getDeviceSpecs)
+        // แท็บสเปค: ทุกหัวข้อที่มีข้อมูล (ค่าจากคอลัมน์สเปคในชีต Products)
         const sp = isGiftProd ? {} : this.getDeviceSpecs({ variant: prod, variants: this.currentGroupProducts || [prod] });
         const specRows = [['หน้าจอ', sp.display], ['ชิปเซ็ต', sp.chipset], ['หน่วยความจำ', sp.memory], ['กล้องหลัง', sp.rearCamera], ['กล้องหน้า', sp.frontCamera], ['แบตเตอรี่', sp.battery], ['ระบบปฏิบัติการ', sp.osAi], ['การเชื่อมต่อ', sp.connectivity], ['การรับประกัน', sp.warranty]]
           .filter(r => r[1] && String(r[1]).trim() !== '' && String(r[1]).trim() !== '-');
@@ -3247,13 +3079,11 @@ window.app.pos = {
         }
     },
     updateTotal: function() {
-      let s = 0; this.cartData.forEach(i=>{ let price = parseFloat((i.Price||'0').toString().replace(/[^\d.\-]/g,'')); s += (isNaN(price)?0:price) * i.qty; });
-      
-      let d = 0;
-      this.getPromoDiscounts().forEach(x => { d += x.value; });
-      
-      let autoDiscount = this.checkAutoPromotions();
-      this.cartAutoDiscount = autoDiscount;
+      const s = this.getCartSubtotal();
+      this.cartAutoDiscount = this.checkAutoPromotions();
+      const list = this.capDiscounts(), sum = auto => list.reduce((n, x) => n + (!!x.auto === auto ? x.value : 0), 0);
+      const d = sum(false), autoDiscount = sum(true), autoEl = document.getElementById('cartAutoDiscountDisplay');
+      if (autoEl && this.cartAutoDiscount > 0) autoEl.innerText = '-฿' + autoDiscount.toLocaleString('en-US', window.app.MONEY);
       
       let t = s - d - autoDiscount;
       const finalTot = (t>0?t:0).toLocaleString('en-US', window.app.MONEY);
@@ -3347,9 +3177,7 @@ window.app.pos = {
       });
       html += '</ul><dl class="co-tot"><div><dt>ยอดรวมก่อนลด</dt><dd class="tabular-nums">฿' + sub.toLocaleString('en-US', window.app.MONEY) + '</dd></div>';
       let disc = 0;
-      this.getPromoDiscounts().forEach(x => { if (x.value > 0) { disc += x.value; html += '<div class="co-disc"><dt>' + esc(x.name) + '</dt><dd class="tabular-nums">-฿' + x.value.toLocaleString('en-US', window.app.MONEY) + '</dd></div>'; } });
-      const auto = this.cartAutoDiscount || 0;
-      if (auto > 0) { disc += auto; html += '<div class="co-disc"><dt>ส่วนลดพิเศษ (Auto Bundle)</dt><dd class="tabular-nums">-฿' + auto.toLocaleString('en-US', window.app.MONEY) + '</dd></div>'; }
+      this.capDiscounts().forEach(x => { disc += x.value; html += '<div class="co-disc"><dt>' + (x.auto ? 'ส่วนลดพิเศษ (Auto Bundle)' : esc(x.name)) + '</dt><dd class="tabular-nums">-฿' + x.value.toLocaleString('en-US', window.app.MONEY) + '</dd></div>'; });
       const total = Math.max(0, sub - disc);
       html += '<div class="co-grand"><dt>ยอดสุทธิ</dt><dd class="tabular-nums">฿' + total.toLocaleString('en-US', window.app.MONEY) + '</dd></div></dl>';
       return { html: html, total: total };
@@ -3439,15 +3267,9 @@ window.app.pos = {
       const consentEl = document.getElementById('coConsent');
       if (consentEl && !consentEl.checked) { consentEl.focus(); return window.app.toast('กรุณาติ๊กยืนยันว่าลูกค้ารับทราบเงื่อนไขการจองและนโยบายความเป็นส่วนตัว', 'warning'); }
 
-      // ส่วนลดมาจาก getPromoDiscounts ที่เดียว (รองรับโปร Percent) — ชื่อที่ส่ง backend เป็น Promo Name เพียวๆ เพื่อให้ validate ตรงชีตได้
-      const discountsList = this.getPromoDiscounts();
-      let totalDiscountVal = 0;
-      discountsList.forEach(x => { totalDiscountVal += x.value; });
-      
-      if (this.cartAutoDiscount > 0) {
-        discountsList.push({ name: 'ส่วนลดพิเศษ (Auto Bundle ' + (this.autoDiscountDesc || '') + ')', value: this.cartAutoDiscount });
-        totalDiscountVal += this.cartAutoDiscount;
-      }
+      // ชื่อที่ส่งไป server เป็น Promo Name เพียวๆ เพื่อให้ validate ตรงกับชีตได้
+      const discountsList = this.capDiscounts().map(x => ({ name: x.name, value: x.value }));
+      const totalDiscountVal = discountsList.reduce((n, x) => n + x.value, 0);
       
       const ints=[]; document.querySelectorAll('#dynamicInterests input[type="checkbox"]:checked').forEach(e=>ints.push(e.value));
 
@@ -3521,7 +3343,14 @@ window.app.pos = {
                     if(newGlobal && newGlobal.status === 'success') window.app.globalData = newGlobal;
                     window.app.pos.filter();
                   } catch(refreshErr) { console.warn('รีเฟรชข้อมูลหลังบันทึกออเดอร์ไม่สำเร็จ (สต๊อกบนการ์ดอาจยังเป็นค่าเก่า):', refreshErr); }
-               } else { window.app.alertError('ระบบขัดข้อง', res ? res.message : 'Error'); }
+               } else if (res && res.code === 'CART_CHANGED') {
+                  // ยังไม่มีการบันทึก: โหลดข้อมูลสินค้าใหม่ ปรับราคาในตะกร้า แล้วให้ตรวจยอดก่อนยืนยันอีกครั้ง — หน้าจองและข้อมูลที่กรอกไว้ยังอยู่
+                  const pos = window.app.pos;
+                  await window.app.refreshGlobalData();
+                  pos.syncCart(); pos.renderCart(); pos.updateTotal(); pos.renderCheckoutSummary(); pos.filter();
+                  window.app.hideLoading();
+                  window.app.alertError('กรุณาตรวจตะกร้าอีกครั้ง', res.message + ((res.changes || []).length ? ' ระบบปรับยอดให้แล้ว กรุณาแจ้งลูกค้าก่อนกดยืนยันอีกครั้ง' : ''), 'warning');
+               } else { window.app.alertError('บันทึกใบจองไม่สำเร็จ', (res && res.message) || 'กรุณาลองใหม่อีกครั้ง'); }
              } catch(e) {
                // timeout ≠ บันทึกไม่สำเร็จ — ออเดอร์อาจเข้าแล้ว (idempotency key กันซ้ำอยู่) อย่าให้ผู้ใช้รีบคีย์ใหม่ทันที
                if (e && e.isTimeout) Swal.fire('การเชื่อมต่อช้า', 'กรุณาตรวจสอบหน้ารายการจองก่อนคีย์ซ้ำ — หากออเดอร์ยังไม่เข้า กดยืนยันอีกครั้งได้ (ระบบกันบันทึกซ้ำให้)', 'warning');
@@ -3765,10 +3594,9 @@ window.app.pos = {
           brandGifts: c.brandGifts || [],
           channelGifts: c.channelGifts || []
         }));
-        const pList = this.getPromoDiscounts();
+        const pList = this.capDiscounts();
         pList.forEach(p => { promoDiscount += p.value; });
-        if (this.cartAutoDiscount > 0) promoDiscount += this.cartAutoDiscount;
-        promoLabel = pList.map(p => p.name).join(' + ');
+        promoLabel = pList.filter(p => !p.auto).map(p => p.name).join(' + ');
       }
 
       const subtotal = items.reduce((s, it) => s + (it.price * it.qty), 0);
@@ -3958,7 +3786,7 @@ window.app.pos = {
                   </div>
 
                   <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-1 text-xs">
-                    <div class="text-[11px] text-slate-500 font-bold">สาขารับเครื่อง: <strong class="text-slate-800">${esc(o.branch)} (${esc(o.channel)})</strong> • วันที่จอง: ${esc(o.timestamp)}</div>
+                    <div class="text-[11px] text-slate-500 font-bold">สาขารับเครื่อง: <strong class="text-slate-800">${esc(o.branch)} (${esc(o.channel)})</strong> • วันที่จอง: ${esc(window.app.fmtTime(o.timestamp))}</div>
                     <div class="pt-1 font-bold text-slate-800">
                       ${o.items.map(it => `<div>📱 ${window.app.pn(it.name)} x${it.qty} <span class="text-[#E11D48]">(฿${it.net.toLocaleString('en-US', window.app.MONEY)})</span></div>`).join('')}
                     </div>

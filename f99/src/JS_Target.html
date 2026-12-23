@@ -95,7 +95,7 @@ window.app.target = {
           if (window.app.isOrderCancelled(o) || !o.Timestamp) return false;
           if (this.campaign !== 'ALL' && (o.Campaign || '').toString().trim() !== this.campaign) return false;
           // นอกช่วงเวลาการจอง (ReserveStart/ReserveEnd) — ตัดออก ไม่งั้นยอดจองรวมออเดอร์เก่าข้ามแคมเปญทั้งหมด (Orders sheet ไม่เคยถูกล้าง)
-          const tsObj = new Date(o.Timestamp);
+          const tsObj = window.app.savedTime(o.Timestamp);
           if (isNaN(tsObj)) return false;
           const d = toDateKey(tsObj);
           return d >= startKey && d <= endKey;

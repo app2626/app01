@@ -137,8 +137,7 @@ function tidySheets_(payload, secureUser, ss) {
     const sheets = ss.getSheets();
     return { status: 'success', dryRun: true, changes: show(sheetTidyPlan_(ss, sheets)), issues: sheetIssues_(ss, sheets) };
   }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  const lock = writeLock_(30000);
   try {
     const done = [], failed = [];
     sheetTidyPlan_(ss, ss.getSheets()).forEach(s => {

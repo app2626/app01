@@ -17,11 +17,58 @@ function sanitizeSheetText_(value) {
   return s;
 }
 
+// ===== ล็อกและเวลา (2026-12-24) =====
+var LOCK_BUSY_MSG_ = "มีผู้ใช้งานพร้อมกันหลายคน ระบบยังบันทึกให้ไม่ได้ กรุณารอสักครู่แล้วกดใหม่ (ยังไม่มีการบันทึก)";
+
+// ขอล็อกก่อนเขียนชีต — ทุกฟังก์ชันที่บันทึกข้อมูลเรียกตัวนี้แทน LockService ตรงๆ (รอไม่ไหว = ข้อความไทย)
+// releaseLock() เขียนข้อมูลที่ค้างลงชีตให้เสร็จก่อนปล่อยล็อก (flush) — ไม่งั้นคนที่ต่อคิวอยู่อาจอ่านสต็อก/เลขใบจองเก่า
+function writeLock_(waitMs) {
+  const lock = LockService.getScriptLock();
+  try { lock.waitLock(waitMs || 10000); } catch (e) { throw new Error(LOCK_BUSY_MSG_); }
+  return { releaseLock: () => { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } } };
+}
+
+// ข้อความ error ที่ส่งให้หน้าเว็บ (ตัดคำว่า "Error:" ที่ JavaScript เติมให้)
+function errMsg_(e) { return e.toString().replace(/^Error:\s*/, ''); }
+
+// เวลาที่บันทึกลงชีต: ข้อความ ปี-เดือน-วัน ชั่วโมง:นาที:วินาที (เวลาไทย) เขียนลงเซลล์ข้อความเท่านั้น
+// เดิมเขียนแบบ เดือน/วัน/ปี ชีตภาษาไทยจึงอ่านวันที่ 1-12 เป็น วัน/เดือน/ปี และเก็บเป็นวันที่ผิด
+function nowText_() { return Utilities.formatDate(new Date(), "GMT+7", "yyyy-MM-dd HH:mm:ss"); }
+
+// เวลาที่บันทึกไว้ → มิลลิวินาที (อ่านไม่ได้ = NaN): แบบใหม่ ปี-เดือน-วัน, แบบเก่า เดือน/วัน/ปี (กติกาเดียวกับ window.app.savedTime ฝั่ง client)
+// ส่งข้อความที่ชีตแสดง (getDisplayValues) เท่านั้น — เซลล์เก่าที่ชีตแปลงเป็นวันที่ไปแล้ว ค่าข้างในสลับวันกับเดือน แต่ข้อความยังเรียงแบบเดิม
+function savedTimeMs_(text) {
+  const m = /^'?(\d{1,4})[-\/](\d{1,2})[-\/](\d{1,4})(?:,?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)?)?/i.exec(cellText_(text));
+  if (!m) return NaN;
+  const iso = m[1].length === 4, y = Number(iso ? m[1] : m[3]), mo = Number(iso ? m[2] : m[1]), d = Number(iso ? m[3] : m[2]);
+  if (y < 1000 || mo < 1 || mo > 12 || d < 1 || d > 31) return NaN;
+  let h = Number(m[4] || 0);
+  if (/pm/i.test(m[7] || '') && h < 12) h += 12;
+  if (/am/i.test(m[7] || '') && h === 12) h = 0;
+  return Date.UTC(y, mo - 1, d, h - 7, Number(m[5] || 0), Number(m[6] || 0));
+}
+
+// ขยายแผ่นชีตให้พอกับแถว/คอลัมน์ที่จะเขียน (แผ่นที่เคยถูกลบแถวอาจเหลือที่ว่างไม่กี่แถว)
+function growSheet_(sheet, rows, cols) {
+  const r = sheet.getMaxRows(), c = sheet.getMaxColumns();
+  if (rows > r) sheet.insertRowsAfter(r, rows - r);
+  if (cols && cols > c) sheet.insertColumnsAfter(c, cols - c);
+}
+
+// ประวัติสต็อก: ทุกจุดที่ตัด/คืนสต็อกเขียนผ่านตัวนี้ — Timestamp (คอลัมน์ 2) และ SKU (คอลัมน์ 3) เป็นเซลล์ข้อความ
+function appendInventoryLog_(sheet, rows) {
+  if (!rows.length) return;
+  const start = sheet.getLastRow() + 1;
+  growSheet_(sheet, start + rows.length - 1);
+  [1, 2].forEach(ci => skuAsText_(sheet, rows, start, ci));
+  sheet.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+}
+
 function logAudit_(user, action, details) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName("AuditLog");
   // user/action/details อาจมีข้อความจากผู้ใช้ (username ที่พิมพ์ตอน login, ชื่อ/ID ที่บันทึก) — กันขึ้นต้นด้วย = + - @ กลายเป็นสูตร
-  if(sheet) sheet.appendRow([generateId_('LOG'), new Date().toLocaleString("en-US", {timeZone: "Asia/Bangkok"}), sanitizeSheetText_(user), sanitizeSheetText_(action), sanitizeSheetText_(details)]);
+  if(sheet) sheet.appendRow([generateId_('LOG'), "'" + nowText_(), sanitizeSheetText_(user), sanitizeSheetText_(action), sanitizeSheetText_(details)]);
 }
 
 function cellText_(v) { return (v === null || v === undefined ? '' : v).toString().trim(); }

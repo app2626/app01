@@ -208,7 +208,7 @@ window.app.bookingSummary = {
         modelVariantTotals[model][variant] = (modelVariantTotals[model][variant] || 0) + qty;
 
         if (o.Timestamp) {
-          const d = new Date(o.Timestamp);
+          const d = window.app.savedTime(o.Timestamp);
           if (!isNaN(d.getTime())) {
             const dateKey = toLocalKey(d);
             dateDisplay[dateKey] = formatDisplay(d);

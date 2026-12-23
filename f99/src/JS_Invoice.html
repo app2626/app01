@@ -330,7 +330,7 @@ window.app.invoice = {
            const n = document.getElementById('invStampName');
            if(n) n.innerText = row['Approved By'] || '';
            const dt = document.getElementById('invStampDate');
-           if(dt) dt.innerText = row['Approved At'] ? ('· ' + row['Approved At']) : '';
+           if(dt) dt.innerText = row['Approved At'] ? ('· ' + window.app.fmtTime(row['Approved At'])) : '';
            const img = document.getElementById('invStampImg');
            const sig = (window.app.globalData.settings || {}).ApproverSignatureUrl;
            if(img) {

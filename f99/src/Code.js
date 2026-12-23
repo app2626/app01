@@ -134,16 +134,12 @@ function apiHandlerInner_(action, payload, userToken) {
         if (payload.tableName === 'AutoPromotions' && secureUser.Role === 'Admin' && migrateStatusColumn_(ss.getSheetByName('AutoPromotions'), 'Status') > 0) clearTableCache_('AutoPromotions');
         // GiftMappings: Admin เปิดหน้านี้ครั้งแรกหลังอัปเดต → จัดคอลัมน์ชุดที่ 2/3 ให้อยู่ถัดจาก Channel Gifts (idempotent)
         if (payload.tableName === 'GiftMappings' && secureUser.Role === 'Admin') {
-          const gLock = LockService.getScriptLock();
-          gLock.waitLock(10000);
+          const gLock = writeLock_();
           try { ensureGiftSetColumns_(ss); } finally { gLock.releaseLock(); }
         }
         if (payload.tableName === 'Coupons') {
           if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
           ensureCouponsSheet_(ss);
-        }
-        if (payload.tableName === 'Products') {
-          ensureProductSpecColumns_(ss);
         }
         let tableData = getTableDataAsJson_(ss.getSheetByName(payload.tableName), secureUser.Role === 'Admin');
         if ((payload.tableName === 'Orders' || payload.tableName === 'InventoryLog') && secureUser.Role === 'Sales') {
@@ -211,6 +207,6 @@ function apiHandlerInner_(action, payload, userToken) {
       default: throw new Error("Invalid API Action");
     }
   } catch (error) {
-    return { status: 'error', message: error.toString() };
+    return { status: 'error', message: errMsg_(error) };
   }
 }

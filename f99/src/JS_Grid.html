@@ -638,9 +638,16 @@ window.app.grid = {
             inp = '<input type="text" class="' + inputClass + ' bg-slate-100" id="field_' + c.key + '" value="' + escVal + '" readonly>';
           } else {
             inp='<select class="'+inputClass+'" id="field_' + c.key + '" onchange="window.app.grid.onProductChange(this)" ' + dis + '>';
-            window.app.globalData.products.forEach(p=>{ 
-              if(p.Status==='เปิด'||val===p['Product Name']) inp+='<option value="' + window.app.esc(p['Product Name']) + '" data-sku="' + window.app.esc(p.SKU) + '" data-price="' + parseFloat((p.Price||0).toString().replace(/,/g,'')) + '" ' + (val===p['Product Name']?'selected':'') + '>' + window.app.esc(p['Product Name']) + ' (SKU: ' + window.app.esc(p.SKU) + ')</option>';
-            }); 
+            // เลือกตาม SKU ของแถว (ชื่อสินค้าซ้ำกันได้หลายความจุ); สินค้าที่ถูกลบไปแล้วคงไว้เป็นตัวเลือก "(ค่าเดิม)" ไม่งั้นช่องนี้จะกลายเป็นสินค้าตัวแรก
+            // ราคาที่ใส่ให้เมื่อเลือก: สินค้าเดิม = ราคาที่จองไว้, ของแถม = 0 เสมอ, สินค้าอื่น = ราคาปัจจุบัน
+            const esc = window.app.esc, curSku = String((data && data.SKU) || ''), prods = window.app.globalData.products || [];
+            const money = v => parseFloat(String(v || 0).replace(/,/g, '')) || 0, booked = money(data && data['Unit Price']);
+            const opt = (name, sku, price, on, tail) => '<option value="' + esc(name) + '" data-sku="' + esc(sku) + '" data-price="' + price + '"' + (on ? ' selected' : '') + '>' + esc(name) + tail + '</option>';
+            if (curSku && !prods.some(p => String(p.SKU) === curSku)) inp += opt(val, curSku, booked, true, ' (ค่าเดิม)');
+            prods.forEach(p => {
+              const cur = String(p.SKU) === curSku;
+              if (p.Status === 'เปิด' || cur) inp += opt(p['Product Name'], p.SKU, cur ? booked : (/ของแถม/.test(p.Category || '') ? 0 : money(p.Price)), cur, ' (SKU: ' + esc(p.SKU) + ')');
+            });
             inp+='</select>';
           }
         }

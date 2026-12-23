@@ -109,7 +109,7 @@ window.app.analytics = {
 
           let qty = parseInt(String(o.Qty || 0).replace(/,/g,''), 10);
           if(isNaN(qty)) qty = 0;
-          let tsObj = new Date(o.Timestamp);
+          let tsObj = window.app.savedTime(o.Timestamp);
           if (isNaN(tsObj)) return;
           let d = toDateKey(tsObj);
           if (d < startKey || d > endKey) return; // นอกช่วงการจอง — ตัดออกทั้ง KPI และกราฟให้ตรงกัน

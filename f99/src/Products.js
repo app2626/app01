@@ -12,6 +12,16 @@ function launchDateClean_(v) {
   return s;
 }
 
+// วันเปิดตัวที่เก็บอยู่ในเซลล์ → yyyy-MM-dd; พิมพ์ในชีตเป็น วัน/เดือน/ปี (ค.ศ. หรือ พ.ศ.) ก็อ่านได้ (กติกาเดียวกับ grid.isoDate ฝั่ง client)
+function storedLaunchDate_(cell) {
+  const iso = bannerDateStr_(cell);
+  if (iso) return iso;
+  const m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(cellText_(cell));
+  if (!m) return '';
+  const y = Number(m[3]), s = (y > 2400 ? y - 543 : y) + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return bannerDateValid_(s) ? s : '';
+}
+
 // เขียนแถวสินค้าใหม่ต่อท้ายชีต Products — บังคับคอลัมน์ Launch Date เป็นข้อความก่อน (กัน Sheets แปลงเป็น Date)
 function writeProductRows_(sheet, headers, newRows) {
   const startRow = sheet.getLastRow() + 1;
@@ -21,154 +31,16 @@ function writeProductRows_(sheet, headers, newRows) {
   sheet.getRange(startRow, 1, newRows.length, headers.length).setValues(newRows);
 }
 
-// ดึงสเปคเริ่มต้นอัตโนมัติตามชื่อรุ่น/หมวดหมู่ สำหรับเติมลงชีต Products กรณีแถวเดิมยังไม่มีข้อมูลสเปค
-function inferDefaultProductSpecs_(rowObj) {
-  const m = [rowObj['Marketing Model'], rowObj['Model'], rowObj['Product Name'], rowObj['Product Group']].filter(Boolean).join(' ');
-  const ml = m.toLowerCase();
-  const cat = (rowObj['Category'] || 'โมบาย').toString().trim();
-
-  if (cat === 'ของแถมแบรนด์' || cat === 'ของแถมช่องทาง') {
-    return {
-      "Display": "", "Processor": "", "RAM": "", "Rear Camera": "", "Front Camera": "",
-      "Battery": "", "OS": "", "Connectivity": "", "Warranty": ""
-    };
-  }
-
-  let spec = {
-    "Display": "6.7\" FHD+ AMOLED 120Hz",
-    "Processor": "Octa-Core 5G Flagship Processor (4nm)",
-    "RAM": "8GB / 12GB LPDDR5X",
-    "Rear Camera": "50MP OIS Main + 12MP Ultra-Wide + Telephoto",
-    "Front Camera": "12MP Auto-Focus",
-    "Battery": "5,000 mAh (รองรับ Fast Charge)",
-    "OS": "Android 14 / iOS",
-    "Connectivity": "5G / Wi-Fi 6E / Bluetooth 5.3 / NFC",
-    "Warranty": "ประกันศูนย์ไทย 1 ปี"
-  };
-
-  if (ml.indexOf('s25 ultra') !== -1 || ml.indexOf('s24 ultra') !== -1) {
-    spec["Display"] = "6.8\" Dynamic AMOLED 2X 120Hz (QHD+ 2600 nits)";
-    spec["Processor"] = ml.indexOf('s25') !== -1 ? "Snapdragon 8 Elite for Galaxy (3nm)" : "Snapdragon 8 Gen 3 for Galaxy (4nm)";
-    spec["RAM"] = "12GB LPDDR5X";
-    spec["Rear Camera"] = "200MP OIS + 50MP Periscope (5x) + 10MP (3x) + 12MP UW";
-    spec["Front Camera"] = "12MP Dual Pixel AF (4K 60fps)";
-    spec["Battery"] = "5,000 mAh (Super Fast Charging 2.0 45W / Wireless 15W)";
-    spec["OS"] = "Android 14 (One UI 6.1 พร้อม Galaxy AI)";
-    spec["Connectivity"] = "5G / Wi-Fi 7 / Bluetooth 5.3 / UWB / S-Pen ในตัว";
-    spec["Warranty"] = "ศูนย์ไทย 1 ปี + Samsung Care+ (ตามเงื่อนไขโปรฯ)";
-  } else if (ml.indexOf('s24+') !== -1 || ml.indexOf('s24 plus') !== -1) {
-    spec["Display"] = "6.7\" Dynamic AMOLED 2X 120Hz (QHD+)";
-    spec["Processor"] = "Exynos 2400 for Galaxy (4nm)";
-    spec["RAM"] = "12GB LPDDR5X";
-    spec["Rear Camera"] = "50MP OIS + 10MP Telephoto (3x) + 12MP Ultra-Wide";
-    spec["Front Camera"] = "12MP Dual Pixel AF";
-    spec["Battery"] = "4,900 mAh (Fast Charge 45W)";
-    spec["OS"] = "Android 14 (One UI 6.1 พร้อม Galaxy AI)";
-    spec["Connectivity"] = "5G / Wi-Fi 6E / Bluetooth 5.3 / NFC";
-  } else if (ml.indexOf('s24') !== -1) {
-    spec["Display"] = "6.2\" Dynamic AMOLED 2X 120Hz (FHD+)";
-    spec["Processor"] = "Exynos 2400 for Galaxy (4nm)";
-    spec["RAM"] = "8GB LPDDR5X";
-    spec["Rear Camera"] = "50MP OIS + 10MP Telephoto (3x) + 12MP Ultra-Wide";
-    spec["Front Camera"] = "12MP Dual Pixel AF";
-    spec["Battery"] = "4,000 mAh (Fast Charge 25W)";
-    spec["OS"] = "Android 14 (One UI 6.1 พร้อม Galaxy AI)";
-    spec["Connectivity"] = "5G / Wi-Fi 6E / Bluetooth 5.3 / NFC";
-  } else if (ml.indexOf('z fold') !== -1 || ml.indexOf('fold 6') !== -1 || ml.indexOf('fold6') !== -1) {
-    spec["Display"] = "7.6\" QXGA+ Dynamic AMOLED 2X 120Hz + จอนอก 6.3\"";
-    spec["Processor"] = "Snapdragon 8 Gen 3 for Galaxy (4nm)";
-    spec["RAM"] = "12GB LPDDR5X";
-    spec["Rear Camera"] = "50MP OIS + 10MP Telephoto (3x) + 12MP Ultra-Wide";
-    spec["Front Camera"] = "10MP (Cover) + 4MP Under Display (Main)";
-    spec["Battery"] = "4,400 mAh (Fast Charge 25W / Wireless 15W)";
-    spec["OS"] = "Android 14 (One UI 6.1.1 พร้อม Galaxy AI)";
-    spec["Connectivity"] = "5G / Wi-Fi 6E / Bluetooth 5.3 / รองรับ S-Pen Fold Edition";
-  } else if (ml.indexOf('z flip') !== -1 || ml.indexOf('flip 6') !== -1 || ml.indexOf('flip6') !== -1) {
-    spec["Display"] = "6.7\" FHD+ Dynamic AMOLED 2X 120Hz + จอนอก FlexWindow 3.4\"";
-    spec["Processor"] = "Snapdragon 8 Gen 3 for Galaxy (4nm)";
-    spec["RAM"] = "12GB LPDDR5X";
-    spec["Rear Camera"] = "50MP Dual Pixel OIS + 12MP Ultra-Wide";
-    spec["Front Camera"] = "10MP FlexCam Auto-Zoom";
-    spec["Battery"] = "4,000 mAh (Fast Charge 25W / Wireless 15W)";
-    spec["OS"] = "Android 14 (One UI 6.1.1 พร้อม Galaxy AI)";
-    spec["Connectivity"] = "5G / Wi-Fi 6E / Bluetooth 5.3 / NFC";
-  } else if (ml.indexOf('16 pro max') !== -1 || ml.indexOf('15 pro max') !== -1) {
-    const is16 = ml.indexOf('16') !== -1;
-    spec["Display"] = (is16 ? "6.9\"" : "6.7\"") + " Super Retina XDR OLED ProMotion 120Hz";
-    spec["Processor"] = is16 ? "Apple A18 Pro (3nm รุ่นที่ 2)" : "Apple A17 Pro (3nm)";
-    spec["RAM"] = "8GB Unified Memory (รองรับ Apple Intelligence)";
-    spec["Rear Camera"] = is16 ? "48MP Fusion + 48MP Ultra-Wide + 12MP 5x Tetraprism" : "48MP Main OIS + 12MP Ultra-Wide + 12MP 5x Telephoto";
-    spec["Front Camera"] = "12MP TrueDepth Camera (4K Dolby Vision)";
-    spec["Battery"] = (is16 ? "4,685 mAh" : "4,422 mAh") + " (USB-C PD Fast Charge / MagSafe 25W)";
-    spec["OS"] = is16 ? "iOS 18 (รองรับ Apple Intelligence)" : "iOS 17 (อัปเกรด iOS 18 ได้)";
-    spec["Connectivity"] = "5G / Wi-Fi 7 / Bluetooth 5.3 / USB-C 3.2 (10Gbps)";
-    spec["Warranty"] = "ศูนย์ไทย 1 ปี (Apple ประเทศไทย)";
-  } else if (ml.indexOf('16 pro') !== -1 || ml.indexOf('15 pro') !== -1) {
-    const is16p = ml.indexOf('16') !== -1;
-    spec["Display"] = (is16p ? "6.3\"" : "6.1\"") + " Super Retina XDR OLED ProMotion 120Hz";
-    spec["Processor"] = is16p ? "Apple A18 Pro (3nm)" : "Apple A17 Pro (3nm)";
-    spec["RAM"] = "8GB Unified Memory";
-    spec["Rear Camera"] = "48MP Main + Ultra-Wide + Telephoto Optical Zoom";
-    spec["Front Camera"] = "12MP TrueDepth Camera";
-    spec["Battery"] = "แบตเตอรี่ใช้งานตลอดวัน (รองรับ MagSafe / USB-C PD)";
-    spec["OS"] = is16p ? "iOS 18" : "iOS 17 / iOS 18";
-    spec["Connectivity"] = "5G / Wi-Fi 6E-7 / Bluetooth 5.3 / USB-C 3.2";
-    spec["Warranty"] = "ศูนย์ไทย 1 ปี (Apple ประเทศไทย)";
-  } else if (ml.indexOf('iphone 16') !== -1 || ml.indexOf('iphone 15') !== -1 || ml.indexOf('15 plus') !== -1 || ml.indexOf('16 plus') !== -1) {
-    const isPlus = ml.indexOf('plus') !== -1;
-    const is16b = ml.indexOf('16') !== -1;
-    spec["Display"] = (isPlus ? "6.7\"" : "6.1\"") + " Super Retina XDR OLED (Dynamic Island)";
-    spec["Processor"] = is16b ? "Apple A18 (3nm)" : "Apple A16 Bionic (4nm)";
-    spec["RAM"] = is16b ? "8GB" : "6GB";
-    spec["Rear Camera"] = "48MP Main (2x Optical-Quality Telephoto) + 12MP Ultra-Wide";
-    spec["Front Camera"] = "12MP TrueDepth Camera";
-    spec["Battery"] = (isPlus ? "4,383 mAh" : "3,349 mAh") + " (USB-C Fast Charge / MagSafe 15W)";
-    spec["OS"] = is16b ? "iOS 18" : "iOS 17";
-    spec["Connectivity"] = "5G / Wi-Fi 6E / Bluetooth 5.3 / USB-C";
-    spec["Warranty"] = "ศูนย์ไทย 1 ปี (Apple ประเทศไทย)";
-  } else if (cat === 'แท็บเล็ต' || ml.indexOf('ipad') !== -1 || ml.indexOf('tab') !== -1) {
-    const isIpad = ml.indexOf('ipad') !== -1;
-    spec["Display"] = isIpad ? "11\" / 13\" Liquid Retina XDR / Tandem OLED" : "11\" / 12.4\" Dynamic AMOLED 2X 120Hz (พร้อม S-Pen)";
-    spec["Processor"] = isIpad ? "Apple M-Series / A-Series Chip" : "Snapdragon 8 Series for Galaxy";
-    spec["RAM"] = "8GB / 12GB";
-    spec["Rear Camera"] = "12MP Smart HDR + สแกนเอกสาร 4K";
-    spec["Front Camera"] = "12MP Ultra-Wide Landscape (Center Stage)";
-    spec["Battery"] = "8,000 - 10,090 mAh (ใช้งานต่อเนื่องสูงสุด 10-14 ชม.)";
-    spec["OS"] = isIpad ? "iPadOS 17 / 18" : "Android 14 (One UI for Tab + DeX Mode)";
-    spec["Connectivity"] = "Wi-Fi 6E / 5G (รุ่น Cellular) / Bluetooth 5.3 / USB-C";
-  } else if (cat === 'สมาร์ทวอทช์' || ml.indexOf('watch') !== -1) {
-    spec["Display"] = "1.5\" Super AMOLED / Retina LTPO OLED (Sapphire Crystal)";
-    spec["Processor"] = "Dual-Core / Penta-Core Wearable Processor";
-    spec["RAM"] = "2GB RAM + 32GB/64GB Storage";
-    spec["Rear Camera"] = "เซนเซอร์ BioActive / วัดหัวใจ ECG / SpO2 / อุณหภูมิผิว";
-    spec["Front Camera"] = "ติดตามการนอนหลับ + วิเคราะห์องค์ประกอบร่างกาย (BIA)";
-    spec["Battery"] = "ใช้งานสูงสุด 36 - 72 ชม. (รองรับแท่นชาร์จไร้สายแม่เหล็ก)";
-    spec["OS"] = ml.indexOf('apple') !== -1 ? "watchOS 11" : "Wear OS Powered by Samsung";
-    spec["Connectivity"] = "Bluetooth 5.3 / Wi-Fi / GPS Dual-Frequency / NFC / กันน้ำ 5ATM+IP68";
-  } else if (cat === 'หูฟัง' || ml.indexOf('buds') !== -1 || ml.indexOf('airpods') !== -1) {
-    spec["Display"] = "เคสชาร์จไร้สาย พร้อมไฟสถานะ LED แจ้งแบตเตอรี่";
-    spec["Processor"] = ml.indexOf('airpods') !== -1 ? "Apple H2 Headphone Chip" : "ชิปประมวลผลเสียง Hi-Fi 24-bit + AI ANC";
-    spec["RAM"] = "ระบบตัดเสียงรบกวน Active Noise Cancelling (ANC) อัจฉริยะ";
-    spec["Rear Camera"] = "ไดรเวอร์เสียง 2-Way Dynamic + Planar Tweeter";
-    spec["Front Camera"] = "ไมโครโฟน 6 ตัว พร้อม AI Voice Pickup ตัดเสียงลมขณะคุยสาย";
-    spec["Battery"] = "ฟังต่อเนื่อง 6-8 ชม. (รวมเคสชาร์จสูงสุด 30 ชม.)";
-    spec["OS"] = "รองรับทั้ง iOS / Android / Windows / macOS";
-    spec["Connectivity"] = "Bluetooth 5.3 / Auto-Switch / Spatial Audio 360° / กันน้ำ IP57";
-  }
-
-  return spec;
-}
-
+// เติมคอลัมน์สเปค/วันเปิดตัวที่ยังไม่มีในชีต Products (เพิ่มแค่หัวคอลัมน์ ไม่แตะข้อมูล)
+// สเปคที่ว่างต้องคงว่าง: เดิมเดาจากชื่อรุ่นแล้วเขียนลงชีต ทำให้รุ่นใหม่ได้สเปคของรุ่นปีก่อน (เอาออก 2026-12-24)
 function ensureProductSpecColumns_(ss) {
   try {
     const sheet = ss.getSheetByName("Products");
     if (!sheet) return;
-    let lastCol = sheet.getLastColumn();
+    const lastCol = sheet.getLastColumn();
     if (lastCol < 1) return;
     let headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => h.toString().trim());
     const missingCols = PRODUCT_SPEC_COLS_.concat([PRODUCT_LAUNCH_COL_]).filter(col => headers.indexOf(col) === -1);
-    let schemaChanged = false;
-
     if (missingCols.length > 0) {
       const startCol = lastCol + 1;
       sheet.getRange(1, startCol, 1, missingCols.length)
@@ -177,48 +49,10 @@ function ensureProductSpecColumns_(ss) {
         .setBackground("#4F46E5")
         .setFontColor("#FFFFFF");
       headers = headers.concat(missingCols);
-      lastCol = headers.length;
-      schemaChanged = true;
+      clearTableCache_("Products");
       // คอลัมน์ Launch Date เป็นข้อความ yyyy-MM-dd: ตั้ง format @ ทั้งคอลัมน์ กัน Sheets แปลงเป็น Date เอง
       if (missingCols.indexOf(PRODUCT_LAUNCH_COL_) !== -1 && sheet.getMaxRows() >= 2) {
         sheet.getRange(2, headers.indexOf(PRODUCT_LAUNCH_COL_) + 1, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
-      }
-    }
-
-    // ตรวจสอบแถวสินค้าที่มีอยู่ ถ้าคอลัมน์สเปคทั้ง 9 ช่องยังว่างเปล่าทั้งหมด (และไม่ใช่ของแถม) ให้เติมสเปคเริ่มต้นลงชีตทันที
-    const lastRow = sheet.getLastRow();
-    if (lastRow >= 2) {
-      const allData = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-      const specColIndices = PRODUCT_SPEC_COLS_.map(col => headers.indexOf(col));
-      const catIdx = headers.indexOf("Category");
-      let rowsUpdated = false;
-
-      for (let r = 0; r < allData.length; r++) {
-        const row = allData[r];
-        const cat = catIdx !== -1 ? (row[catIdx] || '').toString().trim() : '';
-        if (cat === 'ของแถมแบรนด์' || cat === 'ของแถมช่องทาง') continue;
-
-        const hasAnySpec = specColIndices.some(idx => idx !== -1 && row[idx] !== undefined && row[idx].toString().trim() !== '');
-        if (!hasAnySpec) {
-          const rowObj = {};
-          headers.forEach((h, i) => { rowObj[h] = row[i]; });
-          const defaultSpecs = inferDefaultProductSpecs_(rowObj);
-          specColIndices.forEach((colIdx, sIdx) => {
-            if (colIdx !== -1) {
-              const colName = PRODUCT_SPEC_COLS_[sIdx];
-              row[colIdx] = defaultSpecs[colName] || '';
-            }
-          });
-          rowsUpdated = true;
-        }
-      }
-
-      if (rowsUpdated) {
-        skuAsText_(sheet, allData, 2, headers.indexOf('SKU'));
-        sheet.getRange(2, 1, allData.length, lastCol).setValues(allData);
-      }
-      if (schemaChanged || rowsUpdated) {
-        clearTableCache_("Products");
       }
     }
   } catch (e) {}
@@ -232,8 +66,7 @@ function buildAutoProductName_(model, color) {
 // ผ่าน sanitizeSheetText_ ทุกฟิลด์ข้อความอิสระ (f8 ต้นทางยังไม่มีจุดนี้ ตามคอนเวนชัน SAVE_RECORD_FREE_TEXT_COLS_ ของ f9 เอง)
 // และไม่แตะ Category options ของ f9 (6 หมวด รวม สมาร์ทวอทช์/หูฟัง ซึ่ง f8 ยังไม่มี) — ฟังก์ชันนี้ไม่ hardcode รายการหมวดหมู่อยู่แล้ว จึงใช้ได้ตรงๆ
 function saveProductGroup_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
 
@@ -269,16 +102,11 @@ function saveProductGroup_(payload, secureUser, ss) {
     } else {
       sharedForRows = shared;
       sharedForRows['Model'] = model;
-      const hasSubmittedSpecs = PRODUCT_SPEC_COLS_.some(col => (sharedForRows[col] || '').toString().trim() !== '');
-      if (!hasSubmittedSpecs) {
-        const autoSpecs = inferDefaultProductSpecs_(sharedForRows);
-        PRODUCT_SPEC_COLS_.forEach(col => { sharedForRows[col] = autoSpecs[col] || ''; });
-      }
       PRODUCT_GROUP_FREE_TEXT_FIELDS_.forEach(f => { sharedForRows[f] = sanitizeSheetText_((sharedForRows[f] || '').toString().trim()); });
     }
 
     // วันเปิดตัว: append เข้า Model เดิมคงค่าของแถวเดิม; สินค้าใหม่ใช้ค่าจากฟอร์ม ว่างให้ = วันนี้ (ขึ้นป้าย NEW อัตโนมัติ)
-    if (isAppend) sharedForRows[PRODUCT_LAUNCH_COL_] = bannerDateStr_(sharedForRows[PRODUCT_LAUNCH_COL_]);
+    if (isAppend) sharedForRows[PRODUCT_LAUNCH_COL_] = storedLaunchDate_(sharedForRows[PRODUCT_LAUNCH_COL_]);
     else sharedForRows[PRODUCT_LAUNCH_COL_] = launchDateClean_(sharedForRows[PRODUCT_LAUNCH_COL_]) || todayThai_();
 
     // ราคาเป็นฟิลด์ร่วมของสินค้า (ทุก SKU ของสินค้าเดียวกันใช้ราคาเดียวกัน) — ตรวจครั้งเดียวจากค่าที่จะใช้จริง
@@ -332,7 +160,7 @@ function saveProductGroup_(payload, secureUser, ss) {
 
     return { status: 'success', model: model, skuCount: newRows.length, appended: isAppend };
   } catch(e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
@@ -342,8 +170,7 @@ function saveProductGroup_(payload, secureUser, ss) {
 // ลบแถวเดิมทั้งหมดของ originalModel แล้วเขียนชุด SKU ใหม่ทั้งหมดแทน (เพิ่ม/ลบ/แก้ SKU ได้อิสระในหน้าเดียว)
 // ห้ามเปลี่ยนชื่อ Model ผ่านฟังก์ชันนี้ (ฟอร์มฝั่ง client ล็อกฟิลด์ Model ไว้แล้ว แต่ตรวจซ้ำฝั่ง server) — กัน SKU เดิมหลุดกลุ่ม/ชนกับ Model อื่นโดยไม่ตั้งใจ
 function updateProductGroup_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
 
@@ -355,11 +182,6 @@ function updateProductGroup_(payload, secureUser, ss) {
     const submittedModel = (shared['Model'] || '').toString().trim();
     if (submittedModel && submittedModel !== originalModel) throw new Error("ไม่สามารถเปลี่ยนชื่อ Model ผ่านฟอร์มแก้ไขนี้ได้");
 
-    const hasSubmittedSpecsUpd = PRODUCT_SPEC_COLS_.some(col => (shared[col] || '').toString().trim() !== '');
-    if (!hasSubmittedSpecsUpd) {
-      const autoSpecsUpd = inferDefaultProductSpecs_(Object.assign({}, shared, { 'Model': originalModel }));
-      PRODUCT_SPEC_COLS_.forEach(col => { shared[col] = autoSpecsUpd[col] || ''; });
-    }
     PRODUCT_GROUP_FREE_TEXT_FIELDS_.forEach(f => { shared[f] = sanitizeSheetText_((shared[f] || '').toString().trim()); });
 
     const variantsIn = Array.isArray(payload.variants) ? payload.variants : [];
@@ -396,8 +218,12 @@ function updateProductGroup_(payload, secureUser, ss) {
     } else {
       const ldIdx0 = headers.indexOf(PRODUCT_LAUNCH_COL_);
       const firstRow0 = data.find((row, i) => i > 0 && (row[modelIdx] || '').toString().trim() === originalModel);
-      shared[PRODUCT_LAUNCH_COL_] = (ldIdx0 !== -1 && firstRow0) ? bannerDateStr_(firstRow0[ldIdx0]) : '';
+      shared[PRODUCT_LAUNCH_COL_] = (ldIdx0 !== -1 && firstRow0) ? storedLaunchDate_(firstRow0[ldIdx0]) : '';
     }
+
+    // สต็อกจริงตอนนี้ของแต่ละ SKU ในรุ่นนี้ (ดู stockWas ด้านล่าง)
+    const stockCi = headers.indexOf('Stock'), stockNow = {}, stockAdjusted = [];
+    data.forEach((row, i) => { if (i > 0 && cellText_(row[modelIdx]) === originalModel) stockNow[cellText_(row[skuIdx])] = parseInt(row[stockCi], 10) || 0; });
 
     // SKU ต้องไม่ซ้ำกับสินค้า "อื่น" ที่ไม่ใช่กลุ่มที่กำลังแก้ไข — แถวเดิมของกลุ่มนี้กำลังจะถูกลบแล้วเขียนใหม่อยู่แล้ว จึงชนกันเองไม่ได้ (อนุญาตให้คง SKU เดิมไว้ได้ตามปกติ)
     const otherSkus = {};
@@ -415,8 +241,15 @@ function updateProductGroup_(payload, secureUser, ss) {
       if (otherSkus[sku]) throw new Error("SKU ซ้ำกับสินค้าอื่นที่มีอยู่แล้วในระบบ: " + sku);
       seenSku[sku] = true;
 
-      const stock = parseInt(v.stock, 10);
+      let stock = parseInt(v.stock, 10);
       if (!Number.isInteger(stock) || stock < 0) throw new Error("สต๊อกของ SKU " + sku + " ไม่ถูกต้อง");
+      // stockWas = เลขที่ฟอร์มโหลดมา, origSku = รหัสตอนเปิดฟอร์ม: มีคนจองระหว่างที่ฟอร์มเปิดอยู่ บันทึกเฉพาะส่วนที่แก้ บวกกับสต็อกจริงตอนนี้
+      const was = parseInt(v.stockWas, 10), cur = stockNow[cellText_(v.origSku) || sku];
+      if (Number.isInteger(was) && cur !== undefined && cur !== was) {
+        const saved = Math.max(0, cur + stock - was);
+        if (saved !== stock) stockAdjusted.push({ sku: sku, typed: stock, saved: saved });
+        stock = saved;
+      }
 
       const color = sanitizeSheetText_((v.color || '').toString().trim());
       const rowObj = Object.assign({}, shared, {
@@ -439,9 +272,9 @@ function updateProductGroup_(payload, secureUser, ss) {
     clearTableCache_("Products");
     logAudit_(secureUser.Username, "UPDATE_PRODUCT_GROUP", "Updated product: " + originalModel + " (" + newRows.length + " SKUs)");
 
-    return { status: 'success', model: originalModel, skuCount: newRows.length };
+    return { status: 'success', model: originalModel, skuCount: newRows.length, stockAdjusted: stockAdjusted };
   } catch(e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
@@ -449,8 +282,7 @@ function updateProductGroup_(payload, secureUser, ss) {
 
 // 6. ระบบแก้ไขราคา/ราคาเดิม/สต๊อกแบบกลุ่มด่วน (Bulk Quick Price & Stock Editor สำหรับ Admin)
 function bulkUpdateProducts_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
     const updates = Array.isArray(payload && payload.updates) ? payload.updates : [];
@@ -518,7 +350,7 @@ function bulkUpdateProducts_(payload, secureUser, ss) {
     }
     return { status: 'success', updatedCount: updatedCount };
   } catch (e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }
@@ -553,14 +385,15 @@ function getPopularModels_(ss, now) {
           modelOfSku[(p.SKU || '').toString().trim()] = model;
         });
         const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
+        const times = sheet.getRange(2, tsI + 1, rows.length, 1).getDisplayValues();
         const nowMs = (now || new Date()).getTime();
         const events = [];
-        rows.forEach(r => {
+        rows.forEach((r, ri) => {
           const sku = (r[skuI] || '').toString().trim();
           const model = modelOfSku[sku];
           if (!model) return;
           if (stI > -1 && (r[stI] || '').toString().trim() === 'Cancelled') return;
-          const t = new Date(r[tsI]).getTime();
+          const t = savedTimeMs_(times[ri][0]);
           if (isNaN(t)) return;
           const q = qtyI > -1 ? (parseInt(r[qtyI], 10) || 1) : 1;
           events.push({ model: model, t: t, q: q > 0 ? q : 1 });

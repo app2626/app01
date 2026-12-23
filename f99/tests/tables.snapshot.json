@@ -292,6 +292,9 @@
   "AuditLog"
  ],
  "backupTextCols": [
+  "Timestamp",
+  "Requested At",
+  "Approved At",
   "SKU",
   "OrderID",
   "Contact Number",

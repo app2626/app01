@@ -71,9 +71,29 @@ function normalizeIdCard_(raw) {
   throw new Error("เลข Passport ต้องเป็นตัวอักษรอังกฤษ/ตัวเลข 6-9 ตัว");
 }
 
+// สินค้าในตะกร้าไม่ตรงกับข้อมูลร้านแล้ว (ปิดขาย / ไม่ได้ขายในช่องทางนี้ / ราคาเปลี่ยน) — ยังไม่มีการบันทึก
+// หน้าเว็บเห็น code นี้แล้วโหลดข้อมูลสินค้าใหม่ ปรับราคาในตะกร้า และให้ตรวจก่อนกดจองอีกครั้ง
+function cartChangedError_(message, changes) { return Object.assign(new Error(message), { code: 'CART_CHANGED', changes: changes || [] }); }
+
+// ช่องทางของสินค้าครอบคลุมช่องทางที่จองไหม — กติกาเดียวกับ window.app.channelOk ฝั่ง client
+function channelOk_(prodChannel, current) {
+  const pc = cellText_(prodChannel), cur = cellText_(current);
+  if (!cur || !pc || cur === 'ALL') return true;
+  return pc.split(/[,;|]/).some(t => ['*', 'all', 'ทั้งหมด'].indexOf(t.trim().toLowerCase()) > -1) || pc.includes(cur);
+}
+
+function priceNumber_(v) { return parseFloat(cellText_(v).replace(/[^\d.\-]/g, '')); }
+
+// แจ้งเตือนเข้าแชตทีมส่งหลังปล่อยล็อกแล้วเท่านั้น — แชตตอบช้าต้องไม่ทำให้คนอื่นรอคิวจอง
 function processCheckout_(payload, secureUser, ss) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  const after = {};
+  const res = checkoutLocked_(payload, secureUser, ss, after);
+  if (after.notify) { try { after.notify(); } catch (whErr) {} }
+  return res;
+}
+
+function checkoutLocked_(payload, secureUser, ss, after) {
+  const lock = writeLock_();
   try {
     const orderSheet = ss.getSheetByName("Orders");
     const invSheet = ss.getSheetByName("InventoryLog");
@@ -135,7 +155,7 @@ function processCheckout_(payload, secureUser, ss) {
       }
     }
     const orderId = 'ORD-' + dateStr + '-' + (maxSeq + 1).toString().padStart(3, '0');
-    const now = new Date().toLocaleString("en-US", {timeZone: "Asia/Bangkok"});
+    const now = nowText_();
     
     let actualBranch = payload.branch;
     let actualChannel = payload.channel;
@@ -165,6 +185,9 @@ function processCheckout_(payload, secureUser, ss) {
     let stockIdx = headers.indexOf("Stock");
     let priceIdx = headers.indexOf("Price");
     let catIdx = headers.indexOf("Category");
+    const statusIdx = headers.indexOf("Status"), channelIdx = headers.indexOf("Channel");
+    const isOpenRow = row => statusIdx === -1 || cellText_(row[statusIdx]) === 'เปิด'; // เหมือนหน้าร้าน: ต้องเป็น "เปิด" เท่านั้น
+    const priceChanges = [];
     
     // ตรวจสอบว่าชีต Orders มีคอลัมน์ Receipt No / Deposit / Pre Order No / Pickup Date / Campaign แล้วหรือยัง — ถ้ายังให้เพิ่มต่อท้ายอัตโนมัติ
     let orderHeaders = orderSheet.getRange(1, 1, 1, orderSheet.getLastColumn()).getValues()[0].map(h => h.toString().trim());
@@ -203,6 +226,8 @@ function processCheckout_(payload, secureUser, ss) {
       let foundMain = false;
       for(let i=1; i<prodData.length; i++) {
         if(String(prodData[i][skuIdx]) === String(item.SKU)) {
+          if (!isOpenRow(prodData[i])) throw cartChangedError_("สินค้า " + prodData[i][nameIdx] + " ปิดการขายแล้ว กรุณานำออกจากตะกร้า (ยังไม่มีการบันทึก)");
+          if (channelIdx > -1 && !channelOk_(prodData[i][channelIdx], actualChannel)) throw cartChangedError_("สินค้า " + prodData[i][nameIdx] + " ไม่ได้ขายในช่องทาง " + actualChannel + " กรุณานำออกจากตะกร้า (ยังไม่มีการบันทึก)");
           let currentStock = parseInt(prodData[i][stockIdx] || 0);
           if (!Number.isInteger(currentStock) || currentStock < 0) throw new Error("Invalid stock value for SKU: " + item.SKU);
           if(currentStock < qty) throw new Error("สินค้า " + prodData[i][nameIdx] + " สต๊อกไม่พอ (เหลือ " + currentStock + ")");
@@ -210,6 +235,11 @@ function processCheckout_(payload, secureUser, ss) {
           itemPrice = parseFloat((prodData[i][priceIdx] || 0).toString().replace(/,/g, ''));
           if(isNaN(itemPrice)) itemPrice = 0;
           itemName = prodData[i][nameIdx];
+          // ราคาที่ลูกค้าเห็นในตะกร้าต้องตรงกับราคาตอนนี้ — เทียบกับตัวเลขที่ชีตแสดงด้วย (ชีตที่ซ่อนทศนิยมส่งราคาปัดเศษให้หน้าเว็บ)
+          const seenPrice = priceNumber_(item.Price);
+          if (Math.abs(seenPrice - itemPrice) > 0.005 && Math.abs(seenPrice - priceNumber_(prodSheet.getRange(i + 1, priceIdx + 1).getDisplayValues()[0][0])) > 0.005) {
+            priceChanges.push({ sku: String(item.SKU), name: itemName, was: seenPrice, now: itemPrice });
+          }
           itemCat = catIdx > -1 ? (prodData[i][catIdx] || '').toString().trim() : '';
           foundMain = true; break;
         }
@@ -308,7 +338,7 @@ function processCheckout_(payload, secureUser, ss) {
           if (!Number.isInteger(gQty) || gQty < 1) throw new Error("จำนวนของแถมไม่ถูกต้อง: " + giftName);
           let giftSku = "GIFT";
           let giftHasStock = false;
-          let giftFound = false;
+          let giftFound = false, giftClosed = false;
           for(let i=1; i<prodData.length; i++) {
             if(prodData[i][nameIdx] == giftName) {
               // giftAllowed ด้านบนเช็คแค่ว่าชื่อ "มี" keyword จาก GiftMappings เป็น substring — ไม่ได้จำกัดว่าต้องเป็นสินค้าหมวดของแถมจริง
@@ -316,6 +346,7 @@ function processCheckout_(payload, secureUser, ss) {
               // จะได้สินค้านั้นไปฟรีพร้อมตัดสต๊อกจริง — ต้องเป็นสินค้าหมวด "ของแถม..." เท่านั้นถึงจะนับเป็นของแถมได้
               const giftRowCat = catIdx > -1 ? (prodData[i][catIdx] || '').toString().trim() : '';
               if (giftRowCat.indexOf('ของแถม') === -1) continue;
+              if (!isOpenRow(prodData[i])) { giftClosed = true; continue; }
               giftFound = true;
               giftSku = prodData[i][skuIdx];
               let currentStock = parseInt(prodData[i][stockIdx] || 0);
@@ -326,6 +357,7 @@ function processCheckout_(payload, secureUser, ss) {
               break;
             }
           }
+          if (!giftFound && giftClosed) throw cartChangedError_("ของแถม " + giftName + " ปิดใช้งานแล้ว กรุณากดแก้ไขของแถมในตะกร้า (ยังไม่มีการบันทึก)");
           if (!giftFound) throw new Error("Gift product was not found: " + giftName);
           // นโยบาย: ของแถมหมดต้องไม่ block การขายมือถือ แต่ InventoryLog ต้องตรงความจริง —
           // ตัดสต๊อกจริงเท่านั้นถึง log ติดลบ ถ้าไม่พอให้ log qty 0 และหมายเหตุที่แถวออเดอร์
@@ -362,6 +394,10 @@ function processCheckout_(payload, secureUser, ss) {
          item.channelGifts.forEach(g => processGift(g));
       }
     });
+    if (priceChanges.length) {
+      const baht = n => n.toLocaleString('en-US');
+      throw cartChangedError_("ราคาเปลี่ยนจากที่แสดงในตะกร้า: " + priceChanges.map(c => c.name + " จาก " + baht(c.was) + " เป็น " + baht(c.now) + " บาท").join(', ') + " (ยังไม่มีการบันทึก)", priceChanges);
+    }
     
     // ส่วนลดทุกแถวต้องตรวจกับชีตฝั่ง server — ห้ามเชื่อมูลค่าที่ client ส่งมา
     let discountsList = [];
@@ -397,6 +433,8 @@ function processCheckout_(payload, secureUser, ss) {
       // โค้ดคูปอง (ชื่อส่วนลดขึ้นต้นด้วย COUPON:) — ตรวจกับชีต Coupons ฝั่ง server ทุกครั้ง และนับการใช้งานหลังบันทึกออเดอร์สำเร็จ
       const couponRows = getTableDataAsJson_(ss.getSheetByName("Coupons"), true);
       var couponCodesUsed = [];
+      // ส่วนลดรวมไม่เกินค่าสินค้า: ตัดตามลำดับจนเหลือ 0 แถวที่ไม่เหลือให้ลดไม่ถูกบันทึก (หน้าเว็บคิดแบบเดียวกันใน pos.capDiscounts)
+      let goodsLeft = Object.keys(catTotals).reduce((s, k) => s + catTotals[k], 0);
       discountsList.forEach(d => {
         let val = parseFloat(d.value || 0);
         if (!(val > 0)) return;
@@ -411,7 +449,7 @@ function processCheckout_(payload, secureUser, ss) {
           const ev = evaluateCoupon_(couponRows, cCode, goodsTotalC);
           if (!ev.ok) throw new Error(ev.message);
           if (val > ev.discount + 0.01) throw new Error("มูลค่าส่วนลดเกินที่คูปองกำหนด: " + cCode);
-          couponCodesUsed.push(cCode.toUpperCase());
+          if (goodsLeft > 0) couponCodesUsed.push(cCode.toUpperCase()); // ไม่ได้ลดจริง = ไม่นับสิทธิ์คูปอง
         } else {
           const promo = promoList.find(p => (p['Promo Name'] || '').toString().trim() === dName && ['เปิด', 'open', 'active', 'on', 'true'].includes((p.Status || '').toString().trim().toLowerCase()));
           if (!promo) throw new Error("ไม่พบโปรโมชั่นส่วนลด หรือโปรโมชั่นถูกปิดใช้งาน: " + dName);
@@ -424,6 +462,9 @@ function processCheckout_(payload, secureUser, ss) {
           promoUsed[dName] = (promoUsed[dName] || 0) + val;
           if (promoUsed[dName] > maxVal + 0.01) throw new Error("มูลค่าส่วนลดเกินที่โปรโมชั่นกำหนด: " + dName);
         }
+        val = Math.min(val, goodsLeft);
+        if (!(val > 0)) return;
+        goodsLeft = Math.round((goodsLeft - val) * 100) / 100;
         orderRows.push([
           orderId, now, actualChannel, actualBranch, "", "",
           "", "", "",
@@ -452,13 +493,15 @@ function processCheckout_(payload, secureUser, ss) {
     try {
     if (orderRows.length > 0) {
       const orderStartRow = orderSheet.getLastRow() + 1;
-      // บังคับ format '@' ที่ ORDER_TEXT_COLS_ กัน Sheets ตีความเบอร์/เลขบัตรเป็นตัวเลข (เลข 0 นำหน้าหาย)
-      ORDER_TEXT_COLS_.forEach(col => {
+      growSheet_(orderSheet, orderStartRow + orderRows.length - 1);
+      // บังคับ format '@' ที่ ORDER_TEXT_COLS_ กัน Sheets ตีความเบอร์/เลขบัตรเป็นตัวเลข (เลข 0 นำหน้าหาย) และ Timestamp เป็นวันที่ (วัน/เดือนสลับ)
+      ORDER_TEXT_COLS_.concat(["Timestamp"]).forEach(col => {
         const ci = orderHeaders.indexOf(col);
         if (ci > -1) orderSheet.getRange(orderStartRow, ci + 1, orderRows.length, 1).setNumberFormat('@');
       });
       skuAsText_(orderSheet, orderRows, orderStartRow, orderHeaders.indexOf('SKU'));
       orderSheet.getRange(orderStartRow, 1, orderRows.length, orderRows[0].length).setValues(orderRows);
+      SpreadsheetApp.flush(); // ให้ error ของการเขียนใบจองเกิดตรงนี้ (คืนสต็อกได้) ไม่ใช่ไปเกิดตอนเขียนประวัติสต็อก
     }
     } catch (orderWriteErr) {
       if (stockBackup) {
@@ -473,7 +516,7 @@ function processCheckout_(payload, secureUser, ss) {
     }
     if (invRows.length > 0) {
       try {
-        const invStart = invSheet.getLastRow() + 1; skuAsText_(invSheet, invRows, invStart, 2); invSheet.getRange(invStart, 1, invRows.length, invRows[0].length).setValues(invRows);
+        appendInventoryLog_(invSheet, invRows);
       } catch (invErr) {
         try { logAudit_(secureUser.Username, "CHECKOUT_WARN", "Order " + orderId + " saved but InventoryLog was not written: " + invErr); } catch (e3) {}
       }
@@ -485,14 +528,15 @@ function processCheckout_(payload, secureUser, ss) {
     try { bumpCouponUsage_(ss, couponCodesUsed || []); } catch (cuErr) {
       try { logAudit_(secureUser.Username, "COUPON_USAGE_ERROR", "Order " + orderId + ": coupon usage count was not updated (" + (couponCodesUsed || []).length + " code) - " + cuErr); } catch (e3) {}
     }
-    try {
-      sendCheckoutWebhookNotification_(ss, orderId, actualChannel, actualBranch, payload, orderRows, prodData, skuIdx, nameIdx, stockIdx);
-    } catch (whErr) {}
+    after.notify = () => sendCheckoutWebhookNotification_(ss, orderId, actualChannel, actualBranch, payload, orderRows, prodData, skuIdx, nameIdx, stockIdx);
     return { status: 'success', orderId: orderId };
   } catch(e) {
-    return { status: 'error', message: e.toString() };
+    return Object.assign({ status: 'error', message: errMsg_(e) }, e.code === 'CART_CHANGED' ? { code: e.code, changes: e.changes } : {});
   } finally {
-    lock.releaseLock();
+    // ใบจองถูกเขียนลงชีตแล้วก่อนถึงตรงนี้ — ประวัติที่ค้างอยู่เขียนไม่สำเร็จต้องไม่เปลี่ยนคำตอบเป็น error (พนักงานจะจองซ้ำ)
+    try { lock.releaseLock(); } catch (lateErr) {
+      try { logAudit_(secureUser.Username, "CHECKOUT_WARN", "A write after the order was not confirmed: " + lateErr); } catch (e3) {}
+    }
   }
 }
 
@@ -503,7 +547,7 @@ function sendCheckoutWebhookNotification_(ss, orderId, channel, branch, payload,
   if (!webhookUrl || !/^https:\/\//i.test(webhookUrl)) return;
 
   const lowThreshold = parseInt(settings.LowStockThreshold || '5', 10) || 5;
-  const custName = (payload.customer && payload.customer.name) ? payload.customer.name : '-';
+  const custName = cellText_(payload.customerName) || '-';
   let netTotal = 0;
   const mainItems = [];
   const lowStockItems = [];
@@ -575,9 +619,8 @@ function sendWebhookSummary_(payload, secureUser, ss) {
     let netTotal = 0, qtyTotal = 0;
     orders.forEach(o => {
       if ((o['Order Status'] || '').toString().trim() === 'Cancelled') return;
-      const ts = o.Timestamp ? new Date(o.Timestamp) : null;
-      if (!ts || isNaN(ts.getTime())) return;
-      if (Utilities.formatDate(ts, "Asia/Bangkok", "yyyy-MM-dd") !== todayKey) return;
+      const ts = savedTimeMs_(o.Timestamp);
+      if (isNaN(ts) || Utilities.formatDate(new Date(ts), "Asia/Bangkok", "yyyy-MM-dd") !== todayKey) return;
       if (o.OrderID) orderIds[o.OrderID] = true;
       netTotal += parseFloat(o['Row Total'] || 0) || 0;
       const sku = (o.SKU || '').toString().trim();
@@ -891,7 +934,9 @@ function setOrderStatus_(payload, secureUser, ss) {
     if (idCol === -1 || stCol === -1) throw new Error("โครงสร้างชีต Orders ไม่ถูกต้อง");
 
     const updated = [], unchanged = [], failed = [];
+    let busy = ''; // ระบบไม่ว่าง: ใบที่เหลือรายงานว่ายังไม่สำเร็จทันที (รอใบละ 10 วินาทีจะเกินเวลาที่หน้าเว็บรอ)
     ids.forEach(id => {
+      if (busy) { failed.push({ orderId: id, message: busy }); return; }
       // อ่านตำแหน่งแถวใหม่ทุกใบ — ใบก่อนหน้าไม่ได้เพิ่ม/ลบแถว แต่ผู้ใช้อื่นอาจลบแถวระหว่างรอบได้
       const col = sheet.getRange(1, idCol + 1, sheet.getLastRow(), 1).getValues();
       let rowIdx = 0;
@@ -899,19 +944,21 @@ function setOrderStatus_(payload, secureUser, ss) {
       if (!rowIdx) { failed.push({ orderId: id, message: "ไม่พบใบจองนี้" }); return; }
       const current = (sheet.getRange(rowIdx, stCol + 1).getValue() || 'Pending').toString().trim();
       if (current === status) { unchanged.push(id); return; }
-      const r = updateFullOrder_({ "_rowIndex": rowIdx, "Order Status": status }, secureUser, ss, { statusOnly: true });
+      let r;
+      try { r = updateFullOrder_({ "_rowIndex": rowIdx, "Order Status": status }, secureUser, ss, { statusOnly: true }); }
+      catch (e) { busy = errMsg_(e); r = { status: 'error', message: busy }; }
       if (r && r.status === 'success') updated.push(id);
       else failed.push({ orderId: id, message: ((r && r.message) || 'ไม่สำเร็จ').toString().replace(/^Error:\s*/, '') });
     });
     return { status: 'success', updated: updated, unchanged: unchanged, failed: failed };
   } catch (e) {
-    return { status: 'error', message: e.toString().replace(/^Error:\s*/, '') };
+    return { status: 'error', message: errMsg_(e) };
   }
 }
 
 // opts.statusOnly = เรียกจาก setOrderStatus_ (เปลี่ยนสถานะอย่างเดียว) — ทางเดียวที่ Sales เข้ามาได้; UPDATE_FULL_ORDER ไม่ส่ง opts
 function updateFullOrder_(dataObj, secureUser, ss, opts) {
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const lock = writeLock_();
   try {
     const salesStatusOnly = secureUser.Role === 'Sales' && !!(opts && opts.statusOnly);
     if (secureUser.Role === 'Sales' && !salesStatusOnly) throw new Error("พนักงานขาย (Sales) ไม่มีสิทธิ์แก้ไขออเดอร์");
@@ -919,7 +966,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
     const orderSheet = ss.getSheetByName("Orders"); 
     const prodSheet = ss.getSheetByName("Products"); 
     const invSheet = ss.getSheetByName("InventoryLog"); 
-    const now = new Date().toLocaleString("en-US", {timeZone: "Asia/Bangkok"});
+    const now = nowText_();
     
     let rowIdx = parseInt(dataObj._rowIndex); 
     if (!rowIdx) throw new Error("ไม่พบตำแหน่งข้อมูล");
@@ -992,7 +1039,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
       const oldWasGiftNoStock = (oldRemarkVal || '').toString().trim() === 'รอสต๊อกของแถม';
       if (oldStatusVal !== 'Cancelled' && oldSkuVal && oldSkuVal !== 'DISCOUNT' && !oldWasGiftNoStock) {
         for (let i = 1; i < prodData.length; i++) {
-          if (prodData[i][pSkuIdx] == oldSkuVal) {
+          if (cellText_(prodData[i][pSkuIdx]) === oldSkuVal) {
             prodData[i][pStockIdx] = parseInt(prodData[i][pStockIdx] || 0) + oldQtyVal;
             invRows.push([generateId_('INV'), now, oldSkuVal, "EDIT (REVERT)", oldQtyVal, branchVal, secureUser.Username]);
             break;
@@ -1006,7 +1053,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
       if (newStatusVal !== 'Cancelled' && newSkuVal && newSkuVal !== 'DISCOUNT' && !skipApplyForUnresolvedGift) {
         let newSkuFound = false;
         for (let i = 1; i < prodData.length; i++) {
-          if (prodData[i][pSkuIdx] == newSkuVal) {
+          if (cellText_(prodData[i][pSkuIdx]) === newSkuVal) {
             newSkuFound = true;
             let currentStock = parseInt(prodData[i][pStockIdx] || 0);
             if (currentStock < newQtyVal) throw new Error("สินค้า " + prodData[i][pNameIdx] + " สต๊อกไม่พอสำหรับการแก้ไข (เหลือ " + currentStock + ")");
@@ -1025,7 +1072,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
       let r = item.rowIndex;
       let rData = item.rowData;
       
-      let oldSkuVal = rData[oHeaders.indexOf("SKU")];
+      let oldSkuVal = cellText_(rData[oHeaders.indexOf("SKU")]);
       let oldQtyVal = parseInt(rData[oHeaders.indexOf("Qty")] || 0);
       let oldStatusVal = rData[oHeaders.indexOf("Order Status")];
       let branchVal = rData[oHeaders.indexOf("Branch Code")];
@@ -1035,32 +1082,38 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
       let newRowData = [];
       
       if (r === rowIdx) {
-        newSkuVal = dataObj["SKU"] || oldSkuVal;
+        newSkuVal = cellText_(dataObj["SKU"]) || oldSkuVal;
         // Qty = 0 เป็นค่าที่ตั้งใจได้ — ห้ามใช้ || ที่ทำให้ 0 ตกกลับไปเป็นค่าเดิม
         newQtyVal = dataObj["Qty"] !== undefined ? parseInt(dataObj["Qty"], 10) : oldQtyVal;
         if (!Number.isInteger(newQtyVal) || newQtyVal < 0) throw new Error("จำนวน (Qty) ไม่ถูกต้อง");
         newStatusVal = newStatus;
 
-        // Row Total คำนวณฝั่ง server เสมอ (qty × unit price) — ไม่รับค่าจาก client
-        let unitPrice = parseFloat((rData[oHeaders.indexOf("Unit Price")] || 0).toString().replace(/,/g, '')) || 0;
-        if (newSkuVal && newSkuVal !== 'DISCOUNT') {
-          let priceFound = false;
-          for (let p = 1; p < prodData.length; p++) {
-            if (prodData[p][pSkuIdx] == newSkuVal) {
-              unitPrice = parseFloat((prodData[p][pHeaders.indexOf("Price")] || 0).toString().replace(/,/g, '')) || 0;
-              priceFound = true;
-              break;
-            }
-          }
-          if (!priceFound) throw new Error("ไม่พบสินค้า SKU สำหรับแก้ไข: " + newSkuVal);
+        // ราคาที่จองไว้คือราคาของใบนี้: ราคาในหน้าสินค้าเปลี่ยน (หรือสินค้าถูกลบ) ต้องไม่กระทบยอดเดิม
+        // ราคาต่อหน่วย = ค่าที่แอดมินพิมพ์ในฟอร์ม; ไม่ส่งมา/เว้นว่าง = ราคาเดิมของแถว หรือราคาปัจจุบันเมื่อเปลี่ยนเป็นสินค้าอื่น
+        const oldUnitPrice = priceNumber_(rData[oHeaders.indexOf("Unit Price")]) || 0;
+        let unitPrice = oldUnitPrice;
+        delete dataObj["Product Name"]; // ชื่อสินค้ามาจาก SKU เสมอ ไม่ใช่จากฟอร์ม
+        if (newSkuVal !== oldSkuVal) {
+          const pRow = prodData.find((p, i) => i > 0 && cellText_(p[pSkuIdx]) === newSkuVal);
+          if (!pRow) throw new Error("ไม่พบสินค้า SKU สำหรับแก้ไข: " + newSkuVal);
+          unitPrice = priceNumber_(pRow[pHeaders.indexOf("Price")]) || 0;
+          dataObj["Product Name"] = sanitizeSheetText_(pRow[pNameIdx]);
         }
-        dataObj["Row Total"] = newQtyVal * unitPrice;
-        // เขียนค่า Qty ที่ validate/parseInt แล้วกลับเข้า sheet เสมอ — ห้ามปล่อย dataObj["Qty"] ดิบ (เช่น "5.5") ผ่านไปตรงๆ
-        // ไม่งั้น Qty ที่เก็บจริงจะไม่ตรงกับ newQtyVal ที่ใช้คำนวณ Row Total ด้านบน ทำให้สองคอลัมน์ไม่สอดคล้องกัน
-        dataObj["Qty"] = newQtyVal;
+        if (cellText_(dataObj["Unit Price"]) !== '') {
+          unitPrice = Number(cellText_(dataObj["Unit Price"]).replace(/,/g, ''));
+          const isDiscount = newSkuVal === 'DISCOUNT';
+          if (isNaN(unitPrice) || (isDiscount ? unitPrice > 0 : unitPrice < 0)) throw new Error(isDiscount ? "ราคาต่อหน่วยของแถวส่วนลดต้องเป็นค่าติดลบ เช่น -500" : "ราคาต่อหน่วยไม่ถูกต้อง");
+        }
+        // ยอดรวมคำนวณฝั่ง server เท่านั้น และเฉพาะเมื่อสินค้า จำนวน หรือราคาของแถวเปลี่ยนจริง — นอกนั้นคงค่าที่บันทึกไว้ทุกช่อง
+        ["Qty", "Unit Price", "Row Total"].forEach(k => { delete dataObj[k]; });
+        if (newSkuVal !== oldSkuVal || newQtyVal !== oldQtyVal || unitPrice !== oldUnitPrice) {
+          dataObj["Qty"] = newQtyVal; dataObj["Unit Price"] = unitPrice; dataObj["Row Total"] = newQtyVal * unitPrice;
+        }
 
         // Deposit เป็นคอลัมน์ตัวเลข (ไม่อยู่ใน FREE_TEXT_COLS_ ด้านล่าง จึงไม่ผ่าน sanitizeSheetText_) แต่ก็ไม่เคย validate มาก่อน
         // เหมือน Qty ด้านบน — payload ดิบส่งสตริง/formula เข้าคอลัมน์ตัวเลขนี้ตรงๆ ได้ ถ้าไม่ parse+เช็คก่อน
+        // แถวของแถม/ส่วนลดไม่มีมัดจำ (ช่องว่าง) — ว่างเหมือนเดิมได้ แต่ลบมัดจำที่มีอยู่ให้ว่างไม่ได้
+        if (cellText_(dataObj["Deposit"]) === '' && cellText_(rData[oHeaders.indexOf("Deposit")]) === '') delete dataObj["Deposit"];
         if (dataObj["Deposit"] !== undefined) {
           const depositVal = parseFloat(dataObj["Deposit"].toString().replace(/,/g, ''));
           if (isNaN(depositVal) || depositVal < 0) throw new Error("จำนวนเงินมัดจำไม่ถูกต้อง");
@@ -1106,7 +1159,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
       clearTableCache_("Products");
     }
     if (invRows.length > 0) {
-      { const invStart = invSheet.getLastRow() + 1; skuAsText_(invSheet, invRows, invStart, 2); invSheet.getRange(invStart, 1, invRows.length, invRows[0].length).setValues(invRows); }
+      appendInventoryLog_(invSheet, invRows);
     }
     // (7.1) บังคับ format '@' ที่ ORDER_TEXT_COLS_ ก่อนเขียน กันเลข 0 นำหน้าเบอร์/เลขบัตรหาย
     const piiColIdx = ORDER_TEXT_COLS_.map(h => oHeaders.indexOf(h)).filter(i => i > -1);
@@ -1121,7 +1174,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
     if (prevOrderStatus !== (newStatus || '').toString().trim()) logOrderStatus_(ss, orderId, prevOrderStatus, newStatus.toString().trim(), secureUser.Username);
     return { status: 'success' };
   } catch(e) {
-    return { status: 'error', message: e.toString() };
+    return { status: 'error', message: errMsg_(e) };
   } finally {
     lock.releaseLock();
   }

@@ -45,10 +45,10 @@ var TABLES_ = {
   },
   Orders: {
     headers: () => ORDERS_HEADERS_, create: 'core', read: ROLES_ALL_,
-    text: ['SKU', 'OrderID', 'Contact Number', 'ID Card_Passport', 'Booking Phone', 'Code Handraiser', 'Receipt No', 'Pre Order No', 'Pickup Date', 'Client Request ID', 'Branch Code']
+    text: ['Timestamp', 'SKU', 'OrderID', 'Contact Number', 'ID Card_Passport', 'Booking Phone', 'Code Handraiser', 'Receipt No', 'Pre Order No', 'Pickup Date', 'Client Request ID', 'Branch Code']
   },
-  InventoryLog: { headers: ["Log ID", "Timestamp", "SKU", "Action", "Qty", "Branch Code", "User"], create: 'core', read: ROLES_ALL_, text: ['SKU', 'Branch Code'] },
-  AuditLog: { headers: ["Log ID", "Timestamp", "User", "Action", "Details"], create: 'core', read: ['Admin'] },
+  InventoryLog: { headers: ["Log ID", "Timestamp", "SKU", "Action", "Qty", "Branch Code", "User"], create: 'core', read: ROLES_ALL_, text: ['Timestamp', 'SKU', 'Branch Code'] },
+  AuditLog: { headers: ["Log ID", "Timestamp", "User", "Action", "Details"], create: 'core', read: ['Admin'], text: ['Timestamp'] },
   Settings: { headers: ["Key", "Value", "Remark"], create: 'core', read: ['Admin'] },
   Channels: {
     headers: ["Channel ID", "Channel Name", "Description"],
@@ -69,13 +69,13 @@ var TABLES_ = {
     headers: ["Area", "เป้า"], create: 'extra', read: ['Admin', 'Manager'], id: 'Area', edit: true,
     free: ["Area"], text: ['Area'], importCsv: { free: [], ciId: true, allowReplace: true }
   },
-  Invoices: { headers: () => INVOICES_HEADERS_, create: 'extra', read: ROLES_ALL_, text: ['Invoice ID', 'Invoice No', 'Customer Phone', 'Customer TaxID'] },
+  Invoices: { headers: () => INVOICES_HEADERS_, create: 'extra', read: ROLES_ALL_, text: ['Invoice ID', 'Invoice No', 'Customer Phone', 'Customer TaxID', 'Requested At', 'Approved At'] },
   AutoPromotions: {
     headers: ["Rule ID", "Buy Category", "Get Discount Category", "Discount Percent", "Message Suggest", "Message Apply", "Status", "Channel"],
     read: ROLES_ALL_, id: 'Rule ID', edit: true, cache: true, bulkDelete: true, bulkStatus: true, free: ["Message Suggest", "Message Apply"], text: ['Rule ID']
   },
   Coupons: { headers: () => COUPON_HEADERS_, read: ['Admin'], id: 'Code', edit: true, free: ["Code", "Description"], text: ['Code', 'Start Date', 'Expiry Date'] },
-  OrderStatusLog: { headers: () => ORDER_STATUS_LOG_HEADERS_, read: ['Admin'], text: ['OrderID'] },
+  OrderStatusLog: { headers: () => ORDER_STATUS_LOG_HEADERS_, read: ['Admin'], text: ['OrderID', 'Timestamp'] },
   News: { headers: () => NEWS_HEADERS_, read: ['Admin'], text: ['News ID', 'Start Date', 'End Date'] },
   NewsCategories: { headers: () => NEWS_CAT_HEADERS_, read: ['Admin'], text: ['Category ID'] }
 };
