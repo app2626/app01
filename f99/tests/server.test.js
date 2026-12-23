@@ -1,4 +1,4 @@
-// Server-side tests: Code.js + Coupons.js against the in-memory GAS mock (gasmock.js). Run: npm run test:server
+// Server-side tests: src/*.js against the in-memory GAS mock (gasmock.js). Run: npm run test:server
 const fs = require('fs'), crypto = require('crypto');
 const { ctx, sheets, cache, ss, SRC } = require('./gasmock.js');
 // ---------- tiny test runner ----------
@@ -1344,6 +1344,17 @@ t('renaming a branch code that old orders use asks first, then works once confir
     const a = saveBr(d); eq([a.status, a.orderCount], ['confirm', 1]); ok(brRow('RO1') && !brRow('RO2'));
     unwrap(api('SAVE_RECORD', { tableName: 'Branches', idField: 'Branch Code', data: d, confirmed: true }, admin)); ok(brRow('RO2') && !brRow('RO1'));
   } finally { sheets.Orders.rows.length = n; unwrap(delBr('RO2')); }
+});
+
+console.log('== SERVER FILES (2026-12-23)');
+t('server files load in any order and give the same constants (GAS does not promise an order); no name is declared twice', () => {
+  const vm = require('vm'), files = require('../tools/server-files.js')();
+  const run = list => { const c = vm.createContext({}); const names = Object.keys(c); list.forEach(f => { try { vm.runInContext(f.code, c, { filename: f.name }); } catch (e) { throw new Error(list[0].name + ' first: ' + f.name + ': ' + e.message); } });
+    return JSON.stringify(Object.keys(c).filter(k => !names.includes(k)).sort().map(k => [k, typeof c[k] === 'function' ? 'fn' : c[k] && Object.prototype.toString.call(c[k]) === '[object RegExp]' ? String(c[k]) : c[k]])); };
+  const base = run(files); ok(base.length > 10000, 'constants not collected');
+  eq(run(files.slice().reverse()) === base, true, 'reverse order'); files.forEach(f => { const rest = files.filter(x => x !== f); eq(run([f].concat(rest)) === base, true, f.name + ' first'); eq(run(rest.concat([f])) === base, true, f.name + ' last'); });
+  const names = files.flatMap(f => [...f.code.matchAll(/^(?:function|var|let|const)\s+([\w$]+)/gm)].map(m => m[1])); eq(names.filter((n, i) => names.indexOf(n) !== i), []);
+  eq(files.filter(f => /^(let|const)\s/m.test(f.code)).map(f => f.name), [], 'top-level let/const');
 });
 
 console.log('== TIDY SHEETS (2026-12-23)');

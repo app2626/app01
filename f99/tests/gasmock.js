@@ -1,4 +1,4 @@
-// Server-side harness: runs Code.js + Coupons.js against an in-memory Google Sheets/GAS mock.
+// Server-side harness: runs every src/*.js file against an in-memory Google Sheets/GAS mock.
 const fs = require('fs'), vm = require('vm'), crypto = require('crypto');
 const SRC = require('path').join(__dirname, '..', 'src') + '/';
 
@@ -86,7 +86,7 @@ ctx.Utilities.newBlob = (x) => ({
   getDataAsString: () => Buffer.from((x || []).map ? (typeof x === 'string' ? Buffer.from(x) : x.map(b => (b < 0 ? b + 256 : b))) : x).toString('utf8'),
 });
 vm.createContext(ctx);
-for (const f of ['Code.js'].concat(fs.readdirSync(SRC).filter(f => f.endsWith('.js') && f !== 'Code.js').sort())) { let src = fs.readFileSync(SRC + f, 'utf8'); vm.runInContext(src, ctx, { filename: f }); }
+for (const f of require('../tools/server-files.js')()) vm.runInContext(f.code, ctx, { filename: f.name });
 
 
 module.exports = { ctx, sheets, cache, ss, SRC };
