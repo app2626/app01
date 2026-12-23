@@ -44,28 +44,92 @@ function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }
 
-// โครงสร้างชีตทั้งหมดที่ระบบสร้างเองได้ (หัวคอลัมน์แถวแรก) — ensureSheet_ ใช้สร้างชีตที่ยังไม่มี
-// เป็นฟังก์ชัน ไม่ใช่ var: ORDERS_HEADERS_ / INVOICES_HEADERS_ ประกาศไว้ท้ายไฟล์ ถ้าอ่านตอนโหลดไฟล์จะได้ undefined
-function sheetSchemas_() { return {
-  "Products": ["SKU", "Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Price", "Stock", "Unit", "Category", "Status", "Channel", "Original Price"].concat(PRODUCT_SPEC_COLS_).concat([PRODUCT_LAUNCH_COL_]),
-  "Members": ["Username", "Password", "Role", "Name", "Branch Code", "Accessible Menus"],
-  "Branches": ["Channel", "Branch Code", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"],
-  "GiftMappings": ["Mapping ID", "Target Mobile (SKU or Group)", "Channel", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3", "Status"],
-  "Orders": ORDERS_HEADERS_,
-  "InventoryLog": ["Log ID", "Timestamp", "SKU", "Action", "Qty", "Branch Code", "User"],
-  "AuditLog": ["Log ID", "Timestamp", "User", "Action", "Details"],
-  "Settings": ["Key", "Value", "Remark"],
-  // ชีตเสริม — ไม่สร้างตอนติดตั้ง สร้างเมื่อบันทึกรายการแรกของหน้านั้น (saveRecord_ / importRecords_ / แบนเนอร์)
-  "Channels": ["Channel ID", "Channel Name", "Description"],
-  "Promotions": ["Promo ID", "Promo Name", "Discount Type", "Value", "Status"],
-  "Interests": ["Interest Name", "Status"],
-  "OrderStatus": ["Status ID", "Status Name", "Color Code"],
-  "UI_Banners": ["Banner ID", "Type", "URL", "Status", "Target Link", "Details", "Title", "Button Text", "Start Date", "End Date"],
-  "Target": ["Area", "เป้า"],
-  "Invoices": INVOICES_HEADERS_
-}; }
+// ===== ทะเบียนตารางกลาง (2026-12-23) =====
+// กติกาของทุกชีตอยู่ที่นี่ที่เดียว รายชื่ออื่นทุกชุด (สิทธิ์อ่าน, แคช, ลบ/เปลี่ยนสถานะหลายรายการ, นำเข้า, สำรอง ...) คำนวณจากทะเบียนนี้
+// เพิ่มตารางใหม่ = เพิ่มหนึ่งรายการที่นี่ (ลำดับ = ลำดับที่ Auto Setup สร้างแท็บ)
+//   headers    หัวคอลัมน์ (ฟังก์ชัน = ค่าประกาศไว้ท้ายไฟล์ อ่านตอนโหลดจะได้ undefined)
+//   create     'core' = Auto Setup สร้าง, 'extra' = สร้างเมื่อบันทึกรายการแรก, ไม่ใส่ = มีฟังก์ชันสร้างของตัวเอง
+//   read       role ที่อ่านผ่าน GET_TABLE ได้ (Orders/InventoryLog: Sales ได้เฉพาะสาขาตัวเอง, Invoices: Sales ได้เฉพาะของตัวเอง — กรองใน case GET_TABLE)
+//   id         คอลัมน์รหัส; edit = SAVE_RECORD / DELETE_RECORD แตะได้ (ชีตประวัติและ Settings ไม่ใส่โดยตั้งใจ)
+//   cache      อ่านผ่านแคช TABLE_<ชื่อ>; bulkDelete / bulkStatus = ทำหลายรายการพร้อมกันได้
+//   free       คอลัมน์ข้อความอิสระที่ต้องกันสูตร (ห้ามใส่คอลัมน์ตัวเลข/ตัวเลือก)
+//   text       คอลัมน์ที่ต้องเป็นเซลล์ข้อความเมื่อกู้ข้อมูลสำรอง (รหัส / เบอร์ / วันที่แบบข้อความ)
+//   importCsv  นำเข้า CSV ได้ + กติกาเฉพาะ (free ในนี้ = ใช้แทน free ของตาราง)
+var ROLES_ALL_ = ['Admin', 'Manager', 'Sales'];
+var TABLES_ = {
+  Products: {
+    headers: ["SKU", "Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Price", "Stock", "Unit", "Category", "Status", "Channel", "Original Price"].concat(PRODUCT_SPEC_COLS_).concat([PRODUCT_LAUNCH_COL_]),
+    create: 'core', read: ROLES_ALL_, id: 'SKU', edit: true, cache: true, bulkDelete: true, bulkStatus: true,
+    free: ["Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Unit"].concat(PRODUCT_SPEC_COLS_),
+    text: ['SKU', PRODUCT_LAUNCH_COL_]
+  },
+  Members: {
+    headers: ["Username", "Password", "Role", "Name", "Branch Code", "Accessible Menus"],
+    create: 'core', read: ['Admin'], id: 'Username', edit: true, bulkDelete: true,
+    free: ["Name"], text: ['Username', 'Branch Code'], importCsv: { ciId: true }
+  },
+  Branches: {
+    headers: ["Channel", "Branch Code", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"],
+    create: 'core', read: ROLES_ALL_, id: 'Branch Code', edit: true, cache: true, bulkDelete: true,
+    free: ["Channel", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"], text: ['Branch Code', 'Area'], importCsv: {}
+  },
+  GiftMappings: {
+    headers: ["Mapping ID", "Target Mobile (SKU or Group)", "Channel", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3", "Status"],
+    create: 'core', read: ROLES_ALL_, id: 'Mapping ID', edit: true, cache: true, bulkDelete: true, bulkStatus: true,
+    free: ["Target Mobile (SKU or Group)", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3"], text: ['Mapping ID'],
+    // ในไฟล์ CSV ช่อง Channel เป็นข้อความที่พิมพ์เอง (ในฟอร์มเป็นช่องติ๊ก)
+    importCsv: { free: ["Target Mobile (SKU or Group)", "Channel", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3"], autoId: { prefix: 'GM-', pad: 3 } }
+  },
+  Orders: {
+    headers: () => ORDERS_HEADERS_, create: 'core', read: ROLES_ALL_,
+    text: ['SKU', 'OrderID', 'Contact Number', 'ID Card_Passport', 'Booking Phone', 'Code Handraiser', 'Receipt No', 'Pre Order No', 'Pickup Date', 'Client Request ID', 'Branch Code']
+  },
+  InventoryLog: { headers: ["Log ID", "Timestamp", "SKU", "Action", "Qty", "Branch Code", "User"], create: 'core', read: ROLES_ALL_, text: ['SKU', 'Branch Code'] },
+  AuditLog: { headers: ["Log ID", "Timestamp", "User", "Action", "Details"], create: 'core', read: ['Admin'] },
+  Settings: { headers: ["Key", "Value", "Remark"], create: 'core', read: ['Admin'] },
+  Channels: {
+    headers: ["Channel ID", "Channel Name", "Description"],
+    create: 'extra', read: ROLES_ALL_, id: 'Channel ID', edit: true, cache: true, bulkDelete: true,
+    free: ["Channel Name", "Description"], text: ['Channel ID'], importCsv: { autoId: { prefix: 'CH-', pad: 2 } }
+  },
+  Promotions: {
+    headers: ["Promo ID", "Promo Name", "Discount Type", "Value", "Status"],
+    create: 'extra', read: ROLES_ALL_, id: 'Promo ID', edit: true, cache: true, bulkDelete: true, bulkStatus: true, free: ["Promo Name"], text: ['Promo ID']
+  },
+  Interests: { headers: ["Interest Name", "Status"], create: 'extra', read: ROLES_ALL_, id: 'Interest Name', edit: true, cache: true, free: ["Interest Name"] },
+  OrderStatus: { headers: ["Status ID", "Status Name", "Color Code"], create: 'extra', read: ROLES_ALL_ },
+  UI_Banners: {
+    headers: ["Banner ID", "Type", "URL", "Status", "Target Link", "Details", "Title", "Button Text", "Start Date", "End Date"],
+    create: 'extra', read: ['Admin'], text: ['Banner ID', 'Start Date', 'End Date']
+  },
+  Target: {
+    headers: ["Area", "เป้า"], create: 'extra', read: ['Admin', 'Manager'], id: 'Area', edit: true,
+    free: ["Area"], text: ['Area'], importCsv: { free: [], ciId: true, allowReplace: true }
+  },
+  Invoices: { headers: () => INVOICES_HEADERS_, create: 'extra', read: ROLES_ALL_, text: ['Invoice ID', 'Invoice No', 'Customer Phone', 'Customer TaxID'] },
+  AutoPromotions: {
+    headers: ["Rule ID", "Buy Category", "Get Discount Category", "Discount Percent", "Message Suggest", "Message Apply", "Status", "Channel"],
+    read: ROLES_ALL_, id: 'Rule ID', edit: true, cache: true, bulkDelete: true, bulkStatus: true, free: ["Message Suggest", "Message Apply"], text: ['Rule ID']
+  },
+  Coupons: { headers: () => COUPON_HEADERS_, read: ['Admin'], id: 'Code', edit: true, free: ["Code", "Description"], text: ['Code', 'Start Date', 'Expiry Date'] },
+  OrderStatusLog: { headers: () => ORDER_STATUS_LOG_HEADERS_, read: ['Admin'], text: ['OrderID'] },
+  News: { headers: () => NEWS_HEADERS_, read: ['Admin'], text: ['News ID', 'Start Date', 'End Date'] },
+  NewsCategories: { headers: () => NEWS_CAT_HEADERS_, read: ['Admin'], text: ['Category ID'] }
+};
+// { ชื่อตาราง: value(รายการ) } เฉพาะตารางที่ pick(รายการ) เป็นจริง
+function tableMap_(pick, value) {
+  const out = {};
+  Object.keys(TABLES_).forEach(n => { if (pick(TABLES_[n])) out[n] = value(TABLES_[n]); });
+  return out;
+}
+function tableHeaders_(def) { return typeof def.headers === 'function' ? def.headers() : def.headers; }
+function isCachedTable_(name) { return Object.prototype.hasOwnProperty.call(TABLES_, name) && TABLES_[name].cache === true; }
+function clearTableCache_(name) { if (isCachedTable_(name)) CacheService.getScriptCache().remove("TABLE_" + name); }
+
+// ชีตที่ ensureSheet_ สร้างได้
+function sheetSchemas_() { return tableMap_(d => d.create, tableHeaders_); }
 // ชีตที่ร้านต้องใช้จริง — Auto Setup สร้างเฉพาะชุดนี้
-var SETUP_CORE_SHEETS_ = ["Products", "Members", "Branches", "GiftMappings", "Orders", "InventoryLog", "AuditLog", "Settings"];
+var SETUP_CORE_SHEETS_ = Object.keys(tableMap_(d => d.create === 'core', d => d));
 
 // สร้างชีตตามโครงสร้างใน sheetSchemas_() ถ้ายังไม่มี (หัวคอลัมน์ตัวหนา ตรึงแถวแรก คอลัมน์ SKU เป็นข้อความ) — ชื่อที่ไม่รู้จักคืน null
 function ensureSheet_(ss, name) {
@@ -364,17 +428,8 @@ function looksLikePasswordHash_(value) {
 // (ล้างหลังด้วย กันผู้อ่านที่ยิงเข้ามาระหว่างเขียนแล้วเขียนค่าเก่ากลับลงแคช) — เพิ่ม action อ่านใหม่ต้องมาเพิ่มที่นี่ ไม่งั้นแค่ล้างแคชเกินจำเป็น (ปลอดภัย)
 var DASH_READ_ACTIONS_ = ['LOGIN', 'GET_ADVANCED_DASHBOARD', 'GET_TABLE', 'GET_ALL_DATA', 'GET_SETTINGS_LIST', 'NEWS_LIST', 'GET_CUSTOMER_BY_PHONE', 'GET_INVOICES', 'TRACK_ORDER', 'PUBLIC_TRACK_ORDER', 'VALIDATE_COUPON', 'EXPORT_BACKUP'];
 
-// GET_TABLE อ่านได้เฉพาะชีตในรายชื่อนี้ ตาม role ที่ระบุ (ตรวจฝั่ง server เสมอ) — เพิ่มชีตใหม่ที่หน้าเว็บต้องอ่านทาง GET_TABLE ต้องมาเพิ่มที่นี่
-// Orders / InventoryLog: Sales ได้เฉพาะสาขาตัวเอง, Invoices: role อื่นนอกจาก Admin/Manager ได้เฉพาะของตัวเอง (กรองใน case GET_TABLE)
-var ROLES_ALL_ = ['Admin', 'Manager', 'Sales'];
-var GET_TABLE_ROLES_ = {
-  Products: ROLES_ALL_, Branches: ROLES_ALL_, Channels: ROLES_ALL_, Promotions: ROLES_ALL_, Interests: ROLES_ALL_,
-  GiftMappings: ROLES_ALL_, AutoPromotions: ROLES_ALL_, OrderStatus: ROLES_ALL_,
-  Orders: ROLES_ALL_, InventoryLog: ROLES_ALL_, Invoices: ROLES_ALL_,
-  Target: ['Admin', 'Manager'],
-  Members: ['Admin'], Settings: ['Admin'], AuditLog: ['Admin'], OrderStatusLog: ['Admin'], Coupons: ['Admin'],
-  UI_Banners: ['Admin'], News: ['Admin'], NewsCategories: ['Admin']
-};
+// GET_TABLE อ่านได้เฉพาะชีตในทะเบียน ตาม role ที่ระบุ (ตรวจฝั่ง server เสมอ)
+var GET_TABLE_ROLES_ = tableMap_(d => d.read, d => d.read);
 
 function apiHandler(action, payload, userToken) {
   const isWrite = DASH_READ_ACTIONS_.indexOf(action) === -1;
@@ -424,7 +479,7 @@ function apiHandlerInner_(action, payload, userToken) {
         }
         // Coupons: โค้ดส่วนลดเป็นความลับ — อ่านได้เฉพาะ Admin (ฝั่ง POS ตรวจโค้ดผ่าน VALIDATE_COUPON เท่านั้น)
         // AutoPromotions: Admin เปิดหน้านี้ครั้งแรกหลังอัปเดต → แปลง Active/Inactive เดิมเป็น เปิด/ปิด (idempotent)
-        if (payload.tableName === 'AutoPromotions' && secureUser.Role === 'Admin' && migrateStatusColumn_(ss.getSheetByName('AutoPromotions'), 'Status') > 0) CacheService.getScriptCache().remove('TABLE_AutoPromotions');
+        if (payload.tableName === 'AutoPromotions' && secureUser.Role === 'Admin' && migrateStatusColumn_(ss.getSheetByName('AutoPromotions'), 'Status') > 0) clearTableCache_('AutoPromotions');
         // GiftMappings: Admin เปิดหน้านี้ครั้งแรกหลังอัปเดต → จัดคอลัมน์ชุดที่ 2/3 ให้อยู่ถัดจาก Channel Gifts (idempotent)
         if (payload.tableName === 'GiftMappings' && secureUser.Role === 'Admin') {
           const gLock = LockService.getScriptLock();
@@ -529,19 +584,9 @@ function exportBackup_(secureUser, ss) {
   };
 }
 
-var BACKUP_ALLOWED_SHEETS_ = [
-  'Products', 'Branches', 'Channels', 'Promotions', 'Interests',
-  'GiftMappings', 'AutoPromotions', 'Members', 'Orders', 'OrderStatus',
-  'OrderStatusLog', 'InventoryLog', 'Settings', 'UI_Banners', 'Target',
-  'Coupons', 'Invoices', 'News', 'NewsCategories', 'AuditLog'
-];
-
-// คอลัมน์ที่ต้องกู้คืนเป็นเซลล์ข้อความ (ทุกชีตที่มีหัวคอลัมน์ชื่อนี้)
-var BACKUP_TEXT_COLS_ = [
-  'SKU', 'OrderID', 'Contact Number', 'ID Card_Passport', 'Booking Phone', 'Code Handraiser', 'Receipt No', 'Pre Order No', 'Pickup Date', 'Client Request ID',
-  'Username', 'Branch Code', 'Channel ID', 'Mapping ID', 'Promo ID', 'Rule ID', 'Code', 'Area',
-  'Invoice ID', 'Invoice No', 'Customer Phone', 'Customer TaxID', 'News ID', 'Category ID', 'Banner ID', 'Start Date', 'End Date', 'Expiry Date', PRODUCT_LAUNCH_COL_
-];
+var BACKUP_ALLOWED_SHEETS_ = Object.keys(TABLES_);
+// คอลัมน์ที่ต้องกู้คืนเป็นเซลล์ข้อความ (รวมจาก text ของทุกตาราง ใช้กับทุกชีตที่มีหัวคอลัมน์ชื่อนี้)
+var BACKUP_TEXT_COLS_ = Object.keys(TABLES_).reduce((all, n) => all.concat((TABLES_[n].text || []).filter(c => all.indexOf(c) === -1)), []);
 
 function importBackup_(payload, secureUser, ss) {
   if (!secureUser || secureUser.Role !== 'Admin') return { status: 'error', message: 'Permission Denied: Admin only' };
@@ -610,9 +655,7 @@ function importBackup_(payload, secureUser, ss) {
     });
 
     const cache = CacheService.getScriptCache();
-    ['Products', 'Branches', 'Channels', 'Promotions', 'Interests', 'GiftMappings', 'AutoPromotions'].forEach(t => {
-      try { cache.remove('TABLE_' + t); } catch (e) {}
-    });
+    Object.keys(TABLES_).forEach(t => { try { clearTableCache_(t); } catch (e) {} });
     try { cache.remove('POPULAR_MODELS_V1'); } catch (e) {}
     logAudit_(secureUser.Username, "IMPORT_BACKUP", "Restored " + validSheets.length + " sheets" + (skipped.length ? " (skipped " + skipped.length + ")" : ""));
   } finally {
@@ -769,9 +812,9 @@ function getTableDataAsJson_(sheet, skipCache) {
   if (!sheet) return [];
   const tableName = sheet.getName();
   const cache = CacheService.getScriptCache();
-  const cacheableTables = ["Products", "Promotions", "Branches", "Channels", "Interests", "GiftMappings", "AutoPromotions"];
+  const cacheable = isCachedTable_(tableName);
 
-  if (!skipCache && cacheableTables.includes(tableName)) {
+  if (!skipCache && cacheable) {
     const cachedData = cache.get("TABLE_" + tableName);
     if (cachedData) return JSON.parse(cachedData);
   }
@@ -785,7 +828,7 @@ function getTableDataAsJson_(sheet, skipCache) {
     return obj;
   });
 
-  if (cacheableTables.includes(tableName)) {
+  if (cacheable) {
     try {
       const jsonStr = JSON.stringify(result);
       if (jsonStr.length < 100000) cache.put("TABLE_" + tableName, jsonStr, 21600);
@@ -814,7 +857,7 @@ function initAutoPromotionsSheet_(ss) {
   if (!sheet) {
     try {
       sheet = ss.insertSheet("AutoPromotions");
-      sheet.appendRow(["Rule ID", "Buy Category", "Get Discount Category", "Discount Percent", "Message Suggest", "Message Apply", "Status", "Channel"]);
+      sheet.appendRow(tableHeaders_(TABLES_.AutoPromotions));
       // ไม่ใส่กติกาตัวอย่างแล้ว (เดิม AP-001 ลด 10% เปิดอยู่ตั้งแต่สร้างชีต) — ร้านเพิ่มเองที่หน้า ส่วนลดซื้อคู่
       sheet.getRange("A1:H1").setFontWeight("bold").setBackground("#d9ead3");
       SpreadsheetApp.flush();
@@ -1103,7 +1146,7 @@ function ensureGiftSetColumns_(ss) {
       headers = readHeaders();
     }
   } catch (e) { console.error("ensureGiftSetColumns_: " + e); }
-  if (changed) CacheService.getScriptCache().remove("TABLE_GiftMappings");
+  if (changed) clearTableCache_("GiftMappings");
   return changed;
 }
 
@@ -1166,7 +1209,7 @@ function ensureProductSpecColumns_(ss) {
         sheet.getRange(2, 1, allData.length, lastCol).setValues(allData);
       }
       if (schemaChanged || rowsUpdated) {
-        CacheService.getScriptCache().remove("TABLE_Products");
+        clearTableCache_("Products");
       }
     }
   } catch (e) {}
@@ -1779,7 +1822,7 @@ function processCheckout_(payload, secureUser, ss) {
       stockBackup = stockRange.getValues();
       stockRange.setValues(newStocks);
       // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม. แล้วขายเกิน
-      CacheService.getScriptCache().remove("TABLE_Products");
+      clearTableCache_("Products");
     }
     try {
     if (orderRows.length > 0) {
@@ -1796,7 +1839,7 @@ function processCheckout_(payload, secureUser, ss) {
       if (stockBackup) {
         try {
           prodSheet.getRange(2, stockIdx + 1, stockBackup.length, 1).setValues(stockBackup);
-          CacheService.getScriptCache().remove("TABLE_Products");
+          clearTableCache_("Products");
         } catch (restoreErr) {
           try { logAudit_(secureUser.Username, "CHECKOUT_ERROR", "Order " + orderId + " was not saved AND stock could not be restored - check Products stock by hand: " + restoreErr); } catch (e3) {}
         }
@@ -2260,7 +2303,7 @@ function importProducts_(payload, secureUser, ss) {
       [skuIdx, modelIdx, headers.indexOf(PRODUCT_LAUNCH_COL_)].forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
       skuAsText_(sheet, outRows, startRow, headers.indexOf('SKU'));
       sheet.getRange(startRow, 1, outRows.length, headers.length).setValues(outRows);
-      CacheService.getScriptCache().remove("TABLE_Products");
+      clearTableCache_("Products");
       logAudit_(secureUser.Username, "IMPORT_PRODUCTS", "Imported " + outRows.length + " SKU(s) from CSV (skipped " + skippedCount + ", rejected " + errorCount + ")");
     }
     return { status: 'success', dryRun: dryRun, total: rowsIn.length, created: outRows.length, skippedCount: skippedCount, errorCount: errorCount, warningCount: warningCount, skipped: skipped, errors: errors, warnings: warnings };
@@ -2274,14 +2317,8 @@ function importProducts_(payload, secureUser, ss) {
 // ===== นำเข้า CSV: Branches / Channels / Members (Admin) =====
 // payload = { table, rows, dryRun } — กติกาเดียวกับนำเข้าสินค้า: เพิ่มรายการใหม่เท่านั้น (ID ซ้ำ = ข้ามและรายงาน ไม่เขียนทับ), ตรวจทุกแถวฝั่งนี้ซ้ำเสมอ, dryRun ไม่เขียนชีต
 // Members: รหัสผ่านถูกแฮชที่นี่เสมอ (ว่าง = สุ่มให้แล้วคืน generatedPasswords ครั้งเดียวเฉพาะรอบเขียนจริง — ห้ามลง AuditLog/ข้อความสรุป); Username ซ้ำเทียบแบบไม่สนตัวพิมพ์
-var IMPORT_RECORD_TABLES_ = {
-  Branches: { idField: 'Branch Code', textCols: ['Branch Code'], free: ['Channel', 'Branch Name', 'Area', 'Mall', 'Region', 'Province', 'Type Name'], cache: 'TABLE_Branches' },
-  Channels: { idField: 'Channel ID', textCols: ['Channel ID'], free: ['Channel Name', 'Description'], autoId: { prefix: 'CH-', pad: 2 }, cache: 'TABLE_Channels' },
-  Members: { idField: 'Username', textCols: ['Username'], free: ['Name'], ciId: true, cache: 'TABLE_Members' },
-  GiftMappings: { idField: 'Mapping ID', textCols: ['Mapping ID'], free: ['Target Mobile (SKU or Group)', 'Channel', 'Brand Gifts', 'Channel Gifts', 'Channel Gifts 2', 'Channel Gifts 3'], autoId: { prefix: 'GM-', pad: 3 }, cache: 'TABLE_GiftMappings' },
-  Target: { idField: 'Area', textCols: ['Area'], free: [], ciId: true, cache: 'TABLE_Target', allowReplace: true }
-};
-var IMPORT_MEMBER_ROLES_ = ['Admin', 'Manager', 'Sales'];
+var IMPORT_RECORD_TABLES_ = tableMap_(d => d.importCsv, d => Object.assign({ idField: d.id, textCols: [d.id], free: d.free }, d.importCsv));
+var IMPORT_MEMBER_ROLES_ = ROLES_ALL_;
 
 // ค่าที่มาจาก Excel: ="123" (สูตรบังคับเป็นข้อความ) หรือมี ' นำหน้าตัวเลข (text marker) — ถอดออกให้เหลือค่าจริง
 function importCell_(r, k) {
@@ -2434,7 +2471,7 @@ function importRecords_(payload, secureUser, ss) {
       spec.textCols.forEach(c => { const ci = headers.indexOf(c); if (ci > -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
       skuAsText_(sheet, outRows, startRow, headers.indexOf('SKU'));
       sheet.getRange(startRow, 1, outRows.length, headers.length).setValues(outRows);
-      CacheService.getScriptCache().remove(spec.cache);
+      clearTableCache_(table);
       logAudit_(secureUser.Username, "IMPORT_" + table.toUpperCase(), "Imported " + outRows.length + " " + table + " row(s) from CSV" + (replace ? " (replaced existing)" : "") + " (skipped " + skippedCount + ", rejected " + errorCount + ")");
     }
     const res = { status: 'success', table: table, dryRun: dryRun, replace: replace, total: rowsIn.length, created: outRows.length, skippedCount: skippedCount, errorCount: errorCount, warningCount: warningCount, skipped: skipped, errors: errors, warnings: warnings, generatedCount: generatedCount };
@@ -2512,7 +2549,7 @@ function bulkUpdateProducts_(payload, secureUser, ss) {
       const outData = data.slice(1);
       skuAsText_(sheet, outData, 2, headers.indexOf('SKU'));
       sheet.getRange(2, 1, outData.length, headers.length).setValues(outData);
-      CacheService.getScriptCache().remove("TABLE_Products");
+      clearTableCache_("Products");
       logAudit_(secureUser.Username, "BULK_UPDATE_PRODUCTS", "Updated " + updatedCount + " SKU(s)");
     }
     return { status: 'success', updatedCount: updatedCount };
@@ -2803,7 +2840,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
     if (newStocks.length > 0) {
       prodSheet.getRange(2, pStockIdx + 1, newStocks.length, 1).setValues(newStocks);
       // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม.
-      CacheService.getScriptCache().remove("TABLE_Products");
+      clearTableCache_("Products");
     }
     if (invRows.length > 0) {
       { const invStart = invSheet.getLastRow() + 1; skuAsText_(invSheet, invRows, invStart, 2); invSheet.getRange(invStart, 1, invRows.length, invRows[0].length).setValues(invRows); }
@@ -2828,12 +2865,8 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
 }
 
 // ===== ความปลอดภัยของข้อมูล (2026-12-23) =====
-// ตารางที่ SAVE_RECORD / DELETE_RECORD แตะได้ + คอลัมน์รหัส (มาจาก server เสมอ ไม่เชื่อ idField ของ client)
-// ชีตประวัติ (AuditLog / InventoryLog / OrderStatusLog) และ Settings ไม่อยู่ในรายชื่อโดยตั้งใจ — Settings ต้องผ่าน SAVE_SETTINGS_ITEM ที่ตรวจค่า
-var RECORD_TABLES_ = {
-  Products: 'SKU', Branches: 'Branch Code', Channels: 'Channel ID', Members: 'Username', GiftMappings: 'Mapping ID',
-  AutoPromotions: 'Rule ID', Promotions: 'Promo ID', Interests: 'Interest Name', Coupons: 'Code', Target: 'Area'
-};
+// ตารางที่ SAVE_RECORD / DELETE_RECORD แตะได้ + คอลัมน์รหัส (มาจากทะเบียนเสมอ ไม่เชื่อ idField ของ client)
+var RECORD_TABLES_ = tableMap_(d => d.edit, d => d.id);
 function recordIdField_(tableName) {
   if (!Object.prototype.hasOwnProperty.call(RECORD_TABLES_, tableName)) throw new Error("Permission Denied: แก้ไขหรือลบข้อมูลของตารางนี้ทางนี้ไม่ได้");
   return RECORD_TABLES_[tableName];
@@ -2850,14 +2883,19 @@ function locateRow_(rowCount, rowIndex, matches) {
 }
 function cellText_(v) { return (v === null || v === undefined ? '' : v).toString().trim(); }
 
+// ข้อความปฏิเสธเมื่อยังมีผู้ใช้งานผูกกับรหัสสาขา (want = { รหัส: true }); ไม่มี = ''
+function branchStaffMsg_(ss, want, what) {
+  const staff = getTableDataAsJson_(ss.getSheetByName("Members"), true).filter(m => want[cellText_(m['Branch Code'])]).map(m => cellText_(m.Username));
+  return staff.length ? what + "ไม่ได้ ยังมีผู้ใช้งาน " + staff.length + " บัญชีผูกอยู่: " + staff.slice(0, 5).join(', ') + (staff.length > 5 ? ' ...' : '') + " กรุณาย้ายผู้ใช้งานไปสาขาอื่นก่อน" : '';
+}
 // ก่อนลบสาขา: codes = รหัสที่จะไม่เหลือแถวในชีต Branches แล้ว (รหัสเดียวมีได้หลายแถว แถวละช่องทาง)
 // มีพนักงานผูกอยู่ = error; มีใบจองเก่า = status 'confirm' ให้หน้าเว็บถามก่อน แล้วส่ง confirmed:true มาอีกครั้ง; ไม่มีอะไรติด = null
 function branchDeleteBlock_(ss, codes, confirmed) {
   if (!codes.length) return null;
   const want = {};
   codes.forEach(c => { want[c] = true; });
-  const staff = getTableDataAsJson_(ss.getSheetByName("Members"), true).filter(m => want[cellText_(m['Branch Code'])]).map(m => cellText_(m.Username));
-  if (staff.length) return { status: 'error', message: "ลบสาขาไม่ได้ ยังมีผู้ใช้งาน " + staff.length + " บัญชีผูกอยู่: " + staff.slice(0, 5).join(', ') + (staff.length > 5 ? ' ...' : '') + " กรุณาย้ายผู้ใช้งานไปสาขาอื่นก่อน" };
+  const staffMsg = branchStaffMsg_(ss, want, "ลบสาขา");
+  if (staffMsg) return { status: 'error', message: staffMsg };
   if (confirmed) return null;
   const os = ss.getSheetByName("Orders");
   if (!os || os.getLastRow() < 2) return null;
@@ -2895,6 +2933,11 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
       const chIdx = (tableName === 'Branches' && orig.channel !== undefined) ? headers.indexOf('Channel') : -1;
       rowIndex = locateRow_(data.length, parseInt(dataObj._rowIndex, 10), i => cellText_(data[i][idIndex]) === origId && (chIdx === -1 || cellText_(data[i][chIdx]) === cellText_(orig.channel)));
       if (newId !== origId && data.some((r, i) => i > 0 && cellText_(r[idIndex]) === newId)) throw new Error("เปลี่ยน " + idField + " เป็น \"" + newId + "\" ไม่ได้ เพราะมีรายการอื่นใช้อยู่แล้ว");
+      // เปลี่ยนรหัสสาขาที่ยังมีพนักงาน = พนักงานหลุดจากสาขา (Members อ้างรหัสเดิม) — ห้ามเหมือนการลบ เว้นแต่รหัสเดิมยังเหลือแถวอื่น (อีกช่องทาง)
+      if (tableName === 'Branches' && newId !== origId && data.filter((r, i) => i > 0 && cellText_(r[idIndex]) === origId).length === 1) {
+        const staffMsg = branchStaffMsg_(ss, { [origId]: true }, "เปลี่ยนรหัสสาขา");
+        if (staffMsg) throw new Error(staffMsg);
+      }
     } else if (newId) {
       if (data.some((r, i) => i > 0 && cellText_(r[idIndex]) === newId)) throw new Error("มีรายการที่ใช้ " + idField + " \"" + newId + "\" อยู่แล้ว — หากต้องการแก้ไขรายการเดิม กรุณากดปุ่มแก้ไขที่รายการนั้นแทน");
     }
@@ -2969,19 +3012,7 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
     }
     // กัน formula injection (rule 24) — เดิม saveRecord_ (CRUD กลางของ Products/Branches/Channels/Promotions/Interests/GiftMappings/AutoPromotions/Members)
     // ไม่เคยผ่าน sanitizeSheetText_ เลยสักคอลัมน์ ทั้งที่เป็นจุดที่ Admin พิมพ์ข้อความอิสระบ่อยที่สุดในระบบ — ห้ามครอบคอลัมน์ตัวเลข/select/ID
-    // (เช่น Value ที่ตั้งใจติดลบ) จึงต้องระบุเฉพาะคอลัมน์ข้อความอิสระจริงๆ ต่อชีต ไม่ blanket-apply ทั้งแถว
-    const SAVE_RECORD_FREE_TEXT_COLS_ = {
-      "Products": ["Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Unit"].concat(PRODUCT_SPEC_COLS_),
-      "Branches": ["Channel", "Branch Name", "Area", "Mall", "Region", "Province", "Type Name"],
-      "Channels": ["Channel Name", "Description"],
-      "Promotions": ["Promo Name"],
-      "Interests": ["Interest Name"],
-      "GiftMappings": ["Target Mobile (SKU or Group)", "Brand Gifts", "Channel Gifts", "Channel Gifts 2", "Channel Gifts 3"],
-      "AutoPromotions": ["Message Suggest", "Message Apply"],
-      "Coupons": ["Code", "Description"],
-      "Members": ["Name"],
-      "Target": ["Area"]
-    };
+    // (เช่น Value ที่ตั้งใจติดลบ) จึงใช้เฉพาะคอลัมน์ใน free ของทะเบียน TABLES_ ไม่ blanket-apply ทั้งแถว
     if (tableName === 'Target') {
       const targetKey = headers.find(k => k !== idField && (k === 'เป้า' || k.indexOf('เป้า') > -1 || k.toLowerCase().indexOf('target') > -1)) || headers[1] || 'เป้า';
       const areaVal = (dataObj[idField] || '').toString().trim();
@@ -2990,7 +3021,7 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
       const numGoal = Number(rawGoal);
       if (rawGoal === '' || isNaN(numGoal) || numGoal < 0) throw new Error("เป้าต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป");
     }
-    const freeTextCols = SAVE_RECORD_FREE_TEXT_COLS_[tableName] || [];
+    const freeTextCols = TABLES_[tableName].free || [];
     let rowData = headers.map(h => dataObj[h] !== undefined ? (freeTextCols.includes(h) ? sanitizeSheetText_(dataObj[h]) : dataObj[h]) : "");
     const skuCi = headers.indexOf('SKU');
     if (skuCi > -1) skuAsText_(sheet, [rowData], rowIndex > -1 ? rowIndex : sheet.getLastRow() + 1, skuCi);
@@ -3000,7 +3031,7 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss) {
       const wRow = rowIndex > -1 ? rowIndex : sheet.getLastRow();
       couponDateCols.forEach(k => { const ci = headers.indexOf(k); if (ci > -1 && dataObj[k]) { const cell = sheet.getRange(wRow, ci + 1); cell.setNumberFormat('@'); cell.setValue(dataObj[k]); } });
     }
-    const cacheableTables = ["Products", "Promotions", "Branches", "Channels", "Interests", "GiftMappings", "AutoPromotions"]; if (cacheableTables.includes(tableName)) CacheService.getScriptCache().remove("TABLE_" + tableName);
+    clearTableCache_(tableName);
     return generatedPassword ? { status: 'success', generatedPassword: generatedPassword } : { status: 'success' };
   } catch(e) {
     return { status: 'error', message: e.toString() };
@@ -3113,7 +3144,7 @@ function saveProductGroup_(payload, secureUser, ss) {
     });
 
     writeProductRows_(sheet, headers, newRows);
-    CacheService.getScriptCache().remove("TABLE_Products");
+    clearTableCache_("Products");
     logAudit_(secureUser.Username, isAppend ? "INSERT_PRODUCT_SKUS" : "INSERT_PRODUCT_GROUP",
       (isAppend ? "Added " + newRows.length + " SKU(s) to existing product: " : "Created product: ") + model + " (" + newRows.length + " SKUs)");
 
@@ -3223,7 +3254,7 @@ function updateProductGroup_(payload, secureUser, ss) {
       if ((data[i][modelIdx] || '').toString().trim() === originalModel) sheet.deleteRow(i + 1);
     }
     writeProductRows_(sheet, headers, newRows);
-    CacheService.getScriptCache().remove("TABLE_Products");
+    clearTableCache_("Products");
     logAudit_(secureUser.Username, "UPDATE_PRODUCT_GROUP", "Updated product: " + originalModel + " (" + newRows.length + " SKUs)");
 
     return { status: 'success', model: originalModel, skuCount: newRows.length };
@@ -3236,11 +3267,7 @@ function updateProductGroup_(payload, secureUser, ss) {
 
 // ลบหลายรายการพร้อมกัน (Admin) — ตารางและคอลัมน์ ID มาจากตารางกำหนดฝั่งนี้เท่านั้น (ไม่เชื่อ idField จาก client)
 // ลบแถวแรกที่ ID ตรงของแต่ละค่า (เหมือน deleteRecord_ ทีละรายการ); ID ที่ไม่พบรายงานใน notFound; ไม่ลบบัญชีของตัวเอง
-var BULK_DELETE_TABLES_ = {
-  Products: { idField: 'SKU' }, Branches: { idField: 'Branch Code' }, Channels: { idField: 'Channel ID' },
-  Members: { idField: 'Username' }, GiftMappings: { idField: 'Mapping ID' }, AutoPromotions: { idField: 'Rule ID' },
-  Promotions: { idField: 'Promo ID' }
-};
+var BULK_DELETE_TABLES_ = tableMap_(d => d.bulkDelete, d => ({ idField: d.id }));
 var BULK_DELETE_MAX_ = 200;
 function deleteRecords_(payload, secureUser, ss) {
   const lock = LockService.getScriptLock();
@@ -3280,8 +3307,7 @@ function deleteRecords_(payload, secureUser, ss) {
     for (let k = rowsToDelete.length - 1; k >= 0; k--) sheet.deleteRow(rowsToDelete[k]);
     const notFound = ids.filter(id => !found[id]);
     if (rowsToDelete.length > 0) {
-      const cacheableTables = ["Products", "Promotions", "Branches", "Channels", "Interests", "GiftMappings", "AutoPromotions", "Members"];
-      if (cacheableTables.includes(table)) CacheService.getScriptCache().remove("TABLE_" + table);
+      clearTableCache_(table);
       logAudit_(secureUser.Username, "BULK_DELETE", "Deleted " + rowsToDelete.length + " row(s) from " + table + ": " + deletedIds.slice(0, 10).join(','));
     }
     return { status: 'success', deleted: rowsToDelete.length, notFound: notFound, protectedIds: protectedIds };
@@ -3293,9 +3319,7 @@ function deleteRecords_(payload, secureUser, ss) {
 }
 
 // เปิด/ปิด หลายรายการพร้อมกัน (Admin) — เฉพาะตารางที่มีคอลัมน์ Status จริง; คอลัมน์ ID มาจากตารางฝั่งนี้ ไม่เชื่อ client
-var BULK_STATUS_TABLES_ = {
-  Products: { idField: 'SKU' }, GiftMappings: { idField: 'Mapping ID' }, AutoPromotions: { idField: 'Rule ID' }, Promotions: { idField: 'Promo ID' }
-};
+var BULK_STATUS_TABLES_ = tableMap_(d => d.bulkStatus, d => ({ idField: d.id }));
 function bulkSetStatus_(payload, secureUser, ss) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -3332,7 +3356,7 @@ function bulkSetStatus_(payload, secureUser, ss) {
     }
     const notFound = ids.filter(id => !found[id]);
     if (updated > 0) {
-      CacheService.getScriptCache().remove("TABLE_" + table);
+      clearTableCache_(table);
       logAudit_(secureUser.Username, "BULK_STATUS", "Set " + updated + " row(s) in " + table + " to " + target);
     }
     return { status: 'success', updated: updated, unchanged: unchanged, notFound: notFound, newStatus: target };
@@ -3445,7 +3469,7 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
           if (newStocks.length > 0) {
             prodSheet.getRange(2, pStockIdx + 1, newStocks.length, 1).setValues(newStocks);
             // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม.
-            CacheService.getScriptCache().remove("TABLE_Products");
+            clearTableCache_("Products");
           }
           if (invRows.length > 0) {
             { const invStart = invSheet.getLastRow() + 1; skuAsText_(invSheet, invRows, invStart, 2); invSheet.getRange(invStart, 1, invRows.length, invRows[0].length).setValues(invRows); }
@@ -3462,8 +3486,7 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
           if (data[i][idIndex] == idValue) {
             sheet.deleteRow(i + 1); 
             logAudit_(secureUser.Username, "DELETE", "Deleted ID: " + idValue + " from " + tableName); 
-            const cacheableTables = ["Products", "Promotions", "Branches", "Channels", "Interests", "GiftMappings", "AutoPromotions"];
-            if (cacheableTables.includes(tableName)) CacheService.getScriptCache().remove("TABLE_" + tableName);
+            clearTableCache_(tableName);
             return { status: 'success' }; 
           }
         }

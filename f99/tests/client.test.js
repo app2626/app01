@@ -2,6 +2,24 @@
 // then drives it in headless Chrome over the DevTools protocol.
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
+if (!process.env.CLIENT_PART) {
+  const run = n => new Promise(done => {
+    const c = spawn(process.execPath, [__filename], { env: Object.assign({}, process.env, { CLIENT_PART: String(n) }) }); let out = '';
+    c.stdout.on('data', d => (out += d)); c.stderr.on('data', d => (out += d)); c.on('close', code => done({ out, code }));
+  });
+  Promise.all([1, 2, 3, 4].map(run)).then(rs => {
+    let p = 0, f = 0, errs = 0, broken = 0;
+    rs.forEach((r, i) => {
+      console.log('---- part ' + (i + 1) + '\n' + r.out.trim());
+      const m = /==== client: (\d+) passed, (\d+) failed/.exec(r.out), e = /uncaught page errors: (\d+)/.exec(r.out);
+      if (!m || !e) { broken++; return; } p += +m[1]; f += +m[2]; errs += +e[1];
+    });
+    console.log('\n==== client total: ' + p + ' passed, ' + f + ' failed, ' + errs + ' page errors' + (broken ? ', ' + broken + ' PART(S) DID NOT FINISH' : ''));
+    process.exit(f || errs || broken || rs.some(r => r.code) ? 1 : 0);
+  });
+  return;
+}
+const PART = process.env.CLIENT_PART === 'all' ? 0 : parseInt(process.env.CLIENT_PART, 10), PORT = 8765 + PART, CDP = 9333 + PART;
 const { ctx, sheets, SRC } = require('./gasmock.js');
 const CHROME = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/usr/bin/google-chrome','/usr/bin/chromium'].find(p => fs.existsSync(p));
 if (!CHROME) { console.error('Chrome/Edge not found. Set CHROME_PATH.'); process.exit(2); }
@@ -70,17 +88,20 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const waitFor = async (expr, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await ev(expr)) return true; } catch (e) {} await sleep(100); } throw new Error('timeout waiting: ' + expr); };
 
-let pass = 0, fail = 0; const fails = [];
-async function T(name, fn) { try { await fn(); pass++; console.log('  ok   ' + name); } catch (e) { fail++; fails.push(name + ' -> ' + e.message); console.log('  FAIL ' + name + ' -> ' + e.message); } }
+// แบ่งชุดเทสต์เป็น 4 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
+let pass = 0, fail = 0; const fails = []; let curPart = 1;
+const section = (name, part) => { curPart = part; if (inPart()) console.log('== ' + name); };
+const inPart = () => !PART || PART === curPart;
+async function T(name, fn) { if (!inPart()) return; try { await fn(); pass++; console.log('  ok   ' + name); } catch (e) { fail++; fails.push(name + ' -> ' + e.message); console.log('  FAIL ' + name + ' -> ' + e.message); } }
 const ok = (c, m) => { if (!c) throw new Error(m || 'assert'); };
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error((m || 'neq') + ': ' + JSON.stringify(a) + ' !== ' + JSON.stringify(b)); };
 const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(r.data, 'base64')); };
 
 (async () => {
-  await new Promise(r => server.listen(8765, r));
+  await new Promise(r => server.listen(PORT, r));
   const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'chr-'));
-  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=9333', '--user-data-dir=' + udd, '--window-size=1366,900', '--no-first-run', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
-  let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch('http://127.0.0.1:9333/json')).json(); if (targets.length) break; } catch (e) {} await sleep(200); }
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + CDP, '--user-data-dir=' + udd, '--window-size=1366,900', '--no-first-run', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
+  let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch('http://127.0.0.1:' + CDP + '/json')).json(); if (targets.length) break; } catch (e) {} await sleep(200); }
   const tgt = targets.find(x => x.type === 'page');
   ws = new WebSocket(tgt.webSocketDebuggerUrl);
   await new Promise(r => (ws.onopen = r));
@@ -91,7 +112,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') pageErrors.push({ phase: curPhase, text: 'console.error: ' + d.params.args.map(a => a.value || a.description || '').join(' ').slice(0, 300) });
   };
   await send('Runtime.enable'); await send('Page.enable');
-  await send('Page.navigate', { url: 'http://127.0.0.1:8765/' });
+  await send('Page.navigate', { url: 'http://127.0.0.1:' + PORT + '/' });
   await waitFor("!!document.getElementById('loginUsername')", 20000);
   await ev("sessionStorage.setItem('tg_popup_shown','1');true");
 
@@ -101,11 +122,12 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await sleep(800);
   };
 
-  console.log('== LOGIN / ROUTES (admin)');
+  section('LOGIN / ROUTES (admin)', 1);
   curPhase = 'login';
   await T('page loads, app object present', async () => ok(await ev("typeof window.app === 'object' && typeof window.app.pos === 'object'")));
   await T('wrong password shows error, stays logged out', async () => { await ev(`document.getElementById('loginUsername').value='admin';document.getElementById('loginPassword').value='bad';document.getElementById('loginForm').requestSubmit();true`); await sleep(1200); ok(!(await ev('!!window.app.user')), 'logged in with bad pw'); await ev("window.Swal && Swal.close && Swal.close(); true"); });
   await T('admin login works', async () => { await login('admin', ADMIN_PW); ok(await ev('!!window.app.user && window.app.user.Role === "Admin"')); });
+  if (!inPart()) await login('admin', ADMIN_PW);
 
   const routes = await ev("window.app.menuConfig.flatMap(x => x.children || [x]).filter(x => x.id && (!x.roles || x.roles.includes('Admin'))).map(x => x.id)");
   for (const r of routes) {
@@ -134,7 +156,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     });
   }
 
-  console.log('== POS STOREFRONT (admin, overlay + layering)');
+  section('POS STOREFRONT (admin, overlay + layering)', 1);
   curPhase = 'pos';
   await ev("window.location.hash='#pos';true"); await sleep(1500);
   await T('criteria overlay visible before channel/branch chosen', async () => ok(await ev("(()=>{const o=document.getElementById('criteriaOverlay');return o&&!o.classList.contains('hidden')&&getComputedStyle(o).opacity!=='0'})()")));
@@ -154,7 +176,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   });
   await shot('pos-desktop'); await ev("document.getElementById('posStoreHeader').scrollIntoView({block:'start',behavior:'instant'});window.scrollTo({top:0,behavior:'instant'});true"); await sleep(250); await shot('pos-top-desktop');
 
-  console.log('== STOREFRONT LAYOUT / FILTERS / PAGINATION');
+  section('STOREFRONT LAYOUT / FILTERS / PAGINATION', 1);
   const cnt = () => ev("document.querySelectorAll('#productGrid .pos-card').length");
   const firstKey = () => ev("(document.querySelector('#productGrid .pos-card')||{dataset:{}}).dataset.cardKey||''");
   const countText = () => ev("(document.getElementById('storeResultCount')||{}).textContent||''");
@@ -173,7 +195,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('in-stock toggle removes sold-out cards', async () => { await ev("window.app.pos.clearStoreFilters(false);true"); await sleep(300); const all = await ev("document.querySelectorAll('#productGrid .pos-card').length"); await ev("window.app.pos.setStoreFilter('inStock', true);true"); await sleep(300); const txt = await countText(); ok(!/\(30 /.test(txt), 'count still 30: ' + txt); ok(await ev("document.querySelector('.sf-switch').classList.contains('on')")); });
   await T('price-range filter', async () => { await ev("window.app.pos.clearStoreFilters(false);window.app.pos.setStoreFilter('priceRange','lt10');true"); await sleep(300); const p = await ev("[...document.querySelectorAll('#productGrid .pos-card')].map(c=>parseInt((c.innerText.match(/฿\\s?([\\d,]+)/)||[0,'0'])[1].replace(/,/g,''),10))"); ok(p.length > 0 && p.every(v => v < 10000), JSON.stringify(p)); });
   await T('capacity filter', async () => { await ev("window.app.pos.clearStoreFilters(false);window.app.pos.setStoreFilter('capacity','256GB');true"); await sleep(300); ok((await cnt()) > 0 && (await cnt()) <= 12); });
-  console.log('== NEW: multi-select / custom price / card price range / URL sync');
+  section('NEW: multi-select / custom price / card price range / URL sync', 1);
   const P = (e) => ev(e);
   await T('capacity multi-select is a union (128GB, then +256GB = all 30)', async () => { await P("window.app.pos.clearStoreFilters(false);window.app.pos.setStoreFilter('capacity','128GB');true"); await sleep(250); const a = await countText(); ok(/\((15|1\d) /.test(a) && !/\(30 /.test(a), 'after 128GB: ' + a); await P("window.app.pos.setStoreFilter('capacity','256GB');true"); await sleep(250); ok(/\(31 /.test(await countText()), 'after +256GB: ' + await countText()); ok(await P("document.querySelectorAll('#storeSidebar .sf-group')[3] ? true : true")); });
   await T('clicking a checked option unchecks it (toggle)', async () => { await P("window.app.pos.setStoreFilter('capacity','256GB');true"); await sleep(250); ok(await P("JSON.stringify(window.app.pos.storeFilters.capacities)==='[\"128GB\"]'")); });
@@ -207,7 +229,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('URL sync: page number pushed', async () => { await P("window.app.pos.clearStoreFilters(true);window.app.pos.goStorePage(2);true"); await sleep(250); const last = JSON.parse(await P("JSON.stringify(window.__pushes[window.__pushes.length-1].p)")); ok(last.page && last.page[0] === '2', JSON.stringify(last)); });
   await T('URL load: shared link restores filters, does not push back', async () => { await P("window.app.pos.clearStoreFilters(true);true"); await sleep(200); const n = await P("window.__pushes.length"); await P("window.__top.parameters={cat:['แท็บเล็ต'],cap:['128GB','256GB'],sort:['desc'],stock:['1'],pmin:['5000']};window.app.pos.loadUrlState();true"); await sleep(400); const f = JSON.parse(await P("JSON.stringify(window.app.pos.storeFilters)")); ok(f.category === 'แท็บเล็ต' && f.capacities.length === 2 && f.sort === 'desc' && f.inStock === true && f.priceMin === 5000, JSON.stringify(f)); ok(/แท็บเล็ต/.test(await P("document.querySelector('.sf-h1').textContent"))); eq(await P("window.__pushes.length"), n, 'apply must not re-push'); });
   await T('URL load: back button handler resets to empty state', async () => { await P("window.__hist({location:{parameters:{}}});true"); await sleep(400); ok(!(await P("window.app.pos.storeFiltersActive()")), 'filters still active'); });
-  console.log('== PRODUCT DEEP LINK (?p=) + FOOTER CONTACT');
+  section('PRODUCT DEEP LINK (?p=) + FOOTER CONTACT', 1);
   await T('deep link: opening a product modal pushes ?p=<Model>; closing removes it', async () => {
     await P("window.app.pos.clearStoreFilters(true);true"); await sleep(250);
     const model = await P("(window.app.globalData.products.find(p=>p.Status==='เปิด')||{}).Model");
@@ -295,7 +317,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('search box filters', async () => { await ev("document.getElementById('searchProduct').value='Test7';window.app.pos.filter();true"); await sleep(400); const n = await cnt(); ok(n >= 1 && n <= 12, 'cards=' + n); await ev("document.getElementById('searchProduct').value='';window.app.pos.filter();true"); await sleep(300); });
   await T('search with no match shows empty state', async () => { await ev("document.getElementById('searchProduct').value='zzzzzz';window.app.pos.filter();true"); await sleep(400); ok(/ไม่พบ/.test(await ev("document.getElementById('productGrid').innerText"))); await ev("document.getElementById('searchProduct').value='';window.app.pos.filter();true"); await sleep(300); });
 
-  console.log('== CARDS');
+  section('CARDS', 1);
   await T('card has brand line, name, price, no category corner badge', async () => ok(await ev("(()=>{const c=document.querySelector('#productGrid .pos-card');return !!c.querySelector('.sf-brand')&&/฿/.test(c.innerText)})()")));
   await T('card with Original Price shows ประหยัดไป', async () => { await ev("window.app.pos.clearStoreFilters(false);true"); await sleep(300); let found = false; for (let p = 1; p <= 3 && !found; p++) { await ev(`window.app.pos.goStorePage(${p});true`); await sleep(200); found = await ev("!!document.querySelector('#productGrid .sf-save')"); } ok(found); });
   await T('sold-out card shows overlay + disabled button', async () => { let f = false; for (let p = 1; p <= 3 && !f; p++) { await ev(`window.app.pos.goStorePage(${p});true`); await sleep(200); f = await ev("!![...document.querySelectorAll('#productGrid .pos-card')].find(c=>c.querySelector('.pm-soldout')&&c.querySelector('button[disabled]'))"); } ok(f); });
@@ -333,7 +355,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     eq(await ev("document.querySelector('#addToCartModal .pd-tab.on').dataset.tab"), 'gifts');
   });
 
-  console.log('== COMPANION (ซื้อคู่) RECOMMENDATIONS');
+  section('COMPANION (ซื้อคู่) RECOMMENDATIONS', 1);
   const swalOpen = () => P("!!(window.Swal && Swal.isVisible())");
   const resetCart = async () => { await P("window.Swal&&Swal.close();window.app.pos.cartData=[];window.app.pos._companionPrompted={};window.app.pos.isBookingBlocked=false;window.app.pos.saveAndRender();true"); await sleep(250); };
   const addMain = async (sku) => { await P("window.app.pos.openAddToCartModal('" + sku + "');true"); await sleep(400); await P("window.app.pos.confirmAddToCart();true"); await sleep(500); };
@@ -409,7 +431,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     eq(await P("window.app.pos.cartData.length"), 0, 'cart not cleared'); ok(await P("document.getElementById('cartCompanions').classList.contains('hidden')"), 'panel stale after checkout');
   });
 
-  console.log('== CHANNEL WILDCARD / EMPTY STATE');
+  section('CHANNEL WILDCARD / EMPTY STATE', 1);
   const setCh = (v) => P("(()=>{const cs=document.getElementById('posChannelSelect');if(cs.value!=='Retail')cs.value='Retail';const g=window.app.globalData.products;if(!window.app.globalData._chBak)window.app.globalData._chBak=g.map(p=>p.Channel);g.forEach(p=>{p.Channel=" + v + "});window.app.pos.clearStoreFilters(false);return true})()");
   const restoreCh = () => P("(()=>{const g=window.app.globalData;if(g._chBak){g.products.forEach((p,i)=>{p.Channel=g._chBak[i]});delete g._chBak}window.app.pos.clearStoreFilters(false);return true})()");
   await T('product with Channel ALL is shown in any channel', async () => { await setCh("'ALL'"); await sleep(300); const n = await P("window.app.pos.lastList.filter(p=>p.SKU==='T3-0').length"); await restoreCh(); eq(n, 1); });
@@ -449,7 +471,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('grid recovers after restoring channel data', async () => { await sleep(300); const n = await P("document.querySelectorAll('#productGrid .pos-card').length"); ok(n > 0, 'cards=' + n); });
   await T('Index serves the track parameter before the app script', async () => { const ix = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8'); const a = ix.indexOf('__TRACK_PARAM'), b = ix.indexOf("include('JS')"); ok(a > -1 && b > -1 && a < b, 'order ' + a + '/' + b); });
 
-  console.log('== COLOR DOT -> REMAINING STOCK');
+  section('COLOR DOT -> REMAINING STOCK', 2);
   await T('clicking a color dot shows the selected color remaining stock on the card', async () => {
     await P("window.app.pos.clearStoreFilters(true);true"); await sleep(400);
     const r = JSON.parse(await P(`(()=>{const pos=window.app.pos;let out=null;for(let pg=1;pg<=12&&!out;pg++){if(pg>1){pos.storePage=pg;pos.renderProducts(pos.lastList);}for(const m of Object.keys(pos.cardGroups)){const g=pos.cardGroups[m];const cols=[...new Set(g.products.map(v=>v.Color).filter(c=>c&&c!=='-'))];if(cols.length<2)continue;const card=document.querySelector('#productGrid [data-card-key="'+m+'"]');if(!card){continue}const dots=card.querySelectorAll('.color-dot');if(dots.length<2)continue;dots[1].click();const c2=document.querySelector('#productGrid [data-card-key="'+m+'"]');const st=pos.cardState[m];const v=g.products.find(x=>x.Color===st.color&&x.Capacity===st.cap);out={model:m,color:st.color,stock:parseInt(v.Stock,10)||0,text:(c2.querySelector('.sf-stock')||{}).textContent||'',tip:c2.querySelectorAll('.color-dot')[1].title};break}}return JSON.stringify(out)})()`));
@@ -749,7 +771,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   });
   await T('stock line also shows exact count above 5 (not just low stock)', async () => { const t = await P("[...document.querySelectorAll('#productGrid .sf-stock.ok')].map(e=>e.textContent).join('|')"); ok(/เหลือ \d+ ชิ้น/.test(t) && !/พร้อมจำหน่าย/.test(t), t.slice(0, 200)); });
 
-  console.log('== RESPONSIVE (iPhone 390px) / DARK MODE');
+  section('RESPONSIVE (iPhone 390px) / DARK MODE', 2);
   curPhase = 'responsive';
   await ev("window.Swal&&Swal.close();document.querySelectorAll('.fixed').forEach(e=>{});true");
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -822,7 +844,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('desktop: mobile filter button hidden, sidebar visible', async () => { const v = await ev("(()=>{const b=document.querySelector('.sf-filter-btn');const s=document.getElementById('storeSidebar');return JSON.stringify({btn:getComputedStyle(b).display,side:getComputedStyle(s).display,sideCls:s.className,w:innerWidth,open:window.app.pos.sidebarOpen})})()"); const o = JSON.parse(v); ok(o.btn === 'none' && o.side !== 'none', v); });
   await T('dark mode: sidebar + pagination readable', async () => { await ev("document.documentElement.classList.add('dark');window.app.pos.renderStoreHeader();window.app.pos.filter();true"); await sleep(400); const c = await ev("(()=>{const p=document.querySelector('.sf-panel');const t=document.querySelector('.sf-title');return [getComputedStyle(p).backgroundColor,getComputedStyle(t).color]})()"); ok(c[0] !== 'rgb(255, 255, 255)', 'panel bg still white in dark: ' + c[0]); await shot('pos-dark'); await ev("document.documentElement.classList.remove('dark');true"); });
 
-  console.log('== SIDEBAR MENU');
+  section('SIDEBAR MENU', 2);
   curPhase = 'sidebar';
   await ev("document.documentElement.classList.remove('dark');window.location.hash='#pos';true"); await sleep(600);
   // #pos is website mode (sidebar hidden) — drop the class (CSS only, POS state kept) so the admin sidebar can be measured
@@ -876,7 +898,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(await ev("document.documentElement.classList.contains('sf-site')"), 'sf-site missing on #pos');
   });
 
-  console.log('== ID CARD / PASSPORT FIELD');
+  section('ID CARD / PASSPORT FIELD', 2);
   curPhase = 'idcard';
   await T('safeRichText: keeps b/strong/br (+safe class), strips scripts, handlers, other tags and unsafe class values', async () => {
     const r = JSON.parse(await ev("JSON.stringify([\"ซื้อ <strong class='text-rose-900'>ลด 10%</strong><br>ทันที\", '<img src=x onerror=alert(1)>', '<b onclick=alert(1)>x</b>', '<script>alert(1)</script>', '<b class=\"x\\\" onmouseover=\\\"y\">z</b>', '<a href=javascript:alert(1)>l</a>', 5].map(v=>window.app.safeRichText(v)))"));
@@ -893,7 +915,14 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   });
   await T('formatIdCard: valid input turns the field green, invalid 13-digit stays non-green', async () => { const r = JSON.parse(await ev("(()=>{const e=document.createElement('input');e.value='1234567890121';window.app.formatIdCard(e);const a=e.classList.contains('border-emerald-500');e.value='1234567890123';window.app.formatIdCard(e);return JSON.stringify([a,e.classList.contains('border-emerald-500')])})()")); ok(r[0] === true && r[1] === false, JSON.stringify(r)); });
 
-  console.log('== FOOTER / BACK-TO-TOP / META');
+  section('FOOTER / BACK-TO-TOP / META', 3);
+  if (PART === 3) {
+    // รันแยก: เทสต์ชุดนี้ต้องมีใบจองหนึ่งใบที่มีหลายแถว และเริ่มที่หน้าร้าน (ตอนรันต่อกันได้จากเทสต์จองในส่วนที่ 1)
+    const item = sku => { const h = sheets.Products.rows[0], r = sheets.Products.rows.find(x => x[h.indexOf('SKU')] === sku); return { SKU: sku, 'Product Name': r[h.indexOf('Product Name')], qty: 1, Price: r[h.indexOf('Price')], brandGifts: [], channelGifts: [] }; };
+    const r = ctx.apiHandler('CHECKOUT', { customerName: 'ลูกค้า ซื้อคู่', contactPhone: '0812345678', idCard: '1234567890121', resStatus: 'จอง F (สวมสิทธิ์การจอง)', branch: 'B01', channel: 'Retail', cart: [item('T3-0'), item('CASE-T3')], clientRequestId: 'client-part-3' }, AT);
+    if (r.status !== 'success') throw new Error('part 3 seed order failed ' + JSON.stringify(r));
+    await ev("window.location.hash='#dashboard';true"); await sleep(1300); await ev("window.location.hash='#pos';true"); await sleep(1500);
+  }
   curPhase = 'footer';
   await ev("document.documentElement.classList.remove('dark');true");
   await T('policy links in footer open booking terms / privacy policy (default text, then Admin text from Settings, HTML escaped)', async () => {
@@ -1203,7 +1232,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   });
   await T('meta: no "Enterprise Portal" in title, og:title + favicon present', async () => { const m = await ev("JSON.stringify({t:document.title,og:!!document.querySelector('meta[property=\"og:title\"]'),ic:!!document.querySelector('link[rel=icon]')})"); const o = JSON.parse(m); ok(!/Enterprise Portal/.test(o.t) && o.og && o.ic, m); });
 
-  console.log('== POPUP CAROUSEL / BULK DELETE / GRID LOOK');
+  section('POPUP CAROUSEL / BULK DELETE / GRID LOOK', 4);
   await T('popup banners: several popups slide sideways (translateX track, dots, wrap-around, auto-advance, closes cleanly); one popup shows no controls', async () => {
     await P("window.app.globalData.__popBak=window.app.globalData.popupBanners;window.app.globalData.popupBanners=[{url:'https://x.test/1.png',title:'A',details:'a'},{url:'https://x.test/2.png'},{url:'https://x.test/3.png',title:'C'}];sessionStorage.removeItem('tg_popup_shown');window.app.showPopupBanner();true");
     await sleep(200);
@@ -1308,12 +1337,12 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('reload (pull-to-refresh) returns to the page that was open instead of the dashboard; an unknown saved route falls back safely', async () => {
     await ev("window.location.hash='#branches';true"); await sleep(1200);
     eq(await ev("sessionStorage.getItem('f9_last_route')"), 'branches', 'route remembered');
-    await send('Page.navigate', { url: 'http://127.0.0.1:8765/' });
+    await send('Page.navigate', { url: 'http://127.0.0.1:' + PORT + '/' });
     await waitFor("!!window.app && !!window.app.user && !!document.getElementById('gridTitle')", 20000); await sleep(600);
     eq(await ev("window.location.hash"), '#branches', 'came back to branches after reload');
     ok(await ev("/สาขา/.test(document.getElementById('gridTitle').textContent)"), 'branches page rendered');
     await ev("sessionStorage.setItem('f9_last_route','not-a-real-page');true");
-    await send('Page.navigate', { url: 'http://127.0.0.1:8765/' });
+    await send('Page.navigate', { url: 'http://127.0.0.1:' + PORT + '/' });
     await waitFor("!!window.app && !!window.app.user && !!document.getElementById('page-content')", 20000); await sleep(1200);
     ok(await ev("window.location.hash") === '#dashboard' || await ev("window.location.hash") === '#not-a-real-page', 'bad saved route does not break the app');
     ok(await ev("!!document.getElementById('page-content') && document.getElementById('page-content').innerText.length > 20"), 'app still usable');
@@ -1477,7 +1506,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     const w = JSON.parse(await ev("JSON.stringify([document.documentElement.scrollWidth, window.innerWidth])")); ok(w[0] <= w[1] + 1, 'page overflow with product form open ' + w);
     await ev("window.Swal&&Swal.isVisible()&&Swal.close();document.querySelectorAll('[role=dialog]').forEach(d=>{if(!d.classList.contains('hidden')&&d.id)window.app.hideModal(d.id)});true"); await sleep(300);
   });
-  console.log('== REGRESSIONS (category / target total / dashboard)');
+  section('REGRESSIONS (category / target total / dashboard)', 2);
   curPhase = 'regress';
   await T('product form: editing a tablet keeps its category (option exists, unknown categories are added, never blanked)', async () => {
     const h = sheets.Products.rows[0], mi = h.indexOf('Model'), ci = h.indexOf('Category');
@@ -1562,7 +1591,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(await ev("!!document.getElementById('odBody') && !document.documentElement.classList.contains('sf-site')"), 'orders page not rendered');
     ok(await ev("(()=>{const a=document.createElement('a');a.href='#';document.body.appendChild(a);const e=new MouseEvent('click',{bubbles:true,cancelable:true});a.dispatchEvent(e);a.remove();return e.defaultPrevented===false})()"), 'a bare # link must be left alone');
   });
-  console.log('== SALES USER');
+  section('SALES USER', 2);
   curPhase = 'sales';
   await ev("window.app.logout ? window.app.logout() : (window.app.user=null,true)"); await sleep(600);
   await waitFor("!!document.getElementById('loginUsername')");
@@ -1597,5 +1626,5 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   const real = pageErrors.filter(e => !/favicon|ERR_|Failed to load resource|tailwind|manifest/i.test(e.text));
   console.log('uncaught page errors: ' + real.length); real.slice(0, 15).forEach(e => console.log('  [' + e.phase + '] ' + e.text.slice(0, 300)));
   if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }
-  try { ws.close(); } catch (e) {} chrome.kill(); server.close(); setTimeout(() => process.exit(0), 300);
+  try { ws.close(); } catch (e) {} chrome.kill(); server.close(); setTimeout(() => process.exit(fail || real.length ? 1 : 0), 300);
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(2); });

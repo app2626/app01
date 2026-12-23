@@ -1274,5 +1274,32 @@ t('IMPORT_BACKUP into a missing sheet: phone / ID / code / settings cells are te
   } finally { sheets.Orders = keep; sheets.Settings = keepS; }
 });
 
+console.log('== TABLE REGISTRY (2026-12-23)');
+t('every per-table rule derived from TABLES_ equals the hand-written lists it replaced', () => {
+  const before = require('./tables.snapshot.json');
+  const sorted = o => Object.keys(o).sort().reduce((r, k) => { r[k] = o[k]; return r; }, {});
+  eq(sorted(ctx.sheetSchemas_()), sorted(before.schemas)); eq(ctx.SETUP_CORE_SHEETS_, before.setupCore);
+  eq(sorted(ctx.GET_TABLE_ROLES_), sorted(before.readRoles)); eq(ctx.BACKUP_ALLOWED_SHEETS_.slice().sort(), before.backupSheets.slice().sort());
+  eq(ctx.BACKUP_TEXT_COLS_.slice().sort(), before.backupTextCols.slice().sort()); eq(sorted(ctx.RECORD_TABLES_), sorted(before.recordIds));
+  eq(sorted(ctx.BULK_DELETE_TABLES_), sorted(before.bulkDelete)); eq(sorted(ctx.BULK_STATUS_TABLES_), sorted(before.bulkStatus));
+  eq(Object.keys(ctx.TABLES_).filter(ctx.isCachedTable_).sort(), before.cached.slice().sort());
+  const imp = o => sorted(Object.keys(o).reduce((r, k) => { const d = Object.assign({}, o[k]); delete d.cache; r[k] = sorted(d); return r; }, {}));
+  eq(imp(ctx.IMPORT_RECORD_TABLES_), imp(before.importTables));
+  Object.keys(ctx.RECORD_TABLES_).forEach(n => eq(ctx.TABLES_[n].free, before.freeText[n], 'free text ' + n));
+});
+t('TABLES_ is consistent: ids / free / text columns exist in the headers, every table has readers', () => {
+  Object.keys(ctx.TABLES_).forEach(n => { const d = ctx.TABLES_[n], h = ctx.tableHeaders_(d); ok(Array.isArray(h) && h.length > 1 && new Set(h).size === h.length, n + ' headers'); ok(d.read && d.read.length, n + ' read');
+    [].concat(d.id || [], d.free || [], d.text || []).forEach(c => ok(h.includes(c), n + ' has no column ' + c)); if (d.edit || d.bulkDelete || d.bulkStatus || d.importCsv) ok(d.id, n + ' id'); if (d.bulkStatus) ok(h.includes('Status'), n + ' Status'); });
+});
+t('a branch code with staff cannot be renamed; other fields can, and so can the code once the staff are moved', () => {
+  newBr('RN1');
+  unwrap(api('SAVE_RECORD', { tableName: 'Members', idField: 'Username', data: { Username: 'rn.staff', Password: 'Pass1234!', Role: 'Sales', Name: 'x', 'Branch Code': 'RN1' } }, admin));
+  const rename = () => saveBr(Object.assign({}, brRow('RN1'), { 'Branch Code': 'RN2', _orig: { id: 'RN1', channel: 'Retail' } }));
+  const r = rename(); ok(r.status === 'error' && /rn\.staff/.test(r.message), JSON.stringify(r)); ok(brRow('RN1') && !brRow('RN2'));
+  unwrap(saveBr(Object.assign({}, brRow('RN1'), { 'Branch Name': 'new name', _orig: { id: 'RN1', channel: 'Retail' } }))); eq(brRow('RN1')['Branch Name'], 'new name');
+  unwrap(api('DELETE_RECORD', { tableName: 'Members', idValue: 'rn.staff' }, admin));
+  unwrap(rename()); ok(brRow('RN2') && !brRow('RN1')); unwrap(delBr('RN2'));
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }
