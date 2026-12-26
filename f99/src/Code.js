@@ -75,8 +75,8 @@ function getPublicConfig() {
       }
     }
     const logoUrl = (getKeyValueSettings_(ss).LogoUrl || '').toString().trim() || null;
-    return { loginBg: loginBg, logoUrl: logoUrl };
-  } catch(e) { return { loginBg: loginBg, logoUrl: null }; }
+    return { loginBg: loginBg, logoUrl: logoUrl, needsSetup: needsSetup_(ss) };
+  } catch(e) { return { loginBg: loginBg, logoUrl: null, needsSetup: false }; }
 }
 
 // action ที่ "อ่านอย่างเดียว" — ไม่ต้องล้างแคช Dashboard; action อื่นทั้งหมด (บันทึก/ลบ/จอง/แก้/อัปโหลด/เคลียร์แคช) ล้างแคชก่อนและหลังทำงาน

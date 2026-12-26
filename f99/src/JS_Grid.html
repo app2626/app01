@@ -562,6 +562,8 @@ window.app.grid = {
                     if(m.isParent) {
                         if (m.id) opts.push({id: m.id, label: `[กลุ่ม] ${m.label}`});
                         m.children.forEach(child => { if (!child.isCategory && child.id && child.id !== 'systemsettings') opts.push({id: child.id, label: `--- ${child.label}`}); });
+                    } else if (m.children) {
+                        m.children.forEach(child => opts.push({id: child.id, label: child.label}));
                     } else if (!m.isCategory && m.id && m.id !== 'setupguide') {
                         opts.push({id: m.id, label: m.label});
                     }
@@ -610,6 +612,8 @@ window.app.grid = {
                         </label>`;
             });
             inp += `</div>`;
+            // สิทธิ์เมนู: ปกติปล่อยตามบทบาท รายการเมนูจึงพับไว้ เปิดเองเมื่อเคยกำหนดเฉพาะคนไว้แล้ว
+            if (c.type === 'multi_select_menu') inp = '<details class="fm-more"' + (String(val).trim() ? ' open' : '') + '><summary>กำหนดเมนูเฉพาะคนนี้ <small>ปกติไม่ต้องเปิด</small></summary>' + inp + '</details>';
         }
         else if(c.type==='select') {
           // ตัวเลือกเป็นข้อความธรรมดา หรือ {value,label} (ค่าที่เก็บ + ข้อความที่แสดง) — ค่าเดิมในชีตที่ไม่อยู่ในรายการถูกเพิ่มเป็นตัวเลือกของตัวเอง

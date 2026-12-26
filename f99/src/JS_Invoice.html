@@ -36,8 +36,9 @@ window.app.invoice = {
 
         // เติมโลโก้/ชื่อบริษัท/ที่อยู่/อีเมล จากค่าที่ตั้งไว้ใน ตั้งค่าระบบ → ฐานข้อมูล (แก้เพิ่มเติมเฉพาะใบนี้ได้ตามปกติ)
         const settings = window.app.globalData.settings || {};
-        const logoEl = document.getElementById('invLogoImg');
-        if(logoEl && settings.InvoiceLogoUrl) logoEl.src = window.app.formatImageUrl(settings.InvoiceLogoUrl);
+        // ร้านที่ยังไม่ตั้งค่า = ช่องว่างพร้อมคำใบ้ (ห้ามใส่ชื่อบริษัทใดไว้ใน template); โลโก้: ของเอกสาร → โลโก้ร้าน → ไม่แสดง
+        const logoUrl = settings.InvoiceLogoUrl || settings.LogoUrl || '';
+        this.setLogo(logoUrl ? window.app.formatImageUrl(logoUrl) : '');
         const nameEl = document.getElementById('invCompanyNameField');
         if(nameEl && settings.InvoiceCompanyName) nameEl.value = settings.InvoiceCompanyName;
         const addrEl = document.getElementById('invCompanyAddressField');
@@ -48,12 +49,20 @@ window.app.invoice = {
         const approverEl = document.getElementById('invApproverName');
         if(approverEl && settings.ApproverName) approverEl.value = settings.ApproverName;
      },
+     // ไม่มีโลโก้ = ซ่อนรูปและไม่พิมพ์กรอบเปล่า; ลิงก์ภาพแทนที่เอกสารเก่าบันทึกไว้ (via.placeholder) นับเป็นไม่มีโลโก้
+     setLogo: function(src) {
+        const img = document.getElementById('invLogoImg'), box = document.getElementById('invLogoBox');
+        if(!img || !box) return;
+        const has = !!src && src.indexOf('via.placeholder.com') === -1;
+        if(has) img.src = src; else img.removeAttribute('src');
+        img.classList.toggle('hidden', !has);
+        box.classList.toggle('inv-nologo', !has);
+     },
      changeLogo: function(input) {
         if(input.files && input.files[0]) {
             const reader = new FileReader();
             reader.onload = function(e) {
-                const img = document.getElementById('invLogoImg');
-                if(img) img.src = e.target.result;
+                window.app.invoice.setLogo(e.target.result);
             }
             reader.readAsDataURL(input.files[0]);
         }
@@ -276,8 +285,7 @@ window.app.invoice = {
         set('invCompanyNameField', row['Company Name']);
         set('invCompanyAddressField', row['Company Address']);
         set('invCompanyEmailField', row['Company Email']);
-        const logoEl = document.getElementById('invLogoImg');
-        if(logoEl && row['Logo Url']) logoEl.src = window.app.formatImageUrl(row['Logo Url']);
+        if(row['Logo Url']) this.setLogo(window.app.formatImageUrl(row['Logo Url']));
 
         const tbody = document.getElementById('invTbody');
         if(tbody) tbody.innerHTML = '';

@@ -9,7 +9,7 @@ window.app.systemSettings = {
     // type = ชนิดที่ settingsManager.render รู้จัก (bookingsettings / autosetup); secs = การ์ดของชนิด autosetup ที่แท็บนี้แสดง (data-sec)
     // also = hash เก่าที่ยุบมาอยู่ในแท็บนี้ (เลื่อนไปที่การ์ดชื่อเดียวกัน); pages = หน้าอื่นที่เปิดจากแท็บนี้ (แถบแท็บจะเน้นแท็บนี้)
     tabs: [
-      { id: 'ss_shop',         label: 'ร้านค้า',          type: 'autosetup', secs: ['appname', 'contact', 'loginbg'], also: ['loginbg'] },
+      { id: 'ss_shop',         label: 'ร้านค้า',          type: 'autosetup', secs: ['appname', 'contact', 'loginbg', 'menumode'], also: ['loginbg'] },
       { id: 'bookingsettings', label: 'การจอง',          type: 'bookingsettings', pages: ['interests'] },
       { id: 'ss_docs',         label: 'เอกสารและนโยบาย', type: 'autosetup', secs: ['policies', 'company'] },
       { id: 'autosetup',       label: 'ระบบ',            type: 'autosetup', secs: ['backup', 'audit', 'adv', 'notify', 'cache', 'tidy', 'drive', 'setup'], pages: ['auditlog'] }
@@ -115,7 +115,7 @@ window.app.settingsManager = {
           <div data-sec="appname" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-signature text-indigo-500 mr-2"></i> ชื่อเว็บแอป</h3>
-              <p class="text-xs text-slate-500 mt-1">ชื่อที่แสดงบนแท็บเบราว์เซอร์ หน้า Login และเมนู — เปลี่ยนได้จากหน้านี้โดยไม่ต้องแก้โค้ด เผื่อนำโปรเจกต์นี้ไปทำสำเนาใช้กับร้าน/แบรนด์อื่น</p>
+              <p class="text-xs text-slate-500 mt-1">ชื่อที่แสดงบนแท็บเบราว์เซอร์ หน้าเข้าสู่ระบบ และเมนู</p>
             </div>
             <div class="ss-body p-8 space-y-4">
               <div class="flex items-center gap-4">
@@ -124,7 +124,7 @@ window.app.settingsManager = {
                 </div>
                 <div class="flex-1">
                   <label class="block text-xs font-bold text-slate-700 mb-2">โลโก้เว็บแอป</label>
-                  <p class="text-[11px] text-slate-400 mb-2">แสดงแทนไอคอนเริ่มต้นที่หน้า Login / แถบเมนู / ส่วนท้ายหน้า — เว้นว่างได้ถ้าไม่มี (ใช้ไอคอนเริ่มต้นต่อไป)</p>
+                  <p class="text-[11px] text-slate-400 mb-2">แสดงที่หน้าเข้าสู่ระบบ เมนู หน้าร้าน และใบเสนอราคา แนะนำรูปจัตุรัส 512 x 512 px</p>
                   <button type="button" class="px-4 py-2 bg-white border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm" onclick="document.getElementById('webAppLogoFile').click()"><i class="fas fa-upload mr-1"></i> อัปโหลดโลโก้</button>
                   <input type="file" id="webAppLogoFile" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="window.app.selectImageForUpload(this, 'webAppLogo', function(localUrl){ const p=document.getElementById('webAppLogoPreview'); if(p){ p.src=localUrl; p.style.display=''; } window.app.toast('เลือกรูปแล้ว — จะอัปโหลดขึ้น Drive ตอนกดบันทึก'); })">
                 </div>
@@ -133,11 +133,11 @@ window.app.settingsManager = {
                 <label class="block text-xs font-bold text-slate-700">ชื่อเว็บแอป</label>
                 <input type="text" id="webAppNameInput" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.SystemName) || '')}" placeholder="เช่น Mobile Pre Booking System">
               </div>
-              <div class="space-y-2">
+              <details class="ss-more"${(this.data.keyValueSettings || {}).FaviconUrl ? ' open' : ''}><summary>ตัวเลือกเพิ่มเติม <small>ไอคอนบนแท็บเบราว์เซอร์</small></summary><div class="ss-more-body"><div class="space-y-2">
                 <label class="block text-xs font-bold text-slate-700" for="faviconUrlInput">ไอคอนบนแท็บเบราว์เซอร์ (Favicon)</label>
                 <input type="text" id="faviconUrlInput" maxlength="500" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" placeholder="เว้นว่าง = ใช้โลโก้เว็บแอป" value="${window.app.esc(((this.data.keyValueSettings || {}).FaviconUrl || '').replace(/^'+/, ''))}">
                 <p class="text-[11px] text-slate-400">ใส่ลิงก์รูป .png หรือ .ico ที่ขึ้นต้นด้วย https (แนะนำรูปสี่เหลี่ยมจัตุรัส) หรือเว้นว่างเพื่อใช้โลโก้เว็บแอป — เห็นผลหลังรีเฟรชหน้าเว็บ</p>
-              </div>
+              </div></div></details>
               <div class="flex justify-end pt-2 border-t border-slate-100">
                 <button onclick="window.app.settingsManager.saveAppName()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกชื่อเว็บแอป</button>
               </div>
@@ -169,11 +169,11 @@ window.app.settingsManager = {
           <div data-sec="loginbg" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
             <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-image text-indigo-500 mr-2"></i> ภาพพื้นหลังหน้า Login</h3>
-              <p class="text-xs text-slate-500 mt-1">รูปที่แสดงด้านข้างฟอร์มเข้าสู่ระบบ ไม่ใส่ก็ได้</p>
+              <p class="text-xs text-slate-500 mt-1">รูปที่แสดงด้านข้างฟอร์มเข้าสู่ระบบ ไม่ใส่ก็ได้ แนะนำ 1200 x 1600 px (แนวตั้ง) วางส่วนสำคัญไว้กลางรูป</p>
             </div>
             <div class="ss-body p-8 space-y-6">
               <div class="h-[240px] w-full rounded-2xl border border-slate-200 bg-slate-100 flex items-center justify-center overflow-hidden relative group">
-                <img id="loginBgPreview" src="${previewUrl}" class="max-h-full max-w-full object-cover w-full h-full transition-transform duration-300 group-hover:scale-105" onerror="this.src='https:\/\/via.placeholder.com/600x300?text=No+Preview+Available'">
+                <img id="loginBgPreview" src="${previewUrl}" class="max-h-full max-w-full object-cover w-full h-full transition-transform duration-300 group-hover:scale-105" onerror="this.onerror=null;this.src=window.app.NO_IMG">
                 <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                   <span class="text-white text-xs font-bold bg-slate-900/80 px-3 py-1.5 rounded-full"><i class="fas fa-search-plus mr-1"></i> ภาพตัวอย่าง</span>
                 </div>
@@ -191,6 +191,22 @@ window.app.settingsManager = {
               <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
                 <button onclick="window.app.settingsManager.testImage('loginBgUrlInput')" class="px-5 py-2.5 bg-white border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm"><i class="fas fa-eye mr-2"></i> พรีวิวภาพ</button>
                 <button onclick="window.app.settingsManager.saveLoginBg()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md transition-colors flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูล</button>
+              </div>
+            </div>
+          </div>
+          <div data-sec="menumode" class="ss-card bg-white border border-slate-200 shadow-xl rounded-3xl overflow-hidden">
+            <div class="ss-head p-6 bg-slate-50 border-b border-slate-100">
+              <h3 class="text-lg font-extrabold text-slate-800"><i class="fas fa-bars text-indigo-500 mr-2"></i> เมนูหลังร้าน</h3>
+              <p class="text-xs text-slate-500 mt-1">เลือกว่าเมนูจะแสดงมากหรือน้อย มีผลกับผู้ใช้ทุกคน</p>
+            </div>
+            <div class="ss-body p-8 space-y-4">
+              <div class="mm-opts" role="radiogroup" aria-label="เมนูหลังร้าน">
+                <label class="mm-opt"><input type="radio" name="menuModeInput" value="basic" ${window.app.menuMode() === 'basic' ? 'checked' : ''}><span><b>พื้นฐาน</b><small>เฉพาะเมนูที่ใช้ประจำ ซ่อน: ${window.app.esc(window.app.BASIC_HIDDEN.map(id => (window.app.pageDef_(id) || {}).label).filter(Boolean).join(', '))}</small></span></label>
+                <label class="mm-opt"><input type="radio" name="menuModeInput" value="full" ${window.app.menuMode() === 'basic' ? '' : 'checked'}><span><b>ครบทุกเมนู</b><small>แสดงทุกหน้าที่ผู้ใช้มีสิทธิ์</small></span></label>
+              </div>
+              <p class="text-[11px] text-slate-400">การซ่อนไม่ลบข้อมูลและไม่ปิดการทำงาน ส่วนลดหรือโค้ดที่เปิดไว้ยังใช้ได้ หน้าที่ซ่อนเปิดได้จากช่องค้นหา (Ctrl+K) และเมนูที่ติ๊กให้พนักงานเฉพาะคนยังแสดงอยู่</p>
+              <div class="flex justify-end pt-2 border-t border-slate-100">
+                <button type="button" onclick="window.app.settingsManager.saveMenuMode(this)" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกเมนู</button>
               </div>
             </div>
           </div>
@@ -349,7 +365,7 @@ window.app.settingsManager = {
               </div>
               <div class="space-y-2">
                 <label class="block text-xs font-bold text-slate-700">ชื่อบริษัท</label>
-                <input type="text" id="invCompanyNameInput" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.InvoiceCompanyName) || '')}" placeholder="เช่น บริษัท ทีจี เซลลูล่าร์เวิลด์ จำกัด">
+                <input type="text" id="invCompanyNameInput" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.InvoiceCompanyName) || '')}" placeholder="เช่น บริษัท ร้านของฉัน จำกัด">
               </div>
               <div class="space-y-2">
                 <label class="block text-xs font-bold text-slate-700">ที่อยู่บริษัท</label>
@@ -363,7 +379,8 @@ window.app.settingsManager = {
                 <label class="block text-xs font-bold text-slate-700">เลขประจำตัวผู้เสียภาษี (13 หลัก — แสดงท้ายหน้าเว็บ เว้นว่างได้)</label>
                 <input type="text" id="invCompanyTaxIdInput" inputmode="numeric" maxlength="20" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.InvoiceCompanyTaxId) || '')}" placeholder="เช่น 0105500000000">
               </div>
-              <div class="space-y-2 pt-2 border-t border-slate-100">
+              <details class="ss-more"${(this.data.keyValueSettings || {}).ApproverName || (this.data.keyValueSettings || {}).ApproverSignatureUrl ? ' open' : ''}><summary>ตัวเลือกเพิ่มเติม <small>ชื่อและลายเซ็นผู้อนุมัติ</small></summary><div class="ss-more-body">
+              <div class="space-y-2">
                 <label class="block text-xs font-bold text-slate-700">ชื่อผู้อนุมัติ (ประทับในเอกสารเมื่อกดอนุมัติ)</label>
                 <input type="text" id="approverNameInput" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.ApproverName) || '')}" placeholder="เช่น นายสมชาย ใจดี (ผู้จัดการฝ่ายขาย)">
               </div>
@@ -377,6 +394,7 @@ window.app.settingsManager = {
                   <input type="file" id="approverSignFile" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="window.app.selectImageForUpload(this, 'approverSign', function(localUrl){ const p=document.getElementById('approverSignPreview'); if(p){ p.src=localUrl; p.style.display=''; } window.app.toast('เลือกรูปแล้ว — จะอัปโหลดขึ้น Drive ตอนกดบันทึก'); })">
                 </div>
               </div>
+              </div></details>
               <div class="flex justify-end pt-2 border-t border-slate-100">
                 <button onclick="window.app.settingsManager.saveCompanyInfo()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูลบริษัท</button>
               </div>
@@ -431,13 +449,13 @@ window.app.settingsManager = {
                   </label>
                   <input type="number" id="lowStockThresholdInput" min="1" max="100" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-extrabold text-rose-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${lowStockThreshold}">
                 </div>
-                <div class="md:col-span-3 space-y-2">
+              </div>
+              <details class="ss-more"${campaignName ? ' open' : ''}><summary>ตัวเลือกเพิ่มเติม <small>รหัสแคมเปญที่บันทึกลงใบจอง</small></summary><div class="ss-more-body"><div class="space-y-2">
                   <label class="block text-xs font-bold text-slate-700 flex items-center">
                     <i class="fas fa-tag text-indigo-500 mr-1.5 text-xs"></i> รหัส/ชื่อแคมเปญปัจจุบัน (บันทึกลงใบจองอัตโนมัติ)
                   </label>
                   <input type="text" id="campaignNameInput" maxlength="80" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${campaignName}" placeholder="เช่น S26 Series, S27 Series หรือ OPPO Find X8 (ใช้แยกแคมเปญในหน้ารายการใบจอง)">
-                </div>
-              </div>
+              </div></div></details>
 
               <div class="bg-indigo-50/50 border border-indigo-100/50 rounded-2xl p-5 space-y-3">
                 <h4 class="text-sm font-bold text-indigo-800 flex items-center"><i class="fas fa-info-circle mr-1.5"></i> คำแนะนำการทำงานของระบบ</h4>
@@ -789,6 +807,23 @@ window.app.settingsManager = {
       } finally {
         restoreBtn();
       }
+    },
+
+    saveMenuMode: async function(btn) {
+      const sel = document.querySelector('input[name="menuModeInput"]:checked');
+      if (!sel) return;
+      const restoreBtn = window.app.buttonBusy(btn || document.activeElement) || function(){};
+      window.app.showLoading('กำลังบันทึกข้อมูล...');
+      try {
+        const res = await window.app.api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { MenuMode: sel.value } });
+        if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'บันทึกไม่สำเร็จ');
+        await window.app.refreshGlobalData();
+        window.app.applyMenuMode();
+        await this.init(this.currentType);
+        Swal.fire({ icon: 'success', title: 'บันทึกเมนูหลังร้านแล้ว', timer: 1500, showConfirmButton: false });
+      } catch (e) {
+        window.app.alertError('ผิดพลาด', e.message || 'Error');
+      } finally { restoreBtn(); }
     },
 
     saveDriveFolderId: async function() {

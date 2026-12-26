@@ -8,6 +8,12 @@
     kind: null,
     PAGE_SIZES: [10, 25, 50, 100],
     TYPE_LABEL: { herobanner: 'แบนเนอร์หลัก (Hero)', promogrid: 'แบนเนอร์โปรโมชัน (Grid)', popupbanner: 'ป๊อปอัป (Popup)' },
+    // ขนาดรูปที่แนะนำของแต่ละตำแหน่ง (เดิมเป็นแท็บ "ขนาดรูป" ในชีต)
+    IMG_HINT: {
+      herobanner: 'แบนเนอร์หลัก: แนะนำ 1800 x 600 px วางข้อความไว้กลางรูป เว้นขอบบนและล่างข้างละ 75 px เพราะจอคอมจะตัดส่วนนั้นออก',
+      promogrid: 'แบนเนอร์โปรโมชัน: แนะนำ 1280 x 720 px (แนวนอน 16:9)',
+      popupbanner: 'ป๊อปอัป: แนะนำ 1080 x 1350 px (แนวตั้ง)'
+    },
     STATE_LABEL: { live: 'แสดงอยู่', upcoming: 'รอแสดง', expired: 'หมดอายุ', inactive: 'ปิด' },
     STATE_CLS: { live: 'cms-b-green', upcoming: 'cms-b-amber', expired: 'cms-b-gray', inactive: 'cms-b-red' },
 
@@ -76,10 +82,10 @@
           },
           editForm: function(r, st) {
             const types = r ? '<input class="cms-in" disabled value="' + self.esc(r.typeLabel) + '">'
-              : '<select id="cmsType" class="cms-in">' + Object.keys(self.TYPE_LABEL).map(function(k) { return '<option value="' + k + '">' + self.esc(self.TYPE_LABEL[k]) + '</option>'; }).join('') + '</select>';
+              : '<select id="cmsType" class="cms-in" onchange="document.getElementById(\'cmsHeroHint\').textContent=window.app.cms.IMG_HINT[this.value]">' + Object.keys(self.TYPE_LABEL).map(function(k) { return '<option value="' + k + '">' + self.esc(self.TYPE_LABEL[k]) + '</option>'; }).join('') + '</select>';
             return self.field('ประเภท', types)
               + self.imageField(r ? r.url : '')
-              + (!r || r.type === 'herobanner' ? '<p class="cms-hint" id="cmsHeroHint">แบนเนอร์หลัก: แนะนำ 1800 x 600 px วางข้อความไว้กลางรูป เว้นขอบบนและล่างข้างละ 75 px เพราะจอคอมจะตัดส่วนนั้นออก</p>' : '')
+              + '<p class="cms-hint" id="cmsHeroHint">' + self.esc(self.IMG_HINT[r ? r.type : 'herobanner']) + '</p>'
               + self.field('หัวข้อ (ใช้กับแบนเนอร์หลักและป๊อปอัป)', '<input id="cmsTitle" class="cms-in" maxlength="120" value="' + self.esc(r ? r.title : '') + '">')
               + self.field('คำอธิบาย', '<input id="cmsDetails" class="cms-in" maxlength="500" value="' + self.esc(r ? r.details : '') + '">')
               + self.field('ลิงก์ปลายทาง (http(s) หรือ #หน้า เช่น #pos)', '<input id="cmsLink" class="cms-in" maxlength="1000" value="' + self.esc(r ? r.targetLink : '') + '">')
@@ -155,6 +161,7 @@
               + self.field('หัวข้อ *', '<input id="cmsTitle" class="cms-in" maxlength="150" value="' + self.esc(r ? r.title : '') + '">')
               + self.field('รายละเอียด', '<textarea id="cmsDetail" class="cms-in" rows="5" maxlength="5000">' + self.esc(r ? r.detail : '') + '</textarea>')
               + self.imageField(r ? r.imageUrl : '')
+              + '<p class="cms-hint">รูปข่าว: แนะนำ 1280 x 720 px (แนวนอน 16:9)</p>'
               + self.field('ลิงก์ (http(s) หรือ #หน้า)', '<input id="cmsLink" class="cms-in" maxlength="1000" value="' + self.esc(r ? r.link : '') + '">')
               + '<div class="cms-two">' + self.field('ลำดับ (Seq)', '<input type="number" min="0" max="9999" id="cmsSeq" class="cms-in" value="' + self.esc(r ? r.seq : 0) + '">')
               + self.field('สถานะ', '<select id="cmsStatus" class="cms-in"><option value="เปิด"' + (!r || r.status !== 'ปิด' ? ' selected' : '') + '>เปิด</option><option value="ปิด"' + (r && r.status === 'ปิด' ? ' selected' : '') + '>ปิด</option></select>') + '</div>'

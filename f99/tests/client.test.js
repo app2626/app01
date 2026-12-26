@@ -29,7 +29,7 @@ const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const setup = ctx.setupDatabase(null, { demo: true });
 const ADMIN_PW = setup.initialAdmin.password;
 const st = sheets.Settings;
-for (let i = 2; i <= st.getLastRow(); i++) { if (st._get(i, 1) === 'ReserveStart') st._set(i, 2, '2020-01-01T00:00:00'); if (st._get(i, 1) === 'ReserveEnd') st._set(i, 2, '2099-01-01T00:00:00'); }
+for (let i = 2; i <= st.getLastRow(); i++) { if (st._get(i, 1) === 'ReserveStart') st._set(i, 2, '2020-01-01T00:00:00'); if (st._get(i, 1) === 'ReserveEnd') st._set(i, 2, '2099-01-01T00:00:00'); if (st._get(i, 1) === 'MenuMode') st._set(i, 2, 'full'); } // ร้านใหม่เริ่มเมนูพื้นฐาน เทสต์ส่วนใหญ่ใช้เมนูครบ
 const adminTok = ctx.apiHandler('LOGIN', { username: 'admin', password: ADMIN_PW }, null);
 const AT = adminTok.Token ? adminTok : adminTok.user;
 ctx.apiHandler('SAVE_RECORD', { tableName: 'Members', idField: 'Username', data: { Username: 'sale1', Password: 'Pass1234!', Role: 'Sales', Name: 'พนักงาน', 'Branch Code': 'B01', 'Accessible Menus': '*' } }, AT);
@@ -857,7 +857,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('menu: every Thai label is a single line (no wrapping), no horizontal overflow', async () => { const r = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desktopMenu .nav-link')].filter(a=>a.offsetParent).map(a=>{const t=a.querySelector('.nav-th');return {id:a.id,h:Math.round(t.getBoundingClientRect().height),over:a.scrollWidth>a.clientWidth+1}}))")); const bad = r.filter(x => x.h > 24 || x.over); ok(r.length >= 8 && !bad.length, JSON.stringify(bad)); });
   await T('menu: active item gets the orange accent bar', async () => { const c = await ev("(()=>{const a=document.getElementById('nav-desk-pos');return JSON.stringify([a.classList.contains('active-link'),getComputedStyle(a,'::before').backgroundColor,getComputedStyle(a,'::before').content])})()"); const [act, bg, ct] = JSON.parse(c); ok(act && bg === 'rgb(255, 107, 0)' && ct !== 'none', c); });
   await T('menu: section headers are not squeezed by the scrolling flex column (full padding + text visible)', async () => { const h = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desktopMenu > div')].filter(d=>/uppercase/.test(d.className)).map(d=>Math.round(d.getBoundingClientRect().height)))")); ok(h.length >= 2 && Math.min(...h) >= 30, 'squeezed headers: ' + h); });
-  await T('menu: category headers show Thai + English', async () => { const t = await ev("document.getElementById('desktopMenu').textContent"); ok(t.includes('เมนูหลัก') && t.includes('Main Menu') && t.includes('วิเคราะห์/รายงาน'), t.slice(0, 120)); const h = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desktopMenu > div')].filter(d=>/uppercase/.test(d.className)).map(d=>Math.round(d.getBoundingClientRect().height)))")); ok(h.length >= 2 && Math.max(...h) <= 40, 'category header wraps: ' + h); });
+  await T('menu: category headers show Thai + English', async () => { const t = await ev("document.getElementById('desktopMenu').textContent"); ok(t.includes('เมนูหลัก') && t.includes('Main Menu') && t.includes('หลังร้าน'), t.slice(0, 120)); const h = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#desktopMenu > div')].filter(d=>/uppercase/.test(d.className)).map(d=>Math.round(d.getBoundingClientRect().height)))")); ok(h.length >= 2 && Math.max(...h) <= 40, 'category header wraps: ' + h); });
   await T('user menu: closed by default, old big buttons gone, opens on click, has 3 actions', async () => {
     ok(await ev("document.getElementById('userMenuPop').classList.contains('hidden')"), 'should start hidden');
     await ev("document.getElementById('userMenuBtn').click();true"); await sleep(150);
@@ -1146,7 +1146,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.location.hash='#systemsettings';true"); await sleep(1500);
     const vis = "[...document.querySelectorAll('#ssTabContent [data-sec]')].filter(e=>!e.classList.contains('hidden')).map(e=>e.getAttribute('data-sec')).join(',')";
     const a = JSON.parse(await ev("JSON.stringify({tabs:[...document.querySelectorAll('[id^=ssTab-]')].map(b=>b.textContent.trim()),active:window.app.systemSettings.activeTab,vis:" + vis + "})"));
-    eq(a.tabs, ['ร้านค้า', 'การจอง', 'เอกสารและนโยบาย', 'ระบบ']); eq(a.active, 'ss_shop'); eq(a.vis, 'appname,contact,loginbg', 'shop tab cards');
+    eq(a.tabs, ['ร้านค้า', 'การจอง', 'เอกสารและนโยบาย', 'ระบบ']); eq(a.active, 'ss_shop'); eq(a.vis, 'appname,contact,loginbg,menumode', 'shop tab cards');
     await shot('admin-settings-shop');
     await ev("window.app.systemSettings.openTab('ss_docs');true"); await sleep(900);
     eq(await ev(vis), 'policies,company', 'documents tab cards'); ok(await ev("!!document.getElementById('policyBookingInput') && document.getElementById('policyBookingInput').offsetParent !== null"), 'policy editor not visible');
@@ -1848,6 +1848,60 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       ok(await ev("!!document.getElementById('restoreBackupFileInput')"), 'the settings page is still there');
     });
   }
+
+  section('NEW SHOP (menu mode, first run)', 6);
+  const setMode = v => { const r = st.rows.find(x => x[0] === 'MenuMode'); if (r) r[1] = v; else st.rows.push(['MenuMode', v, '']); };
+  await T('reports: one menu item with six tabs, every old page keeps its own hash', async () => {
+    await ev("window.location.hash='#salessummary';true"); await sleep(1200);
+    const r = JSON.parse(await ev("JSON.stringify({nav:[...document.querySelectorAll('#desktopMenu .nav-link')].filter(a=>/รายงาน/.test(a.textContent)).map(a=>a.id+a.getAttribute('href')+a.classList.contains('active-link')),tabs:[...document.querySelectorAll('#pageTabs .pt-tab')].map(a=>a.getAttribute('href')+(a.classList.contains('on')?'*':'')),quick:!!document.getElementById('nav-desk-quick-settings'),title:document.getElementById('pageTitle').textContent})"));
+    eq(r.nav, ['nav-desk-g_reports#analyticstrue']); eq(r.tabs, ['#analytics', '#bookingsummary', '#branchbookingsummary', '#salessummary*', '#allbookingsummary', '#target']); eq(r.quick, false); eq(r.title, 'สรุปรุ่น/แอเรีย/ช่องทาง');
+    const m = JSON.parse(await ev("(()=>{const a=window.app,u=a.user,bk={r:u.Role,m:u['Accessible Menus']};const see=(r,m)=>{u.Role=r;u['Accessible Menus']=m;a.buildMenu();const x=document.getElementById('nav-desk-g_reports');return x?x.getAttribute('href'):null};const o=[see('Manager',''),see('Sales',''),see('Sales','pos,target')];u.Role=bk.r;u['Accessible Menus']=bk.m;a.buildMenu();return JSON.stringify(o)})()"));
+    eq(m, ['#analytics', null, '#target'], 'permissions still go by page id');
+  });
+  await T('basic menu mode: saved from settings, hides pages from menu and tabs only, a hidden page still opens, staff ticks win', async () => {
+    try {
+      await ev("window.location.hash='#ss_shop';true"); await sleep(1500);
+      eq(await ev("document.querySelector('input[name=menuModeInput]:checked').value"), 'full'); const full = await ev("document.querySelectorAll('#desktopMenu a.nav-link').length");
+      await ev("document.querySelector('input[name=menuModeInput][value=basic]').click();document.querySelector('[data-sec=menumode]').scrollIntoView({block:'center'});true"); await sleep(400); await shot('menu-mode-card'); await ev("window.app.settingsManager.saveMenuMode();true"); await waitFor("/บันทึกเมนู/.test((Swal.getTitle()||{}).textContent||'')"); await ev("Swal.close();true");
+      eq(st.rows.find(x => x[0] === 'MenuMode')[1], 'basic');
+      const see = "[...document.querySelectorAll('#desktopMenu a.nav-link')].map(a=>a.getAttribute('href'))";
+      const nav = JSON.parse(await ev("JSON.stringify(" + see + ")")); ok(nav.length < full && !nav.includes('#invoice') && nav.includes('#analytics') && nav.includes('#products'), nav.join());
+      await ev("window.location.hash='#coupons';true"); await sleep(1300);
+      const c = JSON.parse(await ev("JSON.stringify({table:window.app.grid.tableName,tabs:[...document.querySelectorAll('#pageTabs .pt-tab')].map(a=>a.getAttribute('href')),title:document.getElementById('pageTitle').textContent})"));
+      eq(c, { table: 'Coupons', tabs: ['#giftmappings', '#autopromotions', '#coupons'], title: 'โค้ดส่วนลด' });
+      await ev("window.location.hash='#invoice';true"); await sleep(1200); eq(await ev("document.getElementById('pageTitle').textContent+!!document.getElementById('invoice-paper')"), 'ใบเสนอราคา/แจ้งหนี้true');
+      const staff = JSON.parse(await ev("(()=>{const a=window.app,u=a.user,bk={r:u.Role,m:u['Accessible Menus']};const see=(r,m)=>{u.Role=r;u['Accessible Menus']=m;a.buildMenu();return " + see + "};const o=[see('Sales',''),see('Sales','pos,invoice')];u.Role=bk.r;u['Accessible Menus']=bk.m;a.buildMenu();return JSON.stringify(o)})()"));
+      ok(!staff[0].includes('#invoice') && staff[1].includes('#invoice'), JSON.stringify(staff));
+    } finally { setMode('full'); await ev("window.app.refreshGlobalData().then(()=>{window.app.applyMenuMode();return true})"); }
+    ok(await ev("!!document.getElementById('nav-desk-invoice')"), 'full menu is back');
+  });
+  await T('quotation of a shop without company settings: blank fields, no picture, nothing of another company', async () => {
+    await ev("window.location.hash='#dashboard';true"); await sleep(900); await ev("window.__bk=window.app.globalData.settings;window.app.globalData.settings=Object.assign({},window.__bk,{InvoiceCompanyName:'',InvoiceCompanyAddress:'',InvoiceCompanyEmail:'',InvoiceLogoUrl:'',LogoUrl:''});window.location.hash='#invoice';true"); await sleep(1200);
+    const read = "JSON.stringify([window.app.invoice.collect().companyName,window.app.invoice.collect().companyAddress,window.app.invoice.collect().companyEmail,window.app.invoice.collect().logoUrl,document.getElementById('invLogoImg').classList.contains('hidden')])";
+    eq(JSON.parse(await ev(read)), ['', '', '', '', true]); await shot('invoice-blank-company');
+    ok(!/ทีจี เซลลูล่าร์|tgfone|via\.placeholder/.test(fs.readFileSync(SRC + 'Index.html', 'utf8') + fs.readFileSync(SRC + 'JS_Settings.html', 'utf8')), 'no other company in the page source');
+    await ev("window.app.globalData.settings.LogoUrl='https://example.com/shop.png';window.app.route();true"); await sleep(900); eq(JSON.parse(await ev(read)).slice(3), ['https://example.com/shop.png', false], 'shop logo is the fallback');
+    await ev("window.app.globalData.settings=window.__bk;true");
+  });
+  await T('forms: member menus are folded unless set for that person; image sizes are shown where pictures are uploaded', async () => {
+    await ev("window.location.hash='#members';true"); await sleep(1500);
+    await ev("window.app.grid.openForm();true"); await sleep(400); eq(await ev("document.querySelector('#dynamicForm .fm-more').open"), false); await closeForm();
+    await ev("window.app.grid.openForm(window.app.grid.dataList.find(r=>r['Accessible Menus']));true"); await sleep(400); eq(await ev("document.querySelector('#dynamicForm .fm-more').open"), true); await shot('member-form'); await closeForm();
+    const h = JSON.parse(await ev("JSON.stringify(window.app.cms.IMG_HINT)")); ok(/1800 x 600/.test(h.herobanner) && /1280 x 720/.test(h.promogrid) && /1080 x 1350/.test(h.popupbanner));
+  });
+  await T('first run: an empty shop shows the opening form, checks it, creates the admin and lands on the setup guide in basic mode', async () => {
+    const M = sheets.Members, keepM = M.rows.map(r => r.slice()), keepS = st.rows.map(r => r.slice()), props = ctx.PropertiesService.getScriptProperties();
+    try {
+      M.rows.length = 1; props.deleteProperty('MPOS_SETUP_COMPLETED');
+      await ev("window.app.logout();true"); await waitFor("!!document.getElementById('firstRunForm')"); await shot('first-run');
+      const go = (s, a, b) => ev("(()=>{const v=" + JSON.stringify({ frShop: s, frPw: a, frPw2: b }) + ";for(const k in v)document.getElementById(k).value=v[k];document.getElementById('firstRunForm').requestSubmit();return document.getElementById('frErr').textContent})()");
+      ok(/ชื่อร้าน/.test(await go('', 'New-Shop-1', 'New-Shop-1'))); ok(/8/.test(await go('ร้านใหม่', 'short', 'short'))); ok(/ไม่ตรงกัน/.test(await go('ร้านใหม่', 'New-Shop-1', 'New-Shop-2'))); eq(M.rows.length, 1, 'nothing written yet');
+      await go('ร้านใหม่', 'New-Shop-1', 'New-Shop-1'); await waitFor("!!window.app.user&&location.hash==='#setupguide'&&!!document.querySelector('.sg-step')", 12000); await sleep(600);
+      eq(M.rows.length, 2); eq(st.rows.find(r => r[0] === 'SystemName')[1], 'ร้านใหม่'); ok(!JSON.stringify(M.rows).includes('New-Shop-1'), 'password is stored hashed'); await shot('first-run-done');
+      await ev("Swal.close();window.app.logout();true"); await sleep(1200); eq(await ev("!!document.getElementById('firstRunForm')"), false, 'normal login once a user exists');
+    } finally { M.rows.length = 0; keepM.forEach(r => M.rows.push(r)); st.rows.length = 0; keepS.forEach(r => st.rows.push(r)); props.setProperty('MPOS_SETUP_COMPLETED', 'true'); }
+    await login('admin', ADMIN_PW); ok(await ev("window.app.user&&window.app.user.Role==='Admin'"));
+  });
 
   section('SALES USER', 5);
   curPhase = 'sales';

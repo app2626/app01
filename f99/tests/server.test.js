@@ -198,7 +198,7 @@ t('CHECKOUT with brand gift + discount line', () => { const g = stockOf('GF-SAM-
 t('CHECKOUT channel gifts: only one of the three sets per item; brandGifts cannot carry a channel gift', () => {
   const gm = sheets.GiftMappings, h = gm.rows[0], c2 = h.indexOf('Channel Gifts 2'); ok(c2 > -1, 'Channel Gifts 2 column missing');
   const row = gm.rows.find(r => r[0] === 'GM-001'), old = row[c2]; row[c2] = 'powerbank'; cache.remove('TABLE_GiftMappings');
-  const BAG = { name: 'TG Premium Bag (Canvas)', qty: 1 }, PB = { name: 'TG Powerbank 10000mAh', qty: 1 };
+  const BAG = { name: 'Premium Bag (Canvas)', qty: 1 }, PB = { name: 'Powerbank 10000mAh', qty: 1 };
   const run = (b, c) => api('CHECKOUT', co({ cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: b, channelGifts: c }] }), sales);
   try {
     const both = run([], [BAG, PB]); eq(both.status, 'error', 'two sets must be rejected'); ok(/ชุดเดียว/.test(both.message || ''), 'message=' + both.message);
@@ -243,7 +243,7 @@ t('GiftMappings: set 2/3 columns are moved/inserted right after Channel Gifts, d
     ok(!consecutive(), 'precondition: old layout');
     const rows = tbl('GiftMappings', admin); ok(consecutive(), 'after admin GET_TABLE ' + order());
     const g1 = rows.find(r => r['Mapping ID'] === 'GM-001'); eq(g1['Channel Gifts 2'], 'powerbank', 'data moved with its column'); eq(g1.Status, 'เปิด'); eq(g1['Channel Gifts'], 'bag');
-    eq(api('CHECKOUT', co({ cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: [], channelGifts: [{ name: 'TG Powerbank 10000mAh', qty: 1 }] }] }), sales).status, 'success', 'checkout reads moved column');
+    eq(api('CHECKOUT', co({ cart: [{ SKU: 'SKU-S24U', qty: 1, brandGifts: [], channelGifts: [{ name: 'Powerbank 10000mAh', qty: 1 }] }] }), sales).status, 'success', 'checkout reads moved column');
     // sheet that never had the new columns: they are inserted before Status
     ['Channel Gifts 3', 'Channel Gifts 2'].forEach(n => { const ci = col(n); gm.rows.forEach(r => { r.splice(ci, 1); }); }); cache.remove('TABLE_GiftMappings');
     eq(col('Channel Gifts 2'), -1); tbl('GiftMappings', admin); ok(consecutive(), 'inserted ' + order());
@@ -1562,6 +1562,36 @@ t('restoring a backup: a table that fails keeps its old rows, the answer names i
   eq(JSON.stringify(sheets.Orders.rows) === before, true, 'Orders must be untouched'); eq(sheets.Branches.getDataRange().getValues(), newBranches, 'Branches restored (and the longer old table is cut)');
   ok(r.status === 'error' && /Orders/.test(r.message) && /ข้อมูลเดิม/.test(r.message), JSON.stringify(r));
 }));
+
+console.log('== NEW SHOP (first run, menu mode)');
+// ร้านว่าง: ใช้ context แยก (gasmock โหลดใหม่) เพื่อไม่แตะข้อมูลของเทสต์อื่น
+const freshShop = () => { const id = require.resolve('./gasmock.js'), old = require.cache[id]; delete require.cache[id]; try { return require('./gasmock.js'); } finally { require.cache[id] = old; } };
+const kvOf = g => Object.fromEntries(g.sheets.Settings.rows.slice(1).map(r => [r[0], String(r[1])]));
+t('first run: shop name + chosen password; password never comes back; second call is refused; basic menu', () => {
+  const g = freshShop(); eq(g.ctx.getPublicConfig().needsSetup, true);
+  const r = g.ctx.setupDatabase(null, { shopName: '=ร้านใหม่', adminPassword: 'Open-Shop-1' }); eq(r.initialAdmin, { username: 'admin' });
+  const kv = kvOf(g); eq([kv.SystemName, kv.MenuMode, 'Currency' in kv], ["'=ร้านใหม่", 'basic', false]); eq(g.sheets.Products.rows.length, 1, 'no sample data');
+  const l = g.ctx.apiHandler('LOGIN', { username: 'admin', password: 'Open-Shop-1' }, null); eq(l.status, 'success'); eq(g.ctx.getPublicConfig().needsSetup, false);
+  throws(() => g.ctx.setupDatabase(null, { shopName: 'x', adminPassword: 'Take-Over-1' }), /Unauthorized/); eq(g.sheets.Members.rows.length, 2);
+  const again = g.ctx.setupDatabase(l.user, { shopName: 'อื่น', adminPassword: 'Other-Pass-1' }); ok(!('initialAdmin' in again), 're-run shows no login'); eq(kvOf(g).SystemName, "'=ร้านใหม่", 're-run does not rename the shop'); eq(g.sheets.Members.rows.length, 2);
+});
+t('first run: a bad name or password writes nothing', () => {
+  const g = freshShop(); throws(() => g.ctx.setupDatabase(null, { shopName: 'ร้าน', adminPassword: 'short' }), /8-100/); throws(() => g.ctx.setupDatabase(null, { shopName: 'x'.repeat(81), adminPassword: 'Open-Shop-1' }), /ยาวเกินไป/);
+  ok(!g.sheets.Members && !g.sheets.Settings); eq(g.ctx.getPublicConfig().needsSetup, true);
+});
+t('first run on a copied sheet: Members with only its header (any column order) gets the admin; other rows and settings stay', () => {
+  const g = freshShop(); g.ctx.setupDatabase(null, { demo: true }); const m = g.sheets.Members; m.rows.length = 1; m.rows[0].reverse(); g.sheets.Settings.rows.find(r => r[0] === 'MenuMode')[1] = 'full'; const n = g.sheets.Products.rows.length;
+  eq(g.ctx.getPublicConfig().needsSetup, false, 'members lost after setup: closed, not open to strangers'); throws(() => g.ctx.setupDatabase(null, { adminPassword: 'Open-Shop-1' }), /ปิดใช้งาน/);
+  g.ctx.PropertiesService.getScriptProperties().deleteProperty('MPOS_SETUP_COMPLETED'); // สำเนาชีตไม่มี Script properties ของต้นฉบับ
+  eq(g.ctx.getPublicConfig().needsSetup, true); g.ctx.setupDatabase(null, { shopName: 'ร้านสอง', adminPassword: 'Open-Shop-1' });
+  eq(g.ctx.apiHandler('LOGIN', { username: 'admin', password: 'Open-Shop-1' }, null).status, 'success'); eq([kvOf(g).SystemName, kvOf(g).MenuMode, g.sheets.Products.rows.length], ['ร้านสอง', 'full', n]);
+});
+t('menu mode setting: only full/basic, Admin only; removed keys are refused; new rows carry a Thai remark', () => {
+  const save = (s, u) => api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: s }, u || admin);
+  eq(save({ MenuMode: 'basic' }).status, 'success'); eq(save({ MenuMode: 'tiny' }).status, 'error'); eq(save({ MenuMode: 'full' }, sales).status, 'error'); eq(save({ MenuMode: 'full' }).status, 'success');
+  ['Currency', 'LineWebhookUrl'].forEach(k => ok(/ไม่รู้จัก/.test(save({ [k]: 'https://x.example' }).message), k));
+  Object.keys(ctx.SETTING_RULES_).forEach(k => ok(/[ก-๙]|LINE|Webhook|Drive/.test(ctx.SETTING_RULES_[k].label), k));
+});
 
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

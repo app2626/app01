@@ -17,13 +17,17 @@ window.app = {
       { id: 'pos', icon: 'fa-shopping-cart', label: 'สั่งจองสินค้า', sub: 'Pre Booking', roles: ['Admin', 'Manager', 'Sales'] },
       { id: 'orders', icon: 'fa-file-invoice-dollar', label: 'รายการใบจอง', sub: 'Orders', roles: ['Admin', 'Manager', 'Sales'] },
       { id: 'invoice', icon: 'fa-file-invoice', label: 'ใบเสนอราคา/แจ้งหนี้', sub: 'Quotation & Invoice', roles: ['Admin', 'Manager', 'Sales'] },
-      { label: 'วิเคราะห์/รายงาน', sub: 'Reports', isCategory: true, roles: ['Admin', 'Manager', 'Sales'] },
-      { id: 'analytics', icon: 'fa-chart-pie', label: 'วิเคราะห์ยอดขาย', sub: 'Sales Analytics', roles: ['Admin', 'Manager'] },
-      { id: 'target', icon: 'fa-crosshairs', label: 'เป้าหมายและพยากรณ์', sub: 'Target & Forecast', roles: ['Admin', 'Manager'] },
-      { id: 'bookingsummary', icon: 'fa-table', label: 'สรุปยอดจองรายวัน', sub: 'Daily Bookings', roles: ['Admin', 'Manager'] },
-      { id: 'salessummary', icon: 'fa-layer-group', label: 'สรุปรุ่น/แอเรีย/ช่องทาง', sub: 'Model · Area · Channel', roles: ['Admin', 'Manager'] },
-      { id: 'branchbookingsummary', icon: 'fa-store-alt', label: 'สรุปยอดจองตามสาขา', sub: 'Branch Bookings', roles: ['Admin', 'Manager'] },
-      { id: 'allbookingsummary', icon: 'fa-boxes-stacked', label: 'สรุปข้อมูลจองทั้งหมด', sub: 'All Bookings', roles: ['Admin', 'Manager'] },
+      // หกหน้ารายงานรวมเป็นเมนูเดียว สลับด้วยแถบแท็บ — id ของแต่ละหน้า (hash = สิทธิ์เมนู) เหมือนเดิมทุกตัว
+      { id: 'g_reports', icon: 'fa-chart-pie', label: 'รายงาน', sub: 'Reports', tabs: ['analytics', 'bookingsummary', 'branchbookingsummary', 'salessummary', 'allbookingsummary', 'target'],
+        children: [
+          { id: 'analytics', icon: 'fa-chart-pie', label: 'วิเคราะห์ยอดขาย', sub: 'Sales Analytics', roles: ['Admin', 'Manager'] },
+          { id: 'target', icon: 'fa-crosshairs', label: 'เป้าหมายและพยากรณ์', sub: 'Target & Forecast', roles: ['Admin', 'Manager'] },
+          { id: 'bookingsummary', icon: 'fa-table', label: 'สรุปยอดจองรายวัน', sub: 'Daily Bookings', roles: ['Admin', 'Manager'] },
+          { id: 'salessummary', icon: 'fa-layer-group', label: 'สรุปรุ่น/แอเรีย/ช่องทาง', sub: 'Model · Area · Channel', roles: ['Admin', 'Manager'] },
+          { id: 'branchbookingsummary', icon: 'fa-store-alt', label: 'สรุปยอดจองตามสาขา', sub: 'Branch Bookings', roles: ['Admin', 'Manager'] },
+          { id: 'allbookingsummary', icon: 'fa-boxes-stacked', label: 'สรุปข้อมูลจองทั้งหมด', sub: 'All Bookings', roles: ['Admin', 'Manager'] }
+        ]
+      },
       { label: 'หลังร้าน', sub: 'Back Office', isCategory: true, roles: ['Admin', 'Manager'] },
       { id: 'setupguide', icon: 'fa-list-check', label: 'เริ่มต้นใช้งาน', sub: 'Setup Guide', roles: ['Admin'] },
       {
@@ -1481,10 +1485,10 @@ window.app = {
     const links = [];
     this.menuConfig.forEach(m => {
       if (m.isCategory || m.id === 'pos') return;
-      if (m.isParent) {
-        const first = (m.children || []).find(c => !c.isCategory && this.checkMenuAccess(c.id, c.roles));
+      if (m.children) {
+        const first = (m.groups || [m]).flatMap(g => this.groupPages_(g))[0];
         if (first) links.push({ id: first.id, icon: m.icon, label: m.label });
-      } else if (this.checkMenuAccess(m.id, m.roles)) {
+      } else if (this.checkMenuAccess(m.id, m.roles) && !this.menuHidden(m.id)) {
         links.push({ id: m.id, icon: m.icon, label: m.label });
       }
     });
@@ -1693,7 +1697,7 @@ window.app = {
       const res = await new Promise((resolve, reject) => {
         google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).setupDatabase(window.app.user, { demo: ask.value === 1 });
       });
-       const adminText = res && res.initialAdmin
+       const adminText = res && res.initialAdmin && res.initialAdmin.password
          ? 'บัญชีเริ่มต้น: ' + window.app.esc(res.initialAdmin.username) + ' / ' + window.app.esc(res.initialAdmin.password) + ' — กรุณาเปลี่ยนรหัสผ่านทันที'
          : 'ฐานข้อมูลพร้อมใช้งานแล้ว';
        Swal.fire({ icon: 'success', title: 'สร้างฐานข้อมูลสำเร็จ!', html: adminText, confirmButtonColor: '#254d71' });
@@ -1717,7 +1721,37 @@ window.app = {
                 bgEl.classList.add('has-img');
             }
             window.app.applyLogo('loginLogoBox', 'loginLogoIcon', cfg && cfg.logoUrl);
+            if (cfg && cfg.needsSetup) window.app.renderFirstRun();
         }).getPublicConfig();
+    }
+  },
+
+  // เปิดร้านครั้งแรก: ยังไม่มีผู้ใช้เลย (getPublicConfig.needsSetup) — ใช้พื้นที่ฟอร์ม login แสดงฟอร์มตั้งชื่อร้านและรหัสผ่านผู้ดูแล
+  renderFirstRun: function() {
+    const panel = document.querySelector('.lg-panel'), tmpl = document.getElementById('tmpl-firstrun');
+    if (panel && tmpl) panel.innerHTML = tmpl.innerHTML;
+  },
+  submitFirstRun: async function(e) {
+    e.preventDefault();
+    const v = id => document.getElementById(id).value, err = document.getElementById('frErr'), btn = document.getElementById('frBtn');
+    const name = v('frShop').trim(), pw = v('frPw');
+    const msg = !name ? 'กรุณากรอกชื่อร้าน' : (pw.length < 8 ? 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร' : (pw !== v('frPw2') ? 'รหัสผ่านสองช่องไม่ตรงกัน' : ''));
+    err.textContent = msg; err.classList.toggle('hidden', !msg);
+    if (msg) return;
+    const label = btn.innerHTML;
+    btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>กำลังเปิดร้าน...</span>';
+    try {
+      const demo = document.getElementById('frDemo').checked;
+      await new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).setupDatabase(null, { shopName: name, adminPassword: pw, demo: demo }));
+      const res = await this.api('LOGIN', { username: 'admin', password: pw });
+      if (!res || res.status !== 'success') { this.renderLogin(); window.app.alertError('เปิดร้านแล้ว', 'เข้าสู่ระบบด้วยชื่อผู้ใช้ admin และรหัสผ่านที่ตั้งไว้', 'success'); return; }
+      window.app.user = res.user; localStorage.setItem('tg_pos_user', JSON.stringify(res.user));
+      window.location.hash = '#setupguide';
+      await window.app.renderLayout();
+      window.app.alertError('เปิดร้านแล้ว', 'ครั้งต่อไปเข้าสู่ระบบด้วยชื่อผู้ใช้ admin และรหัสผ่านที่ตั้งไว้ ทำตามขั้นตอนในหน้านี้เพื่อเริ่มรับจอง', 'success');
+    } catch (ex) {
+      btn.disabled = false; btn.innerHTML = label;
+      window.app.alertError('เปิดร้านไม่สำเร็จ', (ex && ex.message) || String(ex));
     }
   },
 
@@ -1786,6 +1820,7 @@ window.app = {
          window.app.applyAppLogos();
          window.app.preloadBanners();
          window.app.renderFooterCategories();
+         window.app.applyMenuMode();
          // ลิงก์สินค้าที่แชร์ (?p=) ไม่มี hash → พาไปหน้าสั่งจอง (pos) แทน dashboard
          // ปัดจอลงเพื่อรีเฟรช (มือถือ) = โหลด iframe ใหม่ hash หาย → กลับหน้าที่เปิดค้างไว้ (จำไว้ใน sessionStorage) แทนการเริ่มที่ dashboard
          // ลิงก์สินค้าที่แชร์ (?p=) ยังมาก่อนเสมอ
@@ -1851,19 +1886,42 @@ window.app = {
     return `<div class="${cls} truncate whitespace-nowrap">${this.esc(m.label)}${m.sub ? ` <span class="normal-case tracking-normal font-semibold opacity-60">· ${this.esc(m.sub)}</span>` : ''}</div>`;
   },
 
-  // กลุ่มเมนูของหน้า id (null = หน้าที่ไม่อยู่ในกลุ่ม) และหน้าในกลุ่มที่ผู้ใช้คนนี้เข้าได้
-  pageGroup_: function(id) {
-    const p = this.menuConfig.find(m => m.isParent);
-    return p.groups.find(g => g.tabs.indexOf(id) > -1) || null;
+  // เมนูแบบพื้นฐาน (Settings MenuMode = basic): ซ่อนหน้าพวกนี้จากเมนูและแถบแท็บเท่านั้น — สิทธิ์ ลิงก์ตรง ช่องค้นหา และข้อมูลเหมือนเดิม
+  BASIC_HIDDEN: ['invoice', 'branchbookingsummary', 'salessummary', 'allbookingsummary', 'target', 'inventorylog', 'channels', 'promotions', 'coupons', 'news', 'newscats', 'interests', 'auditlog'],
+  // เมนูถูกวาดก่อนข้อมูลตั้งค่ามาถึง จึงใช้ค่าที่จำไว้จากครั้งก่อนไปก่อน
+  menuMode: function() {
+    const s = (window.app.globalData || {}).settings;
+    let v = s ? s.MenuMode : '';
+    if (!s) { try { v = localStorage.getItem('f9_menu_mode'); } catch (e) {} }
+    return String(v || '').trim() === 'basic' ? 'basic' : 'full';
   },
-  groupPages_: function(g) {
-    const p = this.menuConfig.find(m => m.isParent);
-    return g.tabs.map(id => p.children.find(x => x.id === id)).filter(x => x && this.checkMenuAccess(x.id, x.roles));
+  // หน้าที่ติ๊กให้พนักงานคนนั้นโดยเฉพาะยังแสดงเสมอ
+  menuHidden: function(id) {
+    if (this.menuMode() !== 'basic' || this.BASIC_HIDDEN.indexOf(id) === -1) return false;
+    const u = window.app.user || {};
+    return u.Role === 'Admin' || String(u['Accessible Menus'] || '').split(',').map(s => s.trim().toLowerCase()).indexOf(id) === -1;
+  },
+  // เรียกหลังได้ข้อมูลตั้งค่า: วาดเมนูใหม่เฉพาะเมื่อโหมดเปลี่ยน
+  applyMenuMode: function() {
+    const mode = this.menuMode();
+    try { localStorage.setItem('f9_menu_mode', mode); } catch (e) {}
+    if (this.builtMode_ === mode) return;
+    this.buildMenu();
+    if (this.currentRoute) { this.markActiveNav(this.currentRoute); this.renderPageTabs(this.currentRoute); }
+  },
+
+  // นิยามของหน้า / กลุ่มเมนูของหน้า id (null = หน้าที่ไม่อยู่ในกลุ่ม) / หน้าในกลุ่มที่แสดงให้ผู้ใช้คนนี้ (keepId = หน้าที่เปิดอยู่ แสดงแท็บเสมอ)
+  pageDef_: function(id) { return this.menuConfig.flatMap(x => x.children || [x]).find(x => x.id === id) || null; },
+  pageGroup_: function(id) {
+    return this.menuConfig.flatMap(m => m.groups || (m.tabs ? [m] : [])).find(g => g.tabs.indexOf(id) > -1) || null;
+  },
+  groupPages_: function(g, keepId) {
+    return g.tabs.map(id => this.pageDef_(id)).filter(x => x && this.checkMenuAccess(x.id, x.roles) && (x.id === keepId || !this.menuHidden(x.id)));
   },
   // แถบแท็บเหนือเนื้อหา: หน้าในกลุ่มเดียวกัน; กลุ่มตั้งค่าระบบใช้แท็บของ systemSettings (หน้าในช่อง pages ของแท็บนั้นถือว่าอยู่ในแท็บนั้น)
   renderPageTabs: function(hash) {
     const el = document.getElementById('pageTabs'); if (!el) return;
-    const g = this.pageGroup_(hash), pages = g ? this.groupPages_(g) : [], ss = window.app.systemSettings, esc = this.esc;
+    const g = this.pageGroup_(hash), pages = g ? this.groupPages_(g, hash) : [], ss = window.app.systemSettings, esc = this.esc;
     let items = pages.map(x => ({ href: x.id, label: x.label, on: x.id === hash }));
     if (pages.some(x => x.id === 'systemsettings')) items = ss.tabs.map(t => ({ href: t.id, label: t.label, ss: true, on: hash === 'systemsettings' ? t.id === ss.activeTab : (t.pages || []).indexOf(hash) > -1 }));
     const cur = pages.find(x => x.id === hash);
@@ -1879,6 +1937,7 @@ window.app = {
     const deskNav = document.getElementById('desktopMenu');
     const mobNav = document.getElementById('mobileMenu');
     if(!deskNav || !mobNav) return;
+    this.builtMode_ = this.menuMode();
     
     let deskHtmlStr = '';
     let mobHtmlStr = '';
@@ -1925,15 +1984,55 @@ window.app = {
              </div>`;
           }
       } else {
-          if(this.checkMenuAccess(m.id, m.roles)) {
-             deskHtmlStr += `<a href="#${m.id}" class="nav-link flex items-center px-3 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all w-full" id="nav-desk-${m.id}" title="${this.esc(m.label)}${m.sub ? ' — ' + this.esc(m.sub) : ''}"><i class="fas ${m.icon} mr-3 w-5 text-center opacity-70"></i>${this.navLabelHtml(m)}</a>`;
-             mobHtmlStr += `<a href="#${m.id}" class="nav-link flex items-center px-4 py-2.5 rounded-xl text-base font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all" id="nav-mob-${m.id}" onclick="window.app.closeMobileMenu()"><i class="fas ${m.icon} mr-3 w-5 text-center opacity-70 text-sm"></i>${this.navLabelHtml(m, true)}</a>`;
+          // เมนูที่มีแท็บ (รายงาน) ลิงก์ไปหน้าแรกในกลุ่มที่ผู้ใช้เข้าได้
+          const page = m.tabs ? this.groupPages_(m)[0] : (this.checkMenuAccess(m.id, m.roles) && !this.menuHidden(m.id) ? m : null);
+          if(page) {
+             deskHtmlStr += `<a href="#${page.id}" class="nav-link flex items-center px-3 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all w-full" id="nav-desk-${m.id}" title="${this.esc(m.label)}${m.sub ? ' — ' + this.esc(m.sub) : ''}"><i class="fas ${m.icon} mr-3 w-5 text-center opacity-70"></i>${this.navLabelHtml(m)}</a>`;
+             mobHtmlStr += `<a href="#${page.id}" class="nav-link flex items-center px-4 py-2.5 rounded-xl text-base font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all" id="nav-mob-${m.id}" onclick="window.app.closeMobileMenu()"><i class="fas ${m.icon} mr-3 w-5 text-center opacity-70 text-sm"></i>${this.navLabelHtml(m, true)}</a>`;
           }
       }
     });
     
     deskNav.innerHTML = deskHtmlStr;
     mobNav.innerHTML = mobHtmlStr;
+  },
+
+  // เน้นเมนูของหน้าที่เปิดอยู่ + ชื่อหน้าบนแถบบน (หน้าที่ซ่อนในเมนูพื้นฐานไม่มีรายการให้เน้น แต่ชื่อหน้าต้องถูก)
+  markActiveNav: function(hash) {
+    const def = this.pageDef_(hash), title = document.getElementById('pageTitle'), crumb = document.getElementById('pageBreadcrumbGroup');
+    if (title && def) title.innerText = def.label;
+    if (crumb) crumb.innerText = this.menuConfig.some(m => m.isParent && m.children.indexOf(def) > -1) ? 'จัดการร้าน' : 'ระบบหลังร้าน';
+    document.querySelectorAll('.nav-link').forEach(el => {
+       el.classList.remove('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'bg-indigo-50', 'text-indigo-600', 'active-link');
+       if(el.id.startsWith('nav-desk-')) el.classList.add('text-slate-500', 'hover:bg-indigo-50', 'hover:text-indigo-600');
+       if(el.id.startsWith('nav-mob-')) el.classList.add('text-slate-600', 'hover:bg-indigo-50', 'hover:text-indigo-600');
+    });
+
+    const navGroup = this.pageGroup_(hash), navId = navGroup ? navGroup.id : hash;
+    const deskActive = document.getElementById('nav-desk-' + navId);
+    const mobActive = document.getElementById('nav-mob-' + navId);
+
+    if(deskActive) {
+      deskActive.classList.remove('text-slate-500', 'hover:bg-indigo-50');
+      deskActive.classList.add('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'active-link');
+      const subWrap = deskActive.closest('[id^="desk-sub-"]');
+      if (subWrap) {
+        subWrap.classList.remove('hidden');
+        const parentBtn = document.getElementById('nav-desk-' + subWrap.id.replace('desk-sub-', ''));
+        if (parentBtn) parentBtn.classList.add('is-open');
+      }
+      // เมนูยาวกว่าแถบข้าง: เลื่อนเฉพาะแถบเมนูให้เห็นรายการที่เปิดอยู่ (ไม่ใช้ scrollIntoView เพราะจะเลื่อนทั้งหน้า)
+      const navBox = document.getElementById('desktopMenu');
+      if (navBox && navBox.contains(deskActive)) {
+        const nb = navBox.getBoundingClientRect(), ab = deskActive.getBoundingClientRect();
+        if (ab.bottom > nb.bottom - 8) navBox.scrollTop += ab.bottom - nb.bottom + 16;
+        else if (ab.top < nb.top + 8) navBox.scrollTop -= nb.top - ab.top + 16;
+      }
+    }
+    if(mobActive) {
+      mobActive.classList.remove('text-slate-600', 'hover:bg-indigo-50');
+      mobActive.classList.add('bg-indigo-50', 'text-indigo-600', 'active-link');
+    }
   },
 
   route: function() {
@@ -1958,7 +2057,7 @@ window.app = {
       return;
     }
 
-    const targetMenu = this.menuConfig.flatMap(x => x.children || [x]).find(x => x.id === hash);
+    const targetMenu = this.pageDef_(hash);
     if (!targetMenu || !this.checkMenuAccess(hash, targetMenu.roles)) {
        Swal.fire('ปฏิเสธการเข้าถึง', 'คุณไม่มีสิทธิ์เข้าถึงข้อมูลในส่วนนี้', 'warning');
        window.location.hash = '#' + window.app.homeRoute_();
@@ -1968,46 +2067,8 @@ window.app = {
     window.app.saveRoute_(hash); // ผ่านการเช็คสิทธิ์แล้วเท่านั้น — จำหน้าปัจจุบันไว้ใช้ตอนรีเฟรช
     // หน้าร้าน (#pos) แสดงแบบเว็บไซต์มาตรฐาน: ซ่อน sidebar/แถบบนของระบบหลังร้าน ใช้ header ร้านค้าแทน (CSS html.sf-site)
     document.documentElement.classList.toggle('sf-site', hash === 'pos');
-    document.querySelectorAll('.nav-link').forEach(el => {
-       el.classList.remove('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'bg-indigo-50', 'text-indigo-600', 'active-link');
-       if(el.id.startsWith('nav-desk-')) el.classList.add('text-slate-500', 'hover:bg-indigo-50', 'hover:text-indigo-600');
-       if(el.id.startsWith('nav-mob-')) el.classList.add('text-slate-600', 'hover:bg-indigo-50', 'hover:text-indigo-600');
-    });
-    
-    const navGroup = this.pageGroup_(hash), navId = navGroup ? navGroup.id : hash;
+    this.markActiveNav(hash);
     this.renderPageTabs(hash);
-    const deskActive = document.getElementById('nav-desk-' + navId);
-    const mobActive = document.getElementById('nav-mob-' + navId);
-    
-    if(deskActive) {
-      deskActive.classList.remove('text-slate-500', 'hover:bg-indigo-50');
-      deskActive.classList.add('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'active-link');
-      const subWrap = deskActive.closest('[id^="desk-sub-"]');
-      if (subWrap) {
-        subWrap.classList.remove('hidden');
-        const parentBtn = document.getElementById('nav-desk-' + subWrap.id.replace('desk-sub-', ''));
-        if (parentBtn) parentBtn.classList.add('is-open');
-      }
-      // เมนูยาวกว่าแถบข้าง: เลื่อนเฉพาะแถบเมนูให้เห็นรายการที่เปิดอยู่ (ไม่ใช้ scrollIntoView เพราะจะเลื่อนทั้งหน้า)
-      const navBox = document.getElementById('desktopMenu');
-      if (navBox && navBox.contains(deskActive)) {
-        const nb = navBox.getBoundingClientRect(), ab = deskActive.getBoundingClientRect();
-        if (ab.bottom > nb.bottom - 8) navBox.scrollTop += ab.bottom - nb.bottom + 16;
-        else if (ab.top < nb.top + 8) navBox.scrollTop -= nb.top - ab.top + 16;
-      }
-      if(document.getElementById('pageTitle')) document.getElementById('pageTitle').innerText = targetMenu.label;
-      const bcEl = document.getElementById('pageBreadcrumbGroup');
-      if (bcEl) bcEl.innerText = subWrap ? 'จัดการร้าน' : 'ระบบหลังร้าน';
-      const qsEl = document.getElementById('nav-desk-quick-settings');
-      if (qsEl) {
-        qsEl.classList.toggle('hidden', !this.checkMenuAccess('systemsettings', ['Admin']));
-        qsEl.classList.toggle('active-link', hash === 'systemsettings');
-      }
-    }
-    if(mobActive) {
-      mobActive.classList.remove('text-slate-600', 'hover:bg-indigo-50');
-      mobActive.classList.add('bg-indigo-50', 'text-indigo-600', 'active-link');
-    }
 
     const content = document.getElementById('page-content');
     if(!content) return;
@@ -2078,7 +2139,7 @@ window.app = {
         { key: 'SKU', label: 'SKU', type: 'text' }, 
         { key: 'Product Name', label: 'ชื่อสินค้า', type: 'text' },
         { key: 'Model', label: 'รุ่น (Model)', type: 'text' },
-        { key: 'Marketing Model', label: 'ชื่อรุ่นทางการตลาด', type: 'text' },
+        { key: 'Marketing Model', label: 'ชื่อที่แสดงหน้าร้าน', type: 'text' },
         { key: 'Product Group', label: 'กลุ่มสินค้า', type: 'text' },
         { key: 'Capacity', label: 'ความจุ', type: 'text' }, 
         { key: 'Color', label: 'สี', type: 'text' },
@@ -2134,7 +2195,7 @@ window.app = {
         { key: 'Status', label: 'สถานะการใช้', type: 'select', options: ['เปิด', 'ปิด'] }
     ], window.app.user.Role === 'Manager']; // Manager: อ่านได้ แก้ไม่ได้ (backend เป็น Admin-only)
     case 'interests': return ['Interests', 'Interest Name', [{ key: 'Interest Name', label: 'ความสนใจ', type: 'text' }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]];
-    case 'branches': return ['Branches', 'Branch Code', [{ key: 'Channel', label: 'ช่องทางขาย (เลือกจากรายการ หรือพิมพ์ชื่อช่องทางใหม่ได้เลย)', type: 'suggest', options: window.app.channelNames() }, { key: 'Branch Code', label: 'รหัสสาขา', type: 'text' }, { key: 'Branch Name', label: 'ชื่อสาขา', type: 'text' }, { key: 'Area', label: 'แอเรีย (Area)', type: 'suggest', fold: true }, { key: 'Mall', label: 'ห้าง (Mall)', type: 'suggest', fold: true }, { key: 'Region', label: 'ภาค (Region)', type: 'suggest', fold: true }, { key: 'Province', label: 'จังหวัด', type: 'suggest', fold: true }, { key: 'Type Name', label: 'ประเภทสาขา', type: 'suggest', fold: true }]];
+    case 'branches': return ['Branches', 'Branch Code', [{ key: 'Channel', label: 'ช่องทางขาย (เลือกจากรายการ หรือพิมพ์ชื่อช่องทางใหม่ได้เลย)', type: 'suggest', options: window.app.channelNames() }, { key: 'Branch Code', label: 'รหัสสาขา', type: 'text' }, { key: 'Branch Name', label: 'ชื่อสาขา', type: 'text' }, { key: 'Area', label: 'แอเรีย / ผู้ดูแลพื้นที่ (ใช้จัดกลุ่มในรายงานและเป้ายอดขาย)', type: 'suggest', fold: true }, { key: 'Mall', label: 'ห้าง (Mall)', type: 'suggest', fold: true }, { key: 'Region', label: 'ภาค (Region)', type: 'suggest', fold: true }, { key: 'Province', label: 'จังหวัด', type: 'suggest', fold: true }, { key: 'Type Name', label: 'ประเภทสาขา', type: 'suggest', fold: true }]];
     case 'channels': return ['Channels', 'Channel ID', [{ key: 'Channel ID', label: 'รหัสช่องทาง (สร้างอัตโนมัติ เช่น CH-01)', type: 'text' }, { key: 'Channel Name', label: 'ชื่อช่องทาง', type: 'text' }, { key: 'Description', label: 'คำอธิบาย', type: 'text' }]];
     case 'members': return ['Members', 'Username', [
         { key: 'Username', label: 'ชื่อผู้ใช้ (Username)', type: 'text' }, 

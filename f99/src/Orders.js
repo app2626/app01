@@ -543,10 +543,10 @@ function checkoutLocked_(payload, secureUser, ss, after) {
 // 5. ระบบส่งแจ้งเตือนออเดอร์ใหม่ + แจ้งเตือนสต๊อกใกล้หมด (Low Stock Alert) ผ่าน Webhook / LINE Messaging / Discord / Google Chat
 function sendCheckoutWebhookNotification_(ss, orderId, channel, branch, payload, orderRows, prodData, skuIdx, nameIdx, stockIdx) {
   const settings = getKeyValueSettings_(ss);
-  const webhookUrl = (settings.WebhookUrl || settings.LineWebhookUrl || '').toString().trim();
+  const webhookUrl = (settings.WebhookUrl || '').toString().trim();
   if (!webhookUrl || !/^https:\/\//i.test(webhookUrl)) return;
 
-  const lowThreshold = parseInt(settings.LowStockThreshold || '5', 10) || 5;
+  const lowThreshold = parseInt(settings.LowStockThreshold || '3', 10) || 3;
   const custName = cellText_(payload.customerName) || '-';
   let netTotal = 0;
   const mainItems = [];
@@ -598,7 +598,7 @@ function sendCheckoutWebhookNotification_(ss, orderId, channel, branch, payload,
 function sendWebhookSummary_(payload, secureUser, ss) {
   if (!secureUser || secureUser.Role !== 'Admin') return { status: 'error', message: 'Permission Denied: Admin only' };
   const settings = getKeyValueSettings_(ss);
-  const webhookUrl = (settings.WebhookUrl || settings.LineWebhookUrl || '').toString().trim();
+  const webhookUrl = (settings.WebhookUrl || '').toString().trim();
   if (!webhookUrl || !/^https:\/\//i.test(webhookUrl)) {
     return { status: 'error', message: 'กรุณาบันทึก Webhook URL (https://...) ก่อนส่งแจ้งเตือน' };
   }

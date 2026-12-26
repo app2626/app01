@@ -85,14 +85,14 @@ function redactSettingsForAudit_(settings) {
 // คีย์ที่แก้ได้ผ่าน SAVE_SETTINGS_ITEM(bookingsettings) — คีย์อื่นถูกปฏิเสธ (กันเขียนคีย์มั่ว/ทับคีย์ภายในระบบ)
 var SETTING_RULES_ = {
   SystemName:            { label: 'ชื่อเว็บแอป', required: true, max: 80 },
-  Currency:              { label: 'สกุลเงิน', max: 10 },
+  // โหมดเมนูหลังร้าน: basic = ซ่อนหน้าที่ร้านเล็กไม่ค่อยใช้ออกจากเมนู (window.app.BASIC_HIDDEN) ไม่ใช่สิทธิ์; ว่าง/full = ครบทุกเมนู
+  MenuMode:              { label: 'โหมดเมนูหลังร้าน', type: 'enum', values: ['full', 'basic'], max: 10 },
   ReserveStart:          { label: 'วันเริ่มจอง', type: 'datetime', required: true },
   ReserveEnd:            { label: 'วันสิ้นสุดการจอง', type: 'datetime', required: true },
   FlashCampaignTitle:    { label: 'ชื่อแคมเปญ', max: 120 },
   CampaignName:          { label: 'รหัส/ชื่อแคมเปญปัจจุบัน', max: 80 },
   LowStockThreshold:     { label: 'เกณฑ์เตือนสต๊อกต่ำ', type: 'int', required: true, min: 0, max: 9999 },
   WebhookUrl:            { label: 'Webhook URL', type: 'https', max: 500 },
-  LineWebhookUrl:        { label: 'LINE Webhook URL', type: 'https', max: 500 },
   DriveFolderId:         { label: 'Drive Folder ID', type: 'drive', max: 300 },
   LogoUrl:               { label: 'โลโก้เว็บแอป', type: 'url', max: 500 },
   InvoiceLogoUrl:        { label: 'โลโก้ใบเสนอราคา', type: 'url', max: 500 },
@@ -131,6 +131,9 @@ function validateSettingValue_(key, raw, current) {
       break;
     case 'int':
       if (!/^\d{1,6}$/.test(v) || parseInt(v, 10) < rule.min || parseInt(v, 10) > rule.max) throw new Error(label + ' ต้องเป็นจำนวนเต็ม ' + rule.min + '–' + rule.max);
+      break;
+    case 'enum':
+      if (rule.values.indexOf(v) === -1) throw new Error(label + ' ไม่ถูกต้อง');
       break;
     case 'https':
       if (!/^https:\/\/[^\s<>"']+$/i.test(v)) throw new Error(label + ' ต้องเป็นลิงก์ที่ขึ้นต้นด้วย https://');
@@ -219,10 +222,8 @@ function saveSettingsItem_(payload, secureUser, ss) {
         }
         if (!found) {
           const newRow = sheet.getLastRow() + 1;
-          // Remark map ตาม key — path นี้เป็น key-value generic ไม่ได้มีแค่ค่าจองแล้ว
-          const remarkMap = { ReserveStart: 'วันเริ่มจองสินค้า', ReserveEnd: 'วันสิ้นสุดจองสินค้า', FlashCampaignTitle: 'ข้อความแคมเปญบนแถบ Pre Booking หน้าร้าน', LowStockThreshold: 'เกณฑ์แจ้งเตือนสต๊อกใกล้หมด (ชิ้น)', WebhookUrl: 'Webhook URL แจ้งเตือนเมื่อมีใบจองใหม่หรือสต๊อกใกล้หมด', DriveFolderId: 'โฟลเดอร์ Drive เก็บรูปอัปโหลด', SystemName: 'ชื่อเว็บแอป (แสดงบนแท็บเบราว์เซอร์/หน้า login/เมนู — ใช้ตอนนำไปสำเนาใช้กับร้าน/แบรนด์อื่น)', LogoUrl: 'โลโก้เว็บแอป (แสดงหน้า login/แถบเมนู/ส่วนท้าย)', InvoiceCompanyName: 'ชื่อบริษัท (ใบเสนอราคา/ใบแจ้งหนี้)', InvoiceCompanyAddress: 'ที่อยู่บริษัท (ใบเสนอราคา/ใบแจ้งหนี้)', InvoiceCompanyEmail: 'อีเมลติดต่อ (ใบเสนอราคา/ใบแจ้งหนี้)', InvoiceLogoUrl: 'โลโก้บริษัท (ใบเสนอราคา/ใบแจ้งหนี้)', ApproverSignatureUrl: 'รูปลายเซ็นผู้อนุมัติ (ประทับเมื่ออนุมัติใบเสนอราคา/ใบแจ้งหนี้)', ApproverName: 'ชื่อผู้อนุมัติ (ประทับเมื่ออนุมัติใบเสนอราคา/ใบแจ้งหนี้)' };
           sheet.getRange(newRow, 2).setNumberFormat('@');
-          sheet.getRange(newRow, 1, 1, 3).setValues([[key, val, remarkMap[key] || key]]);
+          sheet.getRange(newRow, 1, 1, 3).setValues([[key, val, SETTING_RULES_[key].label]]);
         }
       });
       // AuditLog: ค่าที่เป็นความลับ (Webhook ฯลฯ) ถูกแทนด้วย [redacted]

@@ -141,6 +141,37 @@
     </div>
   </template>
 
+  <!-- ฟอร์มเปิดร้านครั้งแรก (window.app.renderFirstRun): แทนที่เนื้อหาใน .lg-panel เมื่อระบบยังไม่มีผู้ใช้ -->
+  <template id="tmpl-firstrun">
+    <div class="lg-head">
+      <h2 class="lg-title">เปิดร้านครั้งแรก</h2>
+      <p class="lg-sub">ตั้งชื่อร้านและรหัสผ่านผู้ดูแล แล้วเริ่มใช้งานได้เลย</p>
+    </div>
+    <form id="firstRunForm" method="post" action="#" onsubmit="window.app.submitFirstRun(event)" class="lg-form" novalidate>
+      <div class="lg-field">
+        <label for="frShop" class="lg-label">ชื่อร้าน</label>
+        <div class="lg-input-wrap"><i class="fas fa-store lg-ico" aria-hidden="true"></i><input type="text" class="lg-input" id="frShop" maxlength="80" autocomplete="organization" placeholder="เช่น ร้านมือถือของฉัน"></div>
+      </div>
+      <input type="text" name="username" value="admin" autocomplete="username" class="hidden" tabindex="-1" aria-hidden="true" readonly>
+      <div class="lg-field">
+        <label for="frPw" class="lg-label">รหัสผ่านผู้ดูแล</label>
+        <div class="lg-input-wrap"><i class="fas fa-lock lg-ico" aria-hidden="true"></i><input type="password" class="lg-input" id="frPw" maxlength="100" autocomplete="new-password" placeholder="อย่างน้อย 8 ตัวอักษร"></div>
+        <p class="lg-note">ใช้คู่กับชื่อผู้ใช้ <b>admin</b> จดเก็บไว้ในที่ปลอดภัย</p>
+      </div>
+      <div class="lg-field">
+        <label for="frPw2" class="lg-label">รหัสผ่านอีกครั้ง</label>
+        <div class="lg-input-wrap"><i class="fas fa-lock lg-ico" aria-hidden="true"></i><input type="password" class="lg-input" id="frPw2" maxlength="100" autocomplete="new-password"></div>
+      </div>
+      <label class="lg-check">
+        <input type="checkbox" id="frDemo">
+        <span class="lg-box" aria-hidden="true"><i class="fas fa-check"></i></span>
+        <span>ใส่สินค้าและสาขาตัวอย่างไว้ทดลอง</span>
+      </label>
+      <p id="frErr" class="lg-err hidden" role="alert"></p>
+      <button type="submit" class="lg-submit" id="frBtn"><span>เปิดร้าน</span><i class="fas fa-arrow-right"></i></button>
+    </form>
+  </template>
+
   <template id="tmpl-main">
     <div class="min-h-screen flex w-full relative z-10"><div class="fixed top-0 -left-40 w-96 h-96 bg-indigo-300 rounded-full mix-blend-multiply filter blur-[128px] opacity-25 animate-blob z-[-1]"></div><div class="fixed top-0 -right-40 w-96 h-96 bg-slate-300 rounded-full mix-blend-multiply filter blur-[128px] opacity-20 animate-blob animation-delay-2000 z-[-1]"></div><div class="fixed -bottom-40 left-20 w-96 h-96 bg-[#e0c088] rounded-full mix-blend-multiply filter blur-[128px] opacity-15 animate-blob animation-delay-4000 z-[-1]"></div>
       
@@ -165,12 +196,6 @@
         <!-- Navigation Menu -->
         <div class="flex-1 overflow-y-auto custom-scrollbar px-4 py-4 flex flex-col space-y-1.5" id="desktopMenu"></div>
 
-        <!-- Pinned Settings Shortcut (above User Card) -->
-        <div class="px-3 py-2 border-t border-slate-100" id="sidebarQuickFooter">
-          <a href="#systemsettings" class="nav-link flex items-center px-3 py-2 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all w-full" id="nav-desk-quick-settings" title="ตั้งค่าระบบ — System Settings">
-            <i class="fas fa-sliders-h mr-3 w-5 text-center opacity-70"></i><span class="nav-th truncate">ตั้งค่าระบบ</span>
-          </a>
-        </div>
         
         <!-- User Profile Area: การ์ดผู้ใช้ใบเดียว กดแล้วเปิดเมนู (โหมดมืด / เปลี่ยนรหัสผ่าน / ออกจากระบบ) แทนปุ่มใหญ่ 3 ปุ่ม -->
         <div class="relative p-3 border-t border-slate-100 bg-slate-50/50 mt-auto" id="userMenuWrap">
@@ -1408,6 +1433,7 @@
                 <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">รูปสินค้า (ใช้กับทุก SKU ที่ไม่มีรูปของตัวเอง)</h4>
                 <p class="pg-img-help">ใส่ 1 รูปหรือหลายมุมก็ได้ สูงสุด 8 รูป รูปแรกคือรูปหลัก แนะนำรูปสี่เหลี่ยมจัตุรัส 1000 x 1000 px พื้นขาว</p>
                 <div class="pg-imgs" id="pgImgs_main"></div>
+                <p class="text-xs text-slate-500 mt-1" id="pgImgHint">รูปสี่เหลี่ยมจัตุรัส แนะนำ 1000 x 1000 px</p>
                 <input type="text" id="pgImageUrl" class="pg-input pgSharedField pg-img-link" placeholder="หรือวางลิงก์รูป (URL)" aria-label="วางลิงก์รูปสินค้า" onchange="window.app.productGroup.takeLinks('main')" onpaste="setTimeout(function(){ window.app.productGroup.takeLinks('main'); }, 0)">
               </div>
 
@@ -1424,7 +1450,7 @@
                 <div class="pg-more-body space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">ชื่อที่แสดงหน้าร้าน (Marketing Model)</label><input type="text" id="pgMarketingModel" class="pg-input pgSharedField" placeholder="เว้นว่าง = ใช้ชื่อ Model"></div>
-                  <div><label class="block text-xs font-bold text-slate-500 mb-1">Product Group</label><input type="text" id="pgProductGroup" class="pg-input pgSharedField" placeholder="เช่น FLIP8 Series (เว้นว่างได้)"></div>
+                  <div><label class="block text-xs font-bold text-slate-500 mb-1">กลุ่มสินค้า (Product Group)</label><input type="text" id="pgProductGroup" class="pg-input pgSharedField" placeholder="เช่น FLIP8 Series (เว้นว่างได้)"></div>
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">ราคาเดิม (เว้นว่างถ้าไม่ลดราคา)</label><input type="number" id="pgOriginalPrice" class="pg-input pgSharedField"></div>
                   <div>
                     <label class="block text-xs font-bold text-slate-500 mb-1">สถานะ</label>
@@ -1582,16 +1608,17 @@
            
            <!-- Logo & Issuer -->
            <div class="flex gap-4 mb-8">
-               <div id="invLogoBox" class="w-28 h-28 bg-slate-100 border border-slate-200 flex items-center justify-center rounded-lg overflow-hidden group relative cursor-pointer" onclick="document.getElementById('invLogoInput').click()">
-                   <img id="invLogoImg" src="https://via.placeholder.com/150?text=LOGO" class="w-full h-full object-contain">
+               <div id="invLogoBox" class="inv-nologo w-28 h-28 bg-slate-100 border border-slate-200 flex items-center justify-center rounded-lg overflow-hidden group relative cursor-pointer" onclick="document.getElementById('invLogoInput').click()">
+                   <img id="invLogoImg" alt="" class="hidden w-full h-full object-contain">
+                   <span class="inv-logo-add">ใส่โลโก้</span>
                    <div class="absolute inset-0 bg-black/50 hidden group-hover:flex items-center justify-center text-white text-xs font-bold no-print">เปลี่ยนโลโก้</div>
                    <input type="file" id="invLogoInput" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="window.app.invoice.changeLogo(this)">
                </div>
                <div class="flex-1 pt-2 max-w-sm">
-                   <input type="text" id="invCompanyNameField" class="w-full text-xl font-bold text-slate-800 border-none outline-none placeholder-slate-300 focus:bg-slate-50 p-1" value="บริษัท ทีจี เซลลูล่าร์เวิลด์ จำกัด">
-                   <textarea id="invCompanyAddressField" class="w-full text-sm text-slate-600 border-none outline-none resize-none placeholder-slate-300 focus:bg-slate-50 p-1 mt-1" rows="2">141/35 อาคารสกุลไทยสุรวงศ์ทาวเวอร์ ชั้น 17 ถนนสุรวงศ์ แขวงสุริยวงศ์ เขตบางรัก กรุงเทพฯ 10500</textarea>
+                   <input type="text" id="invCompanyNameField" class="w-full text-xl font-bold text-slate-800 border-none outline-none placeholder-slate-300 focus:bg-slate-50 p-1" placeholder="ชื่อบริษัทหรือชื่อร้าน">
+                   <textarea id="invCompanyAddressField" class="w-full text-sm text-slate-600 border-none outline-none resize-none placeholder-slate-300 focus:bg-slate-50 p-1 mt-1" rows="2" placeholder="ที่อยู่สำหรับออกเอกสาร"></textarea>
                    <div class="text-sm text-slate-600 flex items-center gap-2 mt-1 p-1">
-                       อีเมลติดต่อ: <input type="text" id="invCompanyEmailField" class="border-b border-slate-300 flex-1 outline-none focus:border-indigo-500" value="info@tgfone.com">
+                       อีเมลติดต่อ: <input type="text" id="invCompanyEmailField" class="border-b border-slate-300 flex-1 outline-none focus:border-indigo-500" placeholder="อีเมลของร้าน">
                    </div>
                </div>
            </div>
