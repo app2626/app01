@@ -20,9 +20,9 @@ var PRODUCT_SALE_COLS_ = ["Sale Start", "Sale End"];
 var ROLES_ALL_ = ['Admin', 'Manager', 'Sales'];
 var TABLES_ = {
   Products: {
-    headers: ["SKU", "Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Price", "Stock", "Unit", "Category", "Status", "Channel", "Original Price"].concat(PRODUCT_SPEC_COLS_).concat(PRODUCT_SALE_COLS_),
+    headers: ["SKU", "Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Price", "Stock", "Unit", "Category", "Status", "Channel", "Original Price"].concat(PRODUCT_SPEC_COLS_).concat(PRODUCT_SALE_COLS_, ["Brand"]),
     create: 'core', read: ROLES_ALL_, id: 'SKU', edit: true, cache: true, bulkDelete: true, bulkStatus: true,
-    free: ["Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Unit"].concat(PRODUCT_SPEC_COLS_),
+    free: ["Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Unit", "Brand"].concat(PRODUCT_SPEC_COLS_),
     text: ['SKU'].concat(PRODUCT_SALE_COLS_)
   },
   Members: {
@@ -113,10 +113,10 @@ var BULK_DELETE_TABLES_ = tableMap_(d => d.bulkDelete, d => ({ idField: d.id }))
 var BULK_STATUS_TABLES_ = tableMap_(d => d.bulkStatus, d => ({ idField: d.id }));
 var IMPORT_RECORD_TABLES_ = tableMap_(d => d.importCsv, d => Object.assign({ idField: d.id, textCols: [d.id], free: d.free }, d.importCsv));
 var IMPORT_MEMBER_ROLES_ = ROLES_ALL_;
-var PRODUCT_IMPORT_SHARED_FIELDS_ = ['Marketing Model', 'Product Group', 'Capacity', 'Price', 'Original Price', 'Unit', 'Category', 'Channel', 'Image URL'].concat(PRODUCT_SPEC_COLS_);
+var PRODUCT_IMPORT_SHARED_FIELDS_ = ['Marketing Model', 'Product Group', 'Capacity', 'Price', 'Original Price', 'Unit', 'Category', 'Channel', 'Image URL', 'Brand'].concat(PRODUCT_SPEC_COLS_);
 // คอลัมน์ของสินค้าเดิมที่แก้ผ่านการนำเข้าได้ — ไม่มี Stock (อาจทับยอดที่เพิ่งถูกจอง ใช้หน้าแก้ราคา/สต๊อกด่วน) และเปลี่ยน Model ไม่ได้
 var PRODUCT_IMPORT_UPDATE_COLS_ = PRODUCT_IMPORT_SHARED_FIELDS_.concat(['Color', 'Status'], PRODUCT_SALE_COLS_);
-var PRODUCT_GROUP_FREE_TEXT_FIELDS_ = ['Model', 'Marketing Model', 'Product Group', 'Capacity', 'Unit', 'Image URL'].concat(PRODUCT_SPEC_COLS_);
+var PRODUCT_GROUP_FREE_TEXT_FIELDS_ = ['Model', 'Marketing Model', 'Product Group', 'Capacity', 'Unit', 'Image URL', 'Brand'].concat(PRODUCT_SPEC_COLS_);
 
 // สร้างชีตตามโครงสร้างใน sheetSchemas_() ถ้ายังไม่มี (หัวคอลัมน์ตัวหนา ตรึงแถวแรก คอลัมน์ SKU เป็นข้อความ) — ชื่อที่ไม่รู้จักคืน null
 function ensureSheet_(ss, name) {

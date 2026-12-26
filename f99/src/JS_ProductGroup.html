@@ -14,6 +14,7 @@ window.app.productGroup = {
       document.getElementById('pgModel').value = '';
       document.getElementById('pgModel').disabled = false;
       document.getElementById('pgMarketingModel').value = '';
+      this.setBrand('');
       document.getElementById('pgCapacity').value = '';
       document.getElementById('pgProductGroup').value = '';
       document.getElementById('pgUnit').value = 'เครื่อง';
@@ -42,6 +43,12 @@ window.app.productGroup = {
       window.app.showModal('productGroupModal');
     },
 
+    // ช่องแบรนด์ + รายชื่อแบรนด์ที่ร้านใช้อยู่ให้เลือก (กันสะกดไม่ตรงกัน)
+    setBrand: function(v) {
+      const el = document.getElementById('pgBrand'), dl = document.getElementById('pgBrandList'), pos = window.app.pos;
+      if (el) el.value = v || '';
+      if (dl) dl.innerHTML = [...new Set(((window.app.globalData || {}).products || []).map(p => pos.brandOf(p)).filter(Boolean).map(k => pos.brandLabel_(k)))].sort().map(n => '<option value="' + window.app.esc(n) + '"></option>').join('');
+    },
     // ช่องติ๊กช่องทางขาย: ใช้รายชื่อเดียวกับทั้งระบบ (channelNames = สาขา + หน้าช่องทางขาย)
     // ช่องทางที่บันทึกไว้แต่ไม่มีในรายชื่อแล้วต้องคงไว้เป็นช่องที่ติ๊ก ไม่งั้นบันทึกแล้วจะกลายเป็นทุกช่องทาง
     renderChannels: function(stored) {
@@ -227,6 +234,7 @@ window.app.productGroup = {
       document.getElementById('pgModel').value = model;
       document.getElementById('pgModel').disabled = true;
       document.getElementById('pgMarketingModel').value = first['Marketing Model'] || '';
+      this.setBrand(first['Brand']);
       document.getElementById('pgCapacity').value = first['Capacity'] || '';
       document.getElementById('pgProductGroup').value = first['Product Group'] || '';
       document.getElementById('pgUnit').value = first['Unit'] || '';
@@ -301,6 +309,7 @@ window.app.productGroup = {
       if (isAppend) {
         if (existingRow) {
           document.getElementById('pgMarketingModel').value = existingRow['Marketing Model'] || '';
+          this.setBrand(existingRow['Brand']);
           document.getElementById('pgCapacity').value = existingRow['Capacity'] || '';
           document.getElementById('pgProductGroup').value = existingRow['Product Group'] || '';
           this.setCategory(existingRow['Category']);
@@ -375,6 +384,7 @@ window.app.productGroup = {
       const shared = {
         'Model': document.getElementById('pgModel').value.trim(),
         'Marketing Model': document.getElementById('pgMarketingModel').value.trim(),
+        'Brand': getVal('pgBrand'),
         'Capacity': document.getElementById('pgCapacity').value.trim(),
         'Product Group': document.getElementById('pgProductGroup').value.trim(),
         'Unit': document.getElementById('pgUnit').value.trim(),

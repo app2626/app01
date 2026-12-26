@@ -175,7 +175,7 @@ window.app.grid = {
       return this.viewCols().length + (this.isReadonly ? 0 : 1) + (this.canBulk() ? 1 : 0);
     },
     // คอลัมน์ตามลำดับที่ตารางแสดง: ช่องที่ใช้ทุกวันมาก่อน (ฟอร์มและ CSV ยังใช้ลำดับใน gridDef)
-    VIEW_FIRST: { Products: ['Product Name', 'SKU', 'Price', 'Stock', 'Status', 'Sale Start', 'Sale End', 'Capacity', 'Color', 'Category'] },
+    VIEW_FIRST: { Products: ['Product Name', 'SKU', 'Price', 'Stock', 'Status', 'Sale Start', 'Sale End', 'Brand', 'Capacity', 'Color', 'Category'] },
     VIEW_SKIP: { Products: ['Image URL'] }, // แสดงเป็นรูปย่อหน้าชื่อสินค้าแทนลิงก์
     viewCols: function() {
       const first = this.VIEW_FIRST[this.tableName] || [], skip = this.VIEW_SKIP[this.tableName] || [];
@@ -229,6 +229,11 @@ window.app.grid = {
           let val = window.app.esc(row[c.key] || '');
           // ชื่อสินค้าแสดงเป็นตัวใหญ่เฉพาะตัวแรกของคำ (เฉพาะที่แสดง — ฟอร์มแก้ไขและการบันทึกใช้ค่าเดิมจากแถว) ; Model/SKU เป็นค่าที่ใช้จับคู่ จึงแสดงตามที่เก็บ
           if (window.app.grid.DISPLAY_KEYS.indexOf(c.key) !== -1) val = window.app.pn(row[c.key] || '');
+          if (this.tableName === 'Products' && (c.key === 'Sale Start' || c.key === 'Sale End')) val = window.app.esc(window.app.saleDate(row[c.key])) || '<span class="grid-mute">ไม่จำกัด</span>';
+          if (this.tableName === 'Products' && c.key === 'Brand' && !val) { // ยังไม่ได้กรอก: แสดงแบรนด์ที่หน้าร้านดูจากชื่อสินค้า เป็นสีจาง
+            const bk = window.app.pos.brandOf(row);
+            if (bk) val = '<span class="grid-mute" title="ดูจากชื่อสินค้า ยังไม่ได้กรอก">' + window.app.esc(window.app.pos.brandLabel_(bk)) + '</span>';
+          }
           if(c.key==='Password') val = '********';
           else if(c.key==='Contact Number' || c.key==='เบอร์โทรศัพท์' || c.key==='Phone') {
               if (String(val).length === 10) val = String(val).substring(0,3) + '-' + String(val).substring(3,6) + '-' + String(val).substring(6,10);
@@ -264,7 +269,7 @@ window.app.grid = {
           }
           const first = visIdx === 0;
           if (first && moreCount > 0) val += '<button type="button" class="cms-more-btn" onclick="window.app.grid.toggleCard(this)" aria-expanded="false" aria-label="แสดงข้อมูลทั้งหมดของรายการนี้"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>';
-          tr += `<td class="${c.resp || ''}${first ? ' cms-first' : ''}${visIdx >= this.CARD_COLS && this.CARD_KEYS.indexOf(c.key) === -1 ? ' cms-more' : ''}" data-label="${window.app.esc(c.label || c.key)}">${val}</td>`;
+          tr += `<td class="${c.resp || ''}${first ? ' cms-first' : ''}${visIdx >= this.CARD_COLS && this.CARD_KEYS.indexOf(c.key) === -1 && !(/^Sale (Start|End)$/.test(c.key) && row[c.key]) ? ' cms-more' : ''}" data-label="${window.app.esc(c.label || c.key)}">${val}</td>`;
           visIdx++;
         });
         if(!this.isReadonly) {

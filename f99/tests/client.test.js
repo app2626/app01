@@ -529,6 +529,9 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       const el=document.getElementById('posBrands'); out.shown=!el.classList.contains('hidden');
       out.chips=[...el.querySelectorAll('.sf-brand-chip .sf-brand-nm')].map(c=>c.textContent);
       out.alias=[pos.brandOf({'Marketing Model':'iPhone 15 Pro Max',Category:'โมบาย'}),pos.brandOf({'Marketing Model':'Galaxy Z Flip8',Category:'โมบาย'}),pos.brandOf({'Marketing Model':'15 Pro',Category:'โมบาย'}),pos.brandOf({'Marketing Model':'Samsung Adapter',Category:'ของแถมแบรนด์'}),pos.brandOf({'Product Name':'ทดสอบ',Category:'โมบาย'})];
+      const g=a.globalData,x=g.products.find(p=>p.Status==='เปิด'&&pos.brandOf(p)==='SAMSUNG'),old=x.Brand;x.Brand='Nothing  Phone';
+      out.typed=[pos.brandOf(x),pos.brandLabel_(pos.brandOf(x)),pos.brandOf({Brand:'-','Marketing Model':'Samsung S1'}),pos.brandOf({Brand:'galaxy'}),pos.searchHit_(x,'nothing')].join('|');
+      pos.renderBrandStrip();out.typedChip=[...el.querySelectorAll('.sf-brand-nm')].some(c=>c.textContent==='Nothing Phone');x.Brand=old;pos.renderBrandStrip();
       pos.setBrand('APPLE');
       out.cards=document.querySelectorAll('#productGrid .pos-card').length;
       out.allApple=[...document.querySelectorAll('#productGrid .pos-card .sf-brand')].every(b=>b.textContent==='APPLE');
@@ -538,8 +541,15 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       pos.applyUrlParams({brand:['samsung']},true); out.fromUrl=pos.storeFilters.brand;
       pos.clearStoreFilters(true); return JSON.stringify(out); })()`));
     ok(r.shown && r.chips[0] === 'ทั้งหมด' && r.chips.includes('Apple') && r.chips.includes('Samsung'), JSON.stringify(r.chips));
-    eq(r.alias.join('|'), 'APPLE|SAMSUNG|||');
+    eq(r.alias.join('|'), 'APPLE|SAMSUNG|||'); eq(r.typed + '|' + r.typedChip, 'NOTHING PHONE|Nothing Phone||SAMSUNG|true|true');
     ok(r.cards > 0 && r.allApple && r.on === 'Apple' && r.url === '["APPLE"]' && r.active && r.cleared && r.fromUrl === 'SAMSUNG', JSON.stringify(r));
+  });
+  await T('sale dates on the storefront: the card and the detail page show the range only for a product that has dates', async () => {
+    const sku = await P("(()=>{const pos=window.app.pos;pos.clearStoreFilters(true);const c=document.querySelector('#productGrid .pos-card .bnn-buy-btn').closest('.pos-card');const p=window.app.globalData.products.find(x=>c.innerHTML.includes(\"'\"+x.SKU+\"'\"));p['Sale Start']='2026-12-01';p['Sale End']='2099-12-31';pos.filter();return p.SKU})()");
+    eq(await P("[...document.querySelectorAll('#productGrid .pm-sale')].map(e=>e.textContent).join('|')"), 'เปิดจอง 1 ธ.ค. 2569 - 31 ธ.ค. 2642');
+    await P("document.querySelector('#productGrid .pm-sale').scrollIntoView({block:'center',behavior:'instant'});true"); await sleep(400); await shot('pos-sale-card');
+    await P("window.app.pos.openAddToCartModal('" + sku + "');true"); await sleep(600); ok(/31 ธ.ค. 2642/.test(await P("document.getElementById('pdSale').textContent"))); await shot('pos-sale-detail');
+    await P("(()=>{const a=window.app;a.hideModal('addToCartModal');const p=a.globalData.products.find(x=>x.SKU==='" + sku + "');p['Sale Start']='';p['Sale End']='';a.pos.filter();return true})()"); eq(await P("document.querySelectorAll('#productGrid .pm-sale').length"), 0);
   });
   await T('HOT flag follows popularModels; there is no NEW flag or shelf any more', async () => {
     const r = JSON.parse(await P(`(()=>{ const a=window.app,pos=a.pos,g=a.globalData,out={};
@@ -1956,12 +1966,16 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       await ev("document.getElementById('saleStart').value='" + day(3) + "';document.getElementById('saleEnd').value='" + day(1) + "';Swal.clickConfirm();true"); await sleep(400);
       ok(/ต้องไม่ก่อน/.test(await ev("Swal.getValidationMessage().textContent"))); await ev("document.getElementById('saleEnd').value='" + day(9) + "';Swal.clickConfirm();true"); await sleep(3500);
       eq([val('T3-0', 'Sale Start'), val('T3-0', 'Sale End'), val('T3-0', 'Status')], [day(3), day(9), 'เปิด']); eq(await state('T3-0'), 'ปิด|upcoming'); ok(/^รอเปิด /.test(await badge('T3-0')), await badge('T3-0')); await shot('admin-products-sale');
+      const cell = l => ev("document.querySelector('#dataGridBody td[data-label=\"" + l + "\"]').textContent"), th = d => new Date(day(d) + 'T12:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+      eq([await cell('เริ่มขาย'), await cell('สิ้นสุดขาย')], [th(3), th(9)]);
+      eq(await ev("(()=>{const a=window.app,p=Object.assign({},a.globalData.products.find(x=>x.SKU==='T3-0'),{Status:'เปิด'}),t=h=>{const d=document.createElement('div');d.innerHTML=h;const e=d.querySelector('.pm-sale');return e?e.textContent:''};return t(a.pos.cardHtml(p,''))+'|'+t(a.pos.cardHtml(Object.assign({},p,{'Sale Start':'','Sale End':''}),''))+'|'+a.saleRange({'Sale End':'2026-12-31'})})()"), 'เปิดจอง ' + th(3) + ' - ' + th(9) + '||ถึง 31 ธ.ค. 2569');
       await ev("window.app.grid.editForm(window.app.grid.filteredDataList.findIndex(x=>x.SKU==='T3-0'));true"); await sleep(800);
       eq(await ev("document.getElementById('pgSaleStart').value+'|'+document.getElementById('pgSaleEnd').value"), day(3) + '|' + day(9));
+      await ev("document.getElementById('pgBrand').value='TG';document.getElementById('pgBrand').scrollIntoView({block:'center'});true"); ok(await ev("document.querySelectorAll('#pgBrandList option').length>0")); await shot('admin-product-form-brand');
       await ev("(()=>{const s=document.getElementById('pgStatus');s.value='ปิด';s.onchange();return true})()"); ok(await ev("document.getElementById('pgSaleHint').classList.contains('sale-warn')"));
       await ev("document.getElementById('pgSaleEnd').scrollIntoView({block:'center'});true"); await sleep(200); await shot('admin-product-form-sale');
       await ev("document.getElementById('pgStatus').value='เปิด';document.getElementById('pgSaleStart').value='" + day(-5) + "';document.getElementById('pgSaleEnd').value='" + day(-1) + "';window.app.productGroup.save();true"); await sleep(3500);
-      eq(await state('T3-0'), 'ปิด|expired'); eq(await badge('T3-0'), 'หมดช่วงขาย');
+      eq(await state('T3-0'), 'ปิด|expired'); eq(await badge('T3-0'), 'หมดช่วงขาย'); eq([val('T3-0', 'Brand'), await cell('แบรนด์')], ['TG', 'TG']);
       // หน้าร้านที่เปิดค้างข้ามเที่ยงคืน
       await go('#pos', 2500); eq(await ev("(()=>{const x=window.app.pos,c=x.redrawShop_;window.__n=0;x.redrawShop_=function(){window.__n++;return c.call(this)};x.saleDay_='2000-01-01';x.saleAt_=1;x.watchSaleDay_(new Date());return x.saleDay_})()"), day(0));
       await sleep(1500); eq(await ev("(()=>{const n=window.__n;delete window.__n;return n})()"), 1, 'reloaded once');

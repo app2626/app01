@@ -1692,6 +1692,21 @@ t('sale dates: product form saves, keeps, clears and validates them; a new SKU o
   const up = x => api('UPDATE_PRODUCT_GROUP', { originalModel: 'SALE M', shared: Object.assign({}, sh, x), variants: v }, admin);
   unwrap(up({})); eq(col('SALE-1'), ['2027-02-01', '2027-02-09'], 'omitted = kept'); unwrap(up({ 'Sale Start': '', 'Sale End': '' })); eq(col('SALE-1'), ['', '']);
 });
+t('brand: saved, kept when the key is not sent, inherited by a new SKU, imported, guarded against formulas; an old sheet gets the column', () => {
+  const sh = Object.assign({}, flipShared, { Model: 'BRAND M', 'Marketing Model': 'BRAND M' }), v = [{ sku: 'BR-1', color: 'A', stock: 1 }], b = k => pRow(k)[PC('Brand')], keep = JSON.stringify(sheets.Products.rows);
+  try {
+    unwrap(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, sh, { Brand: ' OPPO ' }), variants: v }, admin)); eq(b('BR-1'), 'OPPO');
+    unwrap(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, sh), variants: [{ sku: 'BR-2', color: 'B', stock: 1 }] }, admin)); eq(b('BR-2'), 'OPPO');
+    const up = x => unwrap(api('UPDATE_PRODUCT_GROUP', { originalModel: 'BRAND M', shared: Object.assign({}, sh, x), variants: v }, admin));
+    up({}); eq(b('BR-1'), 'OPPO', 'omitted = kept'); up({ Brand: '=1+1' }); ok(!/^=/.test(b('BR-1')), b('BR-1')); up({ Brand: '' }); eq(b('BR-1'), '');
+    const imp = (rows, update) => unwrap(api('IMPORT_PRODUCTS', { rows, dryRun: false, update }, admin));
+    eq(imp([{ SKU: 'BR-1', Brand: 'vivo' }], true).updated, 1); eq(b('BR-1'), 'vivo');
+    imp([{ SKU: 'BR-3', Model: 'BRAND M', Stock: '1' }, { SKU: 'BR-4', Model: 'BRAND N', Capacity: '1', Price: '1', Category: 'โมบาย', Stock: '1', Brand: 'Honor' }], false); eq([b('BR-3'), b('BR-4')], ['vivo', 'Honor']);
+    ok(unwrap(api('GET_ALL_DATA', {}, sales)).products.some(p => p.SKU === 'BR-4' && p.Brand === 'Honor'));
+    const ci = PC('Brand'); sheets.Products.rows.forEach(r => r.splice(ci, 1)); cache.remove('TABLE_Products'); api('GET_ALL_DATA', {}, admin);
+    ok(sheets.Products.rows[0].includes('Brand'), 'column added'); eq(tbl('Products').find(p => p.SKU === 'BR-4').Stock.toString(), '1');
+  } finally { sheets.Products.rows = JSON.parse(keep); cache.remove('TABLE_Products'); }
+});
 t('sale dates: SET_SALE_DATES sets, opens and clears chosen SKUs; Admin only; import adds and edits the dates', () => {
   const col = k => ['Sale Start', 'Sale End', 'Status'].map(c => pRow(k)[PC(c)]); setP('SALE-1', { Status: 'ปิด' });
   ok(/Admin only/.test(api('SET_SALE_DATES', { skus: ['SALE-1'], start: '2027-03-01' }, sales).message));

@@ -79,7 +79,7 @@ function writeProductRows_(sheet, headers, newRows) {
   sheet.getRange(startRow, 1, newRows.length, headers.length).setValues(newRows);
 }
 
-// เติมคอลัมน์สเปค/วันขายที่ยังไม่มีในชีต Products (เพิ่มแค่หัวคอลัมน์ ไม่แตะข้อมูล)
+// เติมคอลัมน์สเปค/วันขาย/แบรนด์ที่ยังไม่มีในชีต Products (เพิ่มแค่หัวคอลัมน์ ไม่แตะข้อมูล)
 // สเปคที่ว่างต้องคงว่าง: เดิมเดาจากชื่อรุ่นแล้วเขียนลงชีต ทำให้รุ่นใหม่ได้สเปคของรุ่นปีก่อน (เอาออก 2026-12-24)
 function ensureProductSpecColumns_(ss) {
   try {
@@ -88,7 +88,7 @@ function ensureProductSpecColumns_(ss) {
     const lastCol = sheet.getLastColumn();
     if (lastCol < 1) return;
     let headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => h.toString().trim());
-    const missingCols = PRODUCT_SPEC_COLS_.concat(PRODUCT_SALE_COLS_).filter(col => headers.indexOf(col) === -1);
+    const missingCols = PRODUCT_SPEC_COLS_.concat(PRODUCT_SALE_COLS_, ["Brand"]).filter(col => headers.indexOf(col) === -1);
     if (missingCols.length > 0) {
       const startCol = lastCol + 1;
       sheet.getRange(1, startCol, 1, missingCols.length)
@@ -229,6 +229,7 @@ function updateProductGroup_(payload, secureUser, ss) {
     const submittedModel = (shared['Model'] || '').toString().trim();
     if (submittedModel && submittedModel !== originalModel) throw new Error("ไม่สามารถเปลี่ยนชื่อ Model ผ่านฟอร์มแก้ไขนี้ได้");
 
+    const brandSent = Object.prototype.hasOwnProperty.call(shared, 'Brand'); // หน้าเก่าที่เปิดค้างไม่ส่งช่องนี้ = คงแบรนด์เดิม
     PRODUCT_GROUP_FREE_TEXT_FIELDS_.forEach(f => { shared[f] = sanitizeSheetText_((shared[f] || '').toString().trim()); });
 
     const variantsIn = Array.isArray(payload.variants) ? payload.variants : [];
@@ -265,6 +266,8 @@ function updateProductGroup_(payload, secureUser, ss) {
       const ci = headers.indexOf(c); return ci === -1 || !saleRow ? '' : storedDate_(saleRow[ci]);
     };
     saleDatesClean_(saleIn(PRODUCT_SALE_COLS_[0]), saleIn(PRODUCT_SALE_COLS_[1])).forEach((v, k) => { shared[PRODUCT_SALE_COLS_[k]] = v; });
+
+    if (!brandSent && saleRow && headers.indexOf('Brand') !== -1) shared['Brand'] = cellText_(saleRow[headers.indexOf('Brand')]);
 
     // สต็อกจริงตอนนี้ของแต่ละ SKU ในรุ่นนี้ (ดู stockWas ด้านล่าง)
     const stockCi = headers.indexOf('Stock'), stockNow = {}, stockAdjusted = [];

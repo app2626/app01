@@ -162,7 +162,7 @@ function importProducts_(payload, secureUser, ss) {
 
     // ฟิลด์ของรุ่นที่แก้แค่บาง SKU จนไม่ตรงกันในรุ่นเดียว — ไม่ห้าม แต่เตือน (หน้าร้านรวม SKU ตาม Model)
     const warnedModels = {};
-    ['Category', 'Product Group', 'Channel'].forEach(h => edits.filter(e => e.vals[h] !== undefined && !warnedModels[e.model + '|' + h]).forEach(e => {
+    ['Category', 'Product Group', 'Channel', 'Brand'].forEach(h => edits.filter(e => e.vals[h] !== undefined && !warnedModels[e.model + '|' + h]).forEach(e => {
       warnedModels[e.model + '|' + h] = true;
       const ci = headers.indexOf(h), after = {};
       for (let i = 1; i < data.length; i++) {

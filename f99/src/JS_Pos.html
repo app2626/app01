@@ -1106,7 +1106,7 @@ window.app.pos = {
     filterTimer: null,
     // 5B.1 — debounce 250ms กันการ render การ์ดใหม่ทุก keystroke (ปุ่มล้างคำค้นเรียก filter() ตรงได้เลย)
     searchHit_: function(p, term) {
-      return ['Product Name', 'SKU', 'Model', 'Product Group'].some(k => (p[k] || '').toString().toLowerCase().includes(term));
+      return ['Product Name', 'SKU', 'Model', 'Product Group', 'Brand'].some(k => (p[k] || '').toString().toLowerCase().includes(term));
     },
     // ===== คำแนะนำระหว่างพิมพ์ในช่องค้นหา (#sfSuggest) — ใช้กฎค้นหาเดียวกับ filter, รวมเป็นรุ่นละ 1 แถว, ไม่เรียก server =====
     SUGGEST_MAX_: 6,
@@ -1537,7 +1537,7 @@ window.app.pos = {
       const row = document.getElementById('productGrid');
       if (row) { row.scrollTop = 0; if (row.scrollIntoView && window.innerWidth < 1024) row.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     },
-    // ===== แบรนด์ / ขายดี (ไอเดียจาก jaymartstore.com) — ไม่ต้องมีคอลัมน์ Brand: ดึงแบรนด์จากคำแรกของ Marketing Model =====
+    // ===== แบรนด์ / ขายดี (ไอเดียจาก jaymartstore.com) — ใช้คอลัมน์ Brand ก่อน ว่าง = คำแรกของ Marketing Model, ขีด (-) = ไม่มีแบรนด์ =====
     BRAND_ALIAS_: { IPHONE: 'APPLE', IPAD: 'APPLE', AIRPODS: 'APPLE', MACBOOK: 'APPLE', IMAC: 'APPLE', GALAXY: 'SAMSUNG', REDMI: 'XIAOMI', POCO: 'XIAOMI', RENO: 'OPPO', PIXEL: 'GOOGLE' },
     BRAND_LABEL_: { SAMSUNG: 'Samsung', APPLE: 'Apple', OPPO: 'OPPO', VIVO: 'vivo', HUAWEI: 'Huawei', XIAOMI: 'Xiaomi', REALME: 'realme', HONOR: 'HONOR', TECNO: 'TECNO', INFINIX: 'Infinix', NOKIA: 'Nokia', GOOGLE: 'Google', ONEPLUS: 'OnePlus', ASUS: 'ASUS', JBL: 'JBL', SONY: 'Sony', ANKER: 'Anker' },
     // คำทั่วไปที่ขึ้นต้นชื่อสินค้า (ไม่ใช่ชื่อแบรนด์) — ไม่นับเป็นแบรนด์ เช่น "Case ..." "Cable ..."
@@ -1545,12 +1545,19 @@ window.app.pos = {
     // คีย์แบรนด์ (ตัวพิมพ์ใหญ่) ของสินค้า; ของแถม/ชื่อที่ไม่ขึ้นต้นด้วยตัวอักษรละติน = '' (ไม่นับเป็นแบรนด์)
     brandOf: function(p) {
       if (!p || (p.Category || '').toString().includes('ของแถม')) return '';
+      const typed = String(p.Brand || '').trim().replace(/\s+/g, ' ').slice(0, 40).toUpperCase();
+      if (typed) return typed === '-' ? '' : (this.BRAND_ALIAS_[typed] || typed);
       const src = String(p['Marketing Model'] || p['Product Name'] || p.Model || '').trim();
       const w = (src.split(/\s+/)[0] || '').toUpperCase();
       if (!/^[A-Z]{2,}$/.test(w) || this.BRAND_GENERIC_.indexOf(w) !== -1) return '';
       return this.BRAND_ALIAS_[w] || w;
     },
-    brandLabel_: function(k) { return this.BRAND_LABEL_[k] || (k.charAt(0) + k.slice(1).toLowerCase()); },
+    // ชื่อที่แสดง: รายชื่อที่รู้จัก → ตามที่ร้านพิมพ์ในคอลัมน์ Brand → ตัวแรกพิมพ์ใหญ่
+    brandLabel_: function(k) {
+      if (this.BRAND_LABEL_[k]) return this.BRAND_LABEL_[k];
+      const t = v => String(v || '').trim().replace(/\s+/g, ' ').slice(0, 40), p = ((window.app.globalData || {}).products || []).find(x => t(x.Brand).toUpperCase() === k);
+      return p ? t(p.Brand) : k.charAt(0) + k.slice(1).toLowerCase();
+    },
     // สินค้าขายปกติที่เปิดอยู่และขายได้ในช่องทางที่เลือก (ไม่รวมของแถม)
     sellable_: function() {
       const ch = (document.getElementById('posChannelSelect') || {}).value || '';
@@ -2241,6 +2248,8 @@ window.app.pos = {
       // โปรโมชั่นรวมเป็นข้อความบรรทัดเดียว (ตัดด้วย … เมื่อยาวเกิน; ข้อความเต็มอยู่ใน title)
       const promoBits = [bundleBadge, giftCountBadge, installmentBadge].filter(Boolean);
       if (promoBits.length) card += '        <div class="pm-promo" title="' + promoBits.join(' · ') + '"><i class="fas fa-tag"></i>' + promoBits.join(' · ') + '</div>';
+      const saleText = window.app.saleRange(variant); // แสดงเฉพาะสินค้าที่ตั้งวันขายไว้
+      if (saleText) card += '        <div class="pm-sale"><i class="far fa-calendar" aria-hidden="true"></i>เปิดจอง ' + esc(saleText) + '</div>';
       card +=          stockBarHtml;
       card +=          bookBtn;
       card += '      </div>';
@@ -2531,6 +2540,8 @@ window.app.pos = {
           + '<span>' + window.app.pn(modelName) + '</span>');
         const bKey = this.brandOf(prod);
         setHtml('pdBrand', bKey ? esc(this.brandLabel_(bKey)) : esc(cat));
+        const saleText = window.app.saleRange(prod);
+        setHtml('pdSale', saleText ? '<i class="far fa-calendar" aria-hidden="true"></i>เปิดจอง ' + esc(saleText) : '');
         const origNum = parseFloat(String(prod['Original Price'] || '0').replace(/[^\d.\-]/g, '')) || 0;
         setHtml('pdPriceMeta', origNum > priceNum ? '<span class="pd-strike tabular-nums">฿' + origNum.toLocaleString('en-US', window.app.MONEY) + '</span><span class="pd-save">ประหยัด ฿' + (origNum - priceNum).toLocaleString('en-US', window.app.MONEY) + '</span>' : '');
         const canInstall = !isGiftProd && priceNum >= 3000;

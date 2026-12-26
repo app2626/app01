@@ -27,7 +27,8 @@
    "Connectivity",
    "Warranty",
    "Sale Start",
-   "Sale End"
+   "Sale End",
+   "Brand"
   ],
   "Members": [
    "Username",
@@ -495,6 +496,7 @@
    "Color",
    "Image URL",
    "Unit",
+   "Brand",
    "Display",
    "Processor",
    "RAM",

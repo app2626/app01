@@ -365,6 +365,12 @@ window.app = {
     return s && t < s ? 'upcoming' : (e && t > e ? 'expired' : 'live');
   },
   saleDay: function(v) { const s = window.app.grid.isoDate(v); return s ? new Date(s + 'T12:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''; },
+  // วันขายสำหรับแสดง: 31 ธ.ค. 2569 (อ่านไม่ออก = แสดงตามที่เก็บ) และช่วงวันเริ่ม-สิ้นสุดเป็นข้อความเดียว
+  saleDate: function(v) { const s = window.app.grid.isoDate(v); return s ? new Date(s + 'T12:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : String(v || '').trim(); },
+  saleRange: function(p) {
+    const s = window.app.saleDate(p['Sale Start']), e = window.app.saleDate(p['Sale End']);
+    return s && e ? s + ' - ' + e : (e ? 'ถึง ' + e : (s ? 'ตั้งแต่ ' + s : ''));
+  },
   currentRound: function() { return ((window.app.globalData || {}).rounds || []).find(r => r.state !== 'past') || null; },
   // ชื่อรอบของใบจอง: ชื่อที่บันทึกไว้; ใบเก่าที่ไม่มีชื่อ ดูจากเวลาที่จอง
   roundOf: function(name, time) {
@@ -2189,6 +2195,7 @@ window.app = {
         { key: 'Product Name', label: 'ชื่อสินค้า', type: 'text' },
         { key: 'Model', label: 'รุ่น (Model)', type: 'text' },
         { key: 'Marketing Model', label: 'ชื่อที่แสดงหน้าร้าน', type: 'text' },
+        { key: 'Brand', label: 'แบรนด์', type: 'text' },
         { key: 'Product Group', label: 'กลุ่มสินค้า', type: 'text' },
         { key: 'Capacity', label: 'ความจุ', type: 'text' }, 
         { key: 'Color', label: 'สี', type: 'text' },

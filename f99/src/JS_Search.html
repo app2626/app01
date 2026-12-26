@@ -57,7 +57,7 @@ window.app.search = {
     ((window.app.globalData || {}).products || []).forEach(p => {
       if (!p || p.Status !== 'เปิด' || (p.Category || '').includes('ของแถม')) return;
       const model = (p.Model || '').toString().trim(); if (!model || seen[model]) return;
-      const hay = (model + ' ' + (p['Marketing Model'] || '') + ' ' + (p.SKU || '') + ' ' + (p['Product Group'] || '')).toLowerCase();
+      const hay = (model + ' ' + (p['Marketing Model'] || '') + ' ' + (p.SKU || '') + ' ' + (p['Product Group'] || '') + ' ' + (p.Brand || '')).toLowerCase();
       if (hay.indexOf(q) === -1) return;
       seen[model] = true;
       out.push({ kind: 'product', icon: 'fa-mobile-screen', title: window.app.titleCaseName(model), sub: (p.Category || '') + (p['Product Group'] && p['Product Group'] !== '-' ? ' · ' + window.app.titleCaseName(p['Product Group']) : ''), model: model });
