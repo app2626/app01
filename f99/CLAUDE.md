@@ -12,7 +12,7 @@ There is no build step or bundler. Development is edit-the-file-directly, then r
 
 ```bash
 npm test              # server (Code.js against an in-memory GAS mock) + client (real Index/CSS/JS in headless Chrome)
-npm run test:server  # ~279 checks, no browser needed
+npm run test:server  # ~280 checks, no browser needed
 npm run test:client  # 243 checks; needs Chrome/Edge (set CHROME_PATH if not in a standard location); screenshots land in tests/out/
                      # runs as 6 parallel parts (~2 min); CLIENT_PART=3 runs one part, CLIENT_PART=all runs everything in one browser
 ```

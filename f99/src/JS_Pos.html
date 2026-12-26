@@ -327,7 +327,7 @@ window.app.pos = {
     // ตะกร้า สรุปยอด ใบเสนอราคา และใบจองใช้ตัวนี้ที่เดียว — กติกาเดียวกับ goodsLeft ใน checkoutLocked_ (Orders.js) แก้ต้องแก้คู่กัน
     capDiscounts: function() {
       const list = this.getPromoDiscounts();
-      if (this.cartAutoDiscount > 0) list.push({ name: 'ส่วนลดพิเศษ (Auto Bundle ' + (this.autoDiscountDesc || '') + ')', value: this.cartAutoDiscount, auto: true });
+      if (this.cartAutoDiscount > 0) list.push({ name: 'ส่วนลดพิเศษ (Bundle ' + (this.autoDiscountDesc || '') + ')', value: this.cartAutoDiscount, auto: true });
       let left = this.getCartSubtotal();
       return list.map(x => {
         const v = Math.min(x.value, left);
@@ -2967,7 +2967,7 @@ window.app.pos = {
               <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 shadow-sm flex items-start gap-3 transition-all">
                  <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5"><i class="fas fa-magic"></i></div>
                  <div>
-                    <h6 class="text-[15px] font-bold text-indigo-800 leading-tight mb-1">Bundle Promotion ทำงานแล้ว!</h6>
+                    <h6 class="text-[15px] font-bold text-indigo-800 leading-tight mb-1">Bundle Promotion</h6>
                     <p class="text-[13px] text-indigo-700 leading-snug">${texts}</p>
                  </div>
               </div>
@@ -3168,7 +3168,7 @@ window.app.pos = {
       });
       html += '</ul><dl class="co-tot"><div><dt>ยอดรวมก่อนลด</dt><dd class="tabular-nums">฿' + sub.toLocaleString('en-US', window.app.MONEY) + '</dd></div>';
       let disc = 0;
-      this.capDiscounts().forEach(x => { disc += x.value; html += '<div class="co-disc"><dt>' + (x.auto ? 'ส่วนลดพิเศษ (Auto Bundle)' : esc(x.name)) + '</dt><dd class="tabular-nums">-฿' + x.value.toLocaleString('en-US', window.app.MONEY) + '</dd></div>'; });
+      this.capDiscounts().forEach(x => { disc += x.value; html += '<div class="co-disc"><dt>' + (x.auto ? 'ส่วนลดพิเศษ (Bundle)' : esc(x.name)) + '</dt><dd class="tabular-nums">-฿' + x.value.toLocaleString('en-US', window.app.MONEY) + '</dd></div>'; });
       const total = Math.max(0, sub - disc);
       html += '<div class="co-grand"><dt>ยอดสุทธิ</dt><dd class="tabular-nums">฿' + total.toLocaleString('en-US', window.app.MONEY) + '</dd></div></dl>';
       return { html: html, total: total };

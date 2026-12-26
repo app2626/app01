@@ -425,7 +425,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     const col = (n) => oh.indexOf(n); const skuI = col('SKU'), rtI = col('Row Total'), nameI = col('Product Name'), upI = col('Unit Price'), qtyI = col('Qty');
     ok(rows.some(r => r[skuI] === 'T3-0') && rows.some(r => r[skuI] === 'CASE-T3'), 'item rows missing: ' + JSON.stringify(rows.map(r => r[skuI])));
     const disc = rows.find(r => r[skuI] === 'DISCOUNT'); ok(disc, 'no discount row');
-    ok(/Auto Bundle/.test(disc[nameI]), disc[nameI]); ok(Math.abs(Number(disc[upI]) + 9999.9) < 0.02, 'discount value=' + disc[upI]);
+    ok(/^ส่วนลดพิเศษ \(Bundle /.test(disc[nameI]), disc[nameI]); ok(Math.abs(Number(disc[upI]) + 9999.9) < 0.02, 'discount value=' + disc[upI]);
     eq(stock('T3-0'), s1 - 1, 'main stock'); eq(stock('CASE-T3'), s2 - 1, 'companion stock');
     await sleep(600);
     // success = confirmation PAGE with the order number + summary (no success popup); checkout page closed, form cleared

@@ -441,9 +441,9 @@ function checkoutLocked_(payload, secureUser, ss, after) {
         let val = parseFloat(d.value || 0);
         if (!(val > 0)) return;
         const dName = (d.name || '').toString().trim();
-        if (dName.indexOf('Auto Bundle') > -1) {
+        if (dName.indexOf('ส่วนลดพิเศษ (Bundle') === 0 || dName.indexOf('Auto Bundle') > -1) { // ชื่อเดิม: หน้าเว็บที่เปิดค้างไว้ยังส่งมา
           autoBundleUsed += val;
-          if (autoBundleUsed > maxAutoTotal + 0.01) throw new Error("ส่วนลด Auto Bundle ไม่ตรงกับเงื่อนไขโปรโมชั่นของระบบ");
+          if (autoBundleUsed > maxAutoTotal + 0.01) throw new Error("ส่วนลด Bundle ไม่ตรงกับเงื่อนไขโปรโมชั่นของระบบ");
         } else if (dName.indexOf('COUPON:') === 0) {
           const cCode = dName.substring(7).trim();
           if (couponCodesUsed.indexOf(cCode.toUpperCase()) > -1) throw new Error("ใช้โค้ดคูปองซ้ำในออเดอร์เดียวกันไม่ได้: " + cCode);

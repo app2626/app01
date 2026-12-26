@@ -1711,6 +1711,9 @@ t('coupon: cancelling or deleting the order gives the use back, bringing the ord
   o.set('Pending'); eq(used(), '1'); s.good('DELETE_RECORD', { tableName: 'Orders', idValue: o.id }); eq(used(), '0');
   const o2 = bookOne(s, d); o2.set('Cancelled'); s.good('DELETE_RECORD', { tableName: 'Orders', idValue: o2.id }); eq(used(), '0', 'a cancelled order gives it back only once');
 });
+t('bundle discount: the new and the old name are both checked against the rules', () => {
+  ['ส่วนลดพิเศษ (Bundle x)', 'ส่วนลดพิเศษ (Auto Bundle x)'].forEach(name => { let m = ''; try { bookOne(roundShop(), { discounts: [{ name, value: 100 }] }); } catch (e) { m = e.message; } ok(/ส่วนลด Bundle ไม่ตรงกับเงื่อนไข/.test(m), name + ': ' + m); });
+});
 
 // ----- วันเริ่ม/สิ้นสุดขายของสินค้า -----
 const saleDay = d => ctx.Utilities.formatDate(new Date(Date.now() + d * 86400000), 'GMT+7', 'yyyy-MM-dd');
