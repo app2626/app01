@@ -117,7 +117,7 @@ window.app.rounds = {
       + (f.from ? '<p class="rd-lead">คัดลอกจาก ' + esc(f.from) + ' ใส่ชื่อและวันของรอบใหม่ แล้วตรวจรายการด้านล่าง</p>' : '') + '</div></div>'
       + '<div class="cms-card rd-sec"><h3>ชื่อและวันจอง</h3>'
       + field('rdName', 'ชื่อรอบ', '<input id="rdName" class="cms-in" maxlength="60" value="' + esc(f.name) + '" placeholder="เช่น Galaxy S27">', 'บันทึกลงใบจองทุกใบของรอบนี้ ใช้แยกดูรายงาน')
-      + '<div class="cms-two">' + field('rdStart', 'เริ่มรับจอง', '<input type="datetime-local" id="rdStart" class="cms-in" value="' + esc(f.start) + '">') + field('rdEnd', 'ปิดรับจอง', '<input type="datetime-local" id="rdEnd" class="cms-in" value="' + esc(f.end) + '">') + '</div>'
+      + '<div class="cms-two">' + field('rdStart', 'เริ่มรับจอง', '<input type="datetime-local" id="rdStart" class="cms-in" onchange="window.app.rounds.saleWarn()" value="' + esc(f.start) + '">') + field('rdEnd', 'ปิดรับจอง', '<input type="datetime-local" id="rdEnd" class="cms-in" onchange="window.app.rounds.saleWarn()" value="' + esc(f.end) + '">') + '</div>'
       + field('rdTitle', 'ข้อความบนแถบหน้าร้าน (ไม่บังคับ)', '<input id="rdTitle" class="cms-in" maxlength="120" value="' + esc(f.title) + '">')
       + (cur ? '<p class="rd-note">สินค้า ของแถม และเป้าของรอบที่ใช้อยู่ แก้ที่หน้า <a href="#products">รายการสินค้า</a>, <a href="#giftmappings">ชุดของแถม</a> และ <a href="#target">เป้าหมายและพยากรณ์</a></p>'
         : '<label class="rd-opt"><input type="checkbox" id="rdAuto"' + (f.auto ? ' checked' : '') + '><span>เปิดรอบนี้ให้เองเมื่อถึงเวลาเริ่ม</span></label>') + '</div>'
@@ -132,7 +132,7 @@ window.app.rounds = {
   prodHtml: function() {
     const esc = window.app.esc, pn = window.app.pn, on = this.form.prodOn, key = v => String(v === undefined || v === null ? '' : v).trim(), cats = [];
     this.models.forEach(m => { if (cats.indexOf(m.cat) === -1) cats.push(m.cat); });
-    return '<div class="rd-tools"><input type="search" class="cms-in" placeholder="ค้นหารุ่นหรือ SKU" aria-label="ค้นหารุ่นหรือ SKU" oninput="event.stopPropagation();window.app.rounds.search(this.value)">' + this.btn('ติ๊กทั้งหมด', 'fa-check-double', 'tickAll(true)') + this.btn('ไม่ติ๊กเลย', 'fa-xmark', 'tickAll(false)') + '<b id="rdProdCount" aria-live="polite"></b></div><div class="rd-pick">'
+    return '<p id="rdSaleWarn" class="rd-note sale-warn hidden"></p><div class="rd-tools"><input type="search" class="cms-in" placeholder="ค้นหารุ่นหรือ SKU" aria-label="ค้นหารุ่นหรือ SKU" oninput="event.stopPropagation();window.app.rounds.search(this.value)">' + this.btn('ติ๊กทั้งหมด', 'fa-check-double', 'tickAll(true)') + this.btn('ไม่ติ๊กเลย', 'fa-xmark', 'tickAll(false)') + '<b id="rdProdCount" aria-live="polite"></b></div><div class="rd-pick">'
       + cats.map(c => '<div class="rd-cat"><h4>' + esc(c) + '</h4>' + this.models.map((m, i) => m.cat !== c ? '' : '<div class="rd-model" data-i="' + i + '"><label class="rd-opt"><input type="checkbox" id="rdM' + i + '" onchange="window.app.rounds.tickModel(' + i + ',this.checked)"><span>' + pn(m.name) + ' <small id="rdMc' + i + '"></small></span></label>'
         + '<details><summary aria-label="เลือกทีละ SKU">ทีละ SKU</summary>' + m.items.map((p, j) => '<label class="rd-opt"><input type="checkbox" data-m="' + i + '" data-j="' + j + '"' + (on[key(p.SKU)] ? ' checked' : '') + ' onchange="window.app.rounds.tickSku(' + i + ',' + j + ',this.checked)"><span>' + [key(p.Capacity), key(p.Color)].filter(x => x && x !== '-').map(x => pn(x)).join(' ') + ' <small>' + esc(key(p.SKU)) + ' · สต็อก ' + esc(key(p.Stock) || '0') + '</small></span></label>').join('') + '</details></div>').join('') + '</div>').join('') + '</div>';
   },
@@ -165,7 +165,15 @@ window.app.rounds = {
     if (c) { c.checked = n === m.items.length; c.indeterminate = n > 0 && n < m.items.length; }
     if (t) t.textContent = n + '/' + m.items.length + ' SKU';
   },
-  syncCount: function() { const e = document.getElementById('rdProdCount'); if (e) e.textContent = 'เลือก ' + Object.keys(this.form.prodOn).filter(k => this.form.prodOn[k]).length + ' จาก ' + this.products.length + ' SKU'; },
+  syncCount: function() { const e = document.getElementById('rdProdCount'); if (e) e.textContent = 'เลือก ' + Object.keys(this.form.prodOn).filter(k => this.form.prodOn[k]).length + ' จาก ' + this.products.length + ' SKU'; this.saleWarn(); },
+  // สินค้าที่เลือกแต่ช่วงวันขายไม่ตรงกับรอบ จะไม่ขึ้นหน้าร้าน
+  saleWarn: function() {
+    const el = document.getElementById('rdSaleWarn'), g = window.app.grid; if (!el) return;
+    const from = String((document.getElementById('rdStart') || {}).value || '').slice(0, 10) || window.app.thaiToday(), to = String((document.getElementById('rdEnd') || {}).value || '').slice(0, 10);
+    const bad = this.products.filter(p => { if (!this.form.prodOn[String(p.SKU).trim()]) return false; const s = g.isoDate(p['Sale Start']), e = g.isoDate(p['Sale End']); return (e && e < from) || (s && to && s > to); });
+    el.classList.toggle('hidden', !bad.length);
+    el.textContent = bad.length ? bad.length + ' SKU ที่เลือกมีวันขายไม่ตรงกับรอบนี้ จะไม่ขึ้นหน้าร้าน (' + bad.slice(0, 3).map(p => window.app.titleCaseName(p['Product Name'] || p.SKU)).join(', ') + (bad.length > 3 ? ', ...' : '') + ') แก้วันขายที่หน้ารายการสินค้า' : '';
+  },
   search: function(q) {
     q = String(q || '').trim().toLowerCase();
     document.querySelectorAll('.rd-model').forEach(e => { const m = this.models[Number(e.dataset.i)]; e.classList.toggle('hidden', !!q && (m.name + ' ' + m.items.map(p => p.SKU).join(' ')).toLowerCase().indexOf(q) === -1); });

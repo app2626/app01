@@ -1670,5 +1670,46 @@ t('rounds: auto off waits for the button; starting early closes the running roun
   s.good('ROUND_SAVE', { name: 'Z11', start: s.at(100), end: s.at(120) }); s.good('ROUND_DELETE', { id: s.list().find(r => r.name === 'Z11').id }); eq(s.list().length, 3);
 });
 
+// ----- วันเริ่ม/สิ้นสุดขายของสินค้า -----
+const saleDay = d => ctx.Utilities.formatDate(new Date(Date.now() + d * 86400000), 'GMT+7', 'yyyy-MM-dd');
+t('sale dates: open only inside the window (both days included), the sheet status is never changed, checkout refuses outside it', () => {
+  const s = roundShop(); s.win(s.at(-48), s.at(48)); s.good('GET_ALL_DATA');
+  const ph = s.g.sheets.Products.rows[0], all = s.g.ctx.getTableDataAsJson_(s.g.sheets.Products, true), p = all.find(x => x.Status === 'เปิด' && Number(x.Stock) > 1 && !/ของแถม/.test(x.Category)), b = s.g.ctx.getTableDataAsJson_(s.g.sheets.Branches, true)[0];
+  ok(ph.includes('Sale Start') && ph.includes('Sale End'), 'columns');
+  const row = () => s.g.sheets.Products.rows.find(r => r[0] === p.SKU), set = (a, z) => { row()[ph.indexOf('Sale Start')] = a; row()[ph.indexOf('Sale End')] = z; s.g.cache.remove('TABLE_Products'); };
+  const seen = () => { const x = s.good('GET_ALL_DATA').products.find(q => q.SKU === p.SKU); return [x.Status, x['Sale State'] || '']; };
+  let n = 0; const buy = () => s.call('CHECKOUT', { channel: b.Channel, branch: b['Branch Code'], customerName: 'ก', contactNumber: '0812345678', cart: [{ SKU: p.SKU, qty: 1, Price: p.Price, brandGifts: [], channelGifts: [] }], idCard: '1234567890121', clientRequestId: 'sale-' + (++n) });
+  const dmy = d => { const x = saleDay(d).split('-'); return Number(x[2]) + '/' + Number(x[1]) + '/' + (Number(x[0]) + 543); };
+  [[saleDay(1), '', 'upcoming'], ['', saleDay(-1), 'expired'], [saleDay(-9), saleDay(-2), 'expired'], [dmy(2), '', 'upcoming']].forEach(c => {
+    set(c[0], c[1]); eq(seen(), ['ปิด', c[2]], c.join()); const r = buy(); eq([r.status, r.code], ['error', 'CART_CHANGED'], c.join() + JSON.stringify(r)); eq(row()[ph.indexOf('Status')], 'เปิด', 'sheet status kept');
+  });
+  eq(s.good('GET_TABLE', { tableName: 'Products' }).data.find(x => x.SKU === p.SKU).Status, 'เปิด', 'the products page sees the stored status');
+  [['', ''], [saleDay(0), saleDay(0)], [saleDay(-1), saleDay(1)]].forEach(c => { set(c[0], c[1]); eq(seen(), ['เปิด', ''], c.join()); });
+  eq(buy().status, 'success');
+  row()[ph.indexOf('Status')] = 'ปิด'; set(saleDay(-1), saleDay(1)); eq(seen(), ['ปิด', ''], 'a closed product is not opened by its dates');
+});
+t('sale dates: product form saves, keeps, clears and validates them; a new SKU of the model gets the same dates', () => {
+  const sh = Object.assign({}, flipShared, { Model: 'SALE M', 'Marketing Model': 'SALE M' }), v = [{ sku: 'SALE-1', color: 'A', stock: 1 }], col = k => ['Sale Start', 'Sale End'].map(c => pRow(k)[PC(c)]);
+  ok(/ก่อนวันเริ่ม/.test(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, sh, { 'Sale Start': '2027-02-02', 'Sale End': '2027-02-01' }), variants: v }, admin).message));
+  ok(/วันเริ่มขายไม่ถูกต้อง/.test(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, sh, { 'Sale Start': '2027-02-30' }), variants: v }, admin).message));
+  unwrap(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, sh, { 'Sale Start': '2027-02-01', 'Sale End': '2027-02-09' }), variants: v }, admin)); eq(col('SALE-1'), ['2027-02-01', '2027-02-09']);
+  unwrap(api('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, sh), variants: [{ sku: 'SALE-2', color: 'B', stock: 1 }] }, admin)); eq(col('SALE-2'), ['2027-02-01', '2027-02-09']);
+  const up = x => api('UPDATE_PRODUCT_GROUP', { originalModel: 'SALE M', shared: Object.assign({}, sh, x), variants: v }, admin);
+  unwrap(up({})); eq(col('SALE-1'), ['2027-02-01', '2027-02-09'], 'omitted = kept'); unwrap(up({ 'Sale Start': '', 'Sale End': '' })); eq(col('SALE-1'), ['', '']);
+});
+t('sale dates: SET_SALE_DATES sets, opens and clears chosen SKUs; Admin only; import adds and edits the dates', () => {
+  const col = k => ['Sale Start', 'Sale End', 'Status'].map(c => pRow(k)[PC(c)]); setP('SALE-1', { Status: 'ปิด' });
+  ok(/Admin only/.test(api('SET_SALE_DATES', { skus: ['SALE-1'], start: '2027-03-01' }, sales).message));
+  [{ skus: [] }, { skus: ['NOPE'] }, { skus: ['SALE-1'], start: 'x' }, { skus: ['SALE-1'], start: '2027-03-02', end: '2027-03-01' }].forEach(p => eq(api('SET_SALE_DATES', p, admin).status, 'error', JSON.stringify(p))); eq(col('SALE-1'), ['', '', 'ปิด']);
+  eq(unwrap(api('SET_SALE_DATES', { skus: ['SALE-1', 'NOPE'], start: '2027-03-01', end: '2027-03-05' }, admin)).updated, 1); eq(col('SALE-1'), ['2027-03-01', '2027-03-05', 'ปิด']);
+  unwrap(api('SET_SALE_DATES', { skus: ['SALE-1'], start: '2027-03-01', open: true }, admin)); eq(col('SALE-1'), ['2027-03-01', '', 'เปิด']);
+  setP('SALE-1', { Status: 'ปิด' }); unwrap(api('SET_SALE_DATES', { skus: ['SALE-1'], open: true }, admin)); eq(col('SALE-1'), ['', '', 'ปิด'], 'clearing never opens');
+  const imp = (rows, update) => unwrap(api('IMPORT_PRODUCTS', { rows, dryRun: false, update }, admin));
+  imp([{ SKU: 'SALE-1', 'Sale Start': '2570-04-01', 'Sale End': '2027-04-09' }], true); eq(col('SALE-1').slice(0, 2), ['2027-04-01', '2027-04-09']);
+  eq(imp([{ SKU: 'SALE-1', 'Sale End': '2027-03-01' }], true).errors.length, 1, 'end before the stored start'); eq(col('SALE-1')[1], '2027-04-09');
+  imp([{ SKU: 'SALE-3', Model: 'SALE M', Stock: '1' }], false); eq(col('SALE-3').slice(0, 2), ['2027-04-01', '2027-04-09'], 'blank = same as the model');
+  sheets.Products.rows = sheets.Products.rows.filter(r => !/^SALE-/.test(r[0])); cache.remove('TABLE_Products');
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

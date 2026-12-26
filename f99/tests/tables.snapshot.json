@@ -26,7 +26,9 @@
    "OS",
    "Connectivity",
    "Warranty",
-   "Launch Date"
+   "Launch Date",
+   "Sale Start",
+   "Sale End"
   ],
   "Members": [
    "Username",
@@ -343,6 +345,8 @@
   "End Date",
   "Expiry Date",
   "Launch Date",
+  "Sale Start",
+  "Sale End",
   "Round ID",
   "Round Name",
   "Start",

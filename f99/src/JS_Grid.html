@@ -25,6 +25,7 @@ window.app.grid = {
       const delBtn = document.getElementById('gridBulkDeleteBtn');
       if (delBtn) { const on = this.canBulk(); delBtn.classList.toggle('hidden', !on); }
       ['gridBulkOnBtn', 'gridBulkOffBtn'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.toggle('hidden', !this.canBulkStatus()); });
+      { const b = document.getElementById('gridSaleBtn'); if (b) b.classList.toggle('hidden', !(table === 'Products' && this.canBulkStatus())); }
       // ปุ่มเพิ่มข้อมูลของ Products เปิดฟอร์มเพิ่มสินค้าแบบหลาย SKU แทนฟอร์มแถวเดียวทั่วไป (ดู grid.handleAddClick)
       const addBtnIcon = document.getElementById('gridAddBtnIcon');
       const addBtnLabel = document.getElementById('gridAddBtnLabel');
@@ -174,7 +175,7 @@ window.app.grid = {
       return this.viewCols().length + (this.isReadonly ? 0 : 1) + (this.canBulk() ? 1 : 0);
     },
     // คอลัมน์ตามลำดับที่ตารางแสดง: ช่องที่ใช้ทุกวันมาก่อน (ฟอร์มและ CSV ยังใช้ลำดับใน gridDef)
-    VIEW_FIRST: { Products: ['Product Name', 'SKU', 'Price', 'Stock', 'Status', 'Capacity', 'Color', 'Category'] },
+    VIEW_FIRST: { Products: ['Product Name', 'SKU', 'Price', 'Stock', 'Status', 'Sale Start', 'Sale End', 'Capacity', 'Color', 'Category'] },
     VIEW_SKIP: { Products: ['Image URL'] }, // แสดงเป็นรูปย่อหน้าชื่อสินค้าแทนลิงก์
     viewCols: function() {
       const first = this.VIEW_FIRST[this.tableName] || [], skip = this.VIEW_SKIP[this.tableName] || [];
@@ -237,6 +238,8 @@ window.app.grid = {
           }
           else if(c.key==='Order Status' || c.key==='Status') { 
               let clr = val==='เปิด'||val==='Completed'?'cms-b-green':(val==='Pending'?'cms-b-amber':'cms-b-gray'); 
+              const ss = this.tableName === 'Products' && val === 'เปิด' ? window.app.saleState(row) : 'live';
+              if (ss !== 'live') { clr = ss === 'upcoming' ? 'cms-b-amber' : 'cms-b-gray'; val = ss === 'upcoming' ? 'รอเปิด ' + window.app.saleDay(row['Sale Start']) : 'หมดช่วงขาย'; }
               val=`<span class="cms-badge ${clr}">${val}</span>`; 
           }
           else if(c.type==='select' && c.options && c.options.some(o => o && typeof o === 'object')) {
@@ -306,7 +309,7 @@ window.app.grid = {
       const dl = document.getElementById('gridBulkDeleteLabel');
       if (dl) dl.textContent = 'ลบรายการที่เลือก' + (n ? ' (' + n + ')' : '');
       // ปุ่มทำกับหลายรายการกดได้เมื่อเลือกแล้วเท่านั้น (ฟังก์ชันยังเช็ค ids.length === 0 ซ้ำ)
-      ['gridBulkDeleteBtn', 'gridBulkOnBtn', 'gridBulkOffBtn'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = n === 0; });
+      ['gridBulkDeleteBtn', 'gridBulkOnBtn', 'gridBulkOffBtn', 'gridSaleBtn'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = n === 0; });
       document.querySelectorAll('#dataGridBody .grid-sel').forEach(cb => { const tr = cb.closest('tr'); if (tr) tr.classList.toggle('cms-sel-row', cb.checked); });
       const all = document.getElementById('gridSelAll');
       if (all) {
@@ -315,6 +318,44 @@ window.app.grid = {
         all.checked = boxes.length > 0 && chk === boxes.length;
         all.indeterminate = chk > 0 && chk < boxes.length;
       }
+    },
+    // ตั้งวันเริ่ม/สิ้นสุดขายให้สินค้าที่เลือก (หน้ารายการสินค้า)
+    setSelectedSale: async function() {
+      const ids = Object.keys(this.selected), esc = window.app.esc, g = window.app.globalData || {}, st = g.settings || {};
+      if (!ids.length || this.tableName !== 'Products') return;
+      const rows = ids.map(id => (this.dataList || []).find(r => String(r.SKU) === id)).filter(Boolean);
+      const same = k => { const v = rows.map(r => this.isoDate(r[k])); return v.length && v.every(x => x === v[0]) ? v[0] : ''; };
+      const cur = window.app.currentRound(), rounds = [];
+      if (cur) rounds.push(cur); else if (st.ReserveStart && st.ReserveEnd) rounds.push({ name: 'ปัจจุบัน', start: st.ReserveStart, end: st.ReserveEnd });
+      if (g.nextRound) rounds.push(g.nextRound);
+      const closed = rows.filter(r => !window.app.statusOn(r.Status)).length;
+      const r = await Swal.fire({
+        title: 'ตั้งวันขาย ' + ids.length + ' รายการ', showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
+        html: '<div class="sale-dlg"><p>ระบบเปิดขายตั้งแต่วันเริ่ม และปิดหลังจบวันสิ้นสุด เว้นว่าง = ไม่จำกัด</p>'
+          + (rounds.length ? '<div class="sale-rounds">' + rounds.map((x, i) => '<button type="button" class="cms-btn cms-btn-line" data-r="' + i + '">ใช้วันของรอบ ' + esc(x.name) + '</button>').join('') + '</div>' : '')
+          + '<div class="sale-two"><label>เริ่มขาย<input type="date" id="saleStart" class="cms-in" value="' + esc(same('Sale Start')) + '"></label><label>สิ้นสุดขาย<input type="date" id="saleEnd" class="cms-in" value="' + esc(same('Sale End')) + '"></label></div>'
+          + (closed ? '<label class="sale-open"><input type="checkbox" id="saleOpen" checked><span>เปิดสถานะให้ ' + closed + ' รายการที่ปิดอยู่ด้วย (ถ้าไม่เปิด รายการนั้นจะไม่ขึ้นขายตามวัน)</span></label>' : '') + '</div>',
+        didOpen: p => p.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => {
+          const x = rounds[Number(b.dataset.r)];
+          document.getElementById('saleStart').value = this.isoDate(x.start); document.getElementById('saleEnd').value = this.isoDate(x.end);
+        })),
+        preConfirm: () => {
+          const v = { start: document.getElementById('saleStart').value, end: document.getElementById('saleEnd').value, open: !!(document.getElementById('saleOpen') || {}).checked };
+          if (v.start && v.end && v.start > v.end) { Swal.showValidationMessage('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม'); return false; }
+          return v;
+        }
+      });
+      if (!r.isConfirmed) return;
+      window.app.showLoading('กำลังบันทึกวันขาย...');
+      try {
+        const res = await window.app.api('SET_SALE_DATES', Object.assign({ skus: ids }, r.value));
+        window.app.hideLoading();
+        if (!res || res.status !== 'success') return window.app.alertError('บันทึกไม่สำเร็จ', res ? res.message : 'Error');
+        this.selected = {};
+        await window.app.refreshGlobalData();
+        await this.loadData();
+        Swal.fire({ icon: 'success', title: (r.value.start || r.value.end ? 'ตั้งวันขายแล้ว ' : 'ล้างวันขายแล้ว ') + res.updated + ' รายการ', showConfirmButton: false, timer: 1800 });
+      } catch (e) { window.app.hideLoading(); window.app.alertError('บันทึกไม่สำเร็จ', e.message || 'Error'); }
     },
     // เปิด/ปิดหลายรายการที่เลือก (เฉพาะตารางใน STATUS_TABLES; server ตรวจสิทธิ์ Admin ซ้ำ)
     setSelectedStatus: async function(status) {
@@ -574,7 +615,7 @@ window.app.grid = {
                 // เคยเทียบแบบ substring กับ Product Name แล้วบันทึกกลับเป็นชื่อสินค้าทุกตัวที่ตรง — ค่า Product Group ที่ตั้งไว้กลายเป็น Product Name หลังกดแก้ไข
                 let targetCat = c.type === 'multi_select_brand_gifts' ? 'ของแถมแบรนด์' : 'ของแถมช่องทาง';
                 const seenG = {};
-                const giftProds = window.app.globalData.products.filter(p => p.Category === targetCat && p.Status === 'เปิด');
+                const giftProds = window.app.globalData.products.filter(p => p.Category === targetCat && (p.Status === 'เปิด' || p['Sale State'] === 'upcoming')); // ของแถมที่รอวันเปิดเลือกไว้ล่วงหน้าได้
                 // ป้ายบอกจำนวนของแถมที่ค่านั้นครอบคลุม (กฎเดียวกับหน้าร้าน pos.giftMatch) — ค่าเดิมที่ตรงกับ 0 รายการ = ไม่มีผลแล้ว ควรเอาออก
                 const giftCount = v => giftProds.filter(p => window.app.pos.giftMatch([String(v).trim().toLowerCase()], p)).length;
                 giftProds.forEach(p => {

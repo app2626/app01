@@ -1327,6 +1327,9 @@
           <button type="button" class="cms-btn cms-btn-line hidden" disabled id="gridBulkOffBtn" onclick="window.app.grid.setSelectedStatus('ปิด')">
             <i class="fas fa-toggle-off"></i> ปิดที่เลือก
           </button>
+          <button type="button" class="cms-btn cms-btn-line hidden" disabled id="gridSaleBtn" title="เปิดและปิดขายเองตามวันที่กำหนด" onclick="window.app.grid.setSelectedSale()">
+            <i class="fas fa-calendar-check"></i> ตั้งวันขาย
+          </button>
           <span class="cms-grow" aria-hidden="true"></span>
           <button type="button" class="cms-btn cms-btn-line hidden" title="แก้ไขราคา/สต๊อกหลายรายการพร้อมกัน" id="gridBulkQuickBtn" onclick="window.app.productGroup.openBulkQuickEdit()">
             <i class="fas fa-bolt"></i> แก้ราคา/สต๊อก
@@ -1454,13 +1457,15 @@
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">ราคาเดิม (เว้นว่างถ้าไม่ลดราคา)</label><input type="number" id="pgOriginalPrice" class="pg-input pgSharedField"></div>
                   <div>
                     <label class="block text-xs font-bold text-slate-500 mb-1">สถานะ</label>
-                    <select id="pgStatus" class="pg-input pgSharedField">
+                    <select id="pgStatus" class="pg-input pgSharedField" onchange="window.app.productGroup.saleHint()">
                       <option value="เปิด">เปิด</option>
                       <option value="ปิด">ปิด</option>
                     </select>
                   </div>
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">หน่วย</label><input type="text" id="pgUnit" class="pg-input pgSharedField" value="เครื่อง"></div>
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">วันเปิดตัว</label><input type="date" id="pgLaunchDate" class="pg-input pgSharedField"><p class="text-[11px] text-slate-500 mt-1">ติดป้าย NEW 30 วัน · ล้างค่า = ไม่ติดป้าย</p></div>
+                  <div><label class="block text-xs font-bold text-slate-500 mb-1" for="pgSaleStart">เริ่มขายวันที่</label><input type="date" id="pgSaleStart" class="pg-input pgSharedField" onchange="window.app.productGroup.saleHint()"></div>
+                  <div><label class="block text-xs font-bold text-slate-500 mb-1" for="pgSaleEnd">สิ้นสุดขายวันที่</label><input type="date" id="pgSaleEnd" class="pg-input pgSharedField" onchange="window.app.productGroup.saleHint()"><p class="text-[11px] text-slate-500 mt-1" id="pgSaleHint"></p></div>
                 </div>
               <div>
                 <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">ช่องทางการขาย (ไม่เลือกเลย = ทุกช่องทาง)</h4>

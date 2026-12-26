@@ -6,6 +6,8 @@ var PRODUCT_SPEC_COLS_ = ["Display", "Processor", "RAM", "Rear Camera", "Front C
 // วันเปิดตัว/วางขาย (ข้อความ yyyy-MM-dd เวลาไทย) — หน้าร้านใช้ติดป้าย NEW 30 วัน + ชั้น "สินค้าใหม่"; ว่าง = ไม่ใช่สินค้าใหม่
 // สินค้าที่สร้างผ่านฟอร์มเพิ่มสินค้าและไม่กรอกวันที่ จะถูกตั้งเป็นวันนี้อัตโนมัติ; สินค้าเดิมในชีตคงว่างจนกว่าแอดมินจะกรอก
 var PRODUCT_LAUNCH_COL_ = "Launch Date";
+// ช่วงวันที่ขาย (ข้อความ yyyy-MM-dd เวลาไทย, ว่าง = ไม่จำกัด, รวมวันสิ้นสุด): สินค้าที่ Status = เปิด จะขายได้เฉพาะในช่วงนี้
+var PRODUCT_SALE_COLS_ = ["Sale Start", "Sale End"];
 
 // ===== ทะเบียนตารางกลาง (2026-12-23) =====
 // กติกาของทุกชีตอยู่ที่นี่ที่เดียว รายชื่ออื่นทุกชุด (สิทธิ์อ่าน, แคช, ลบ/เปลี่ยนสถานะหลายรายการ, นำเข้า, สำรอง ...) คำนวณจากทะเบียนนี้
@@ -21,10 +23,10 @@ var PRODUCT_LAUNCH_COL_ = "Launch Date";
 var ROLES_ALL_ = ['Admin', 'Manager', 'Sales'];
 var TABLES_ = {
   Products: {
-    headers: ["SKU", "Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Price", "Stock", "Unit", "Category", "Status", "Channel", "Original Price"].concat(PRODUCT_SPEC_COLS_).concat([PRODUCT_LAUNCH_COL_]),
+    headers: ["SKU", "Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Price", "Stock", "Unit", "Category", "Status", "Channel", "Original Price"].concat(PRODUCT_SPEC_COLS_).concat([PRODUCT_LAUNCH_COL_], PRODUCT_SALE_COLS_),
     create: 'core', read: ROLES_ALL_, id: 'SKU', edit: true, cache: true, bulkDelete: true, bulkStatus: true,
     free: ["Product Name", "Model", "Marketing Model", "Product Group", "Capacity", "Color", "Image URL", "Unit"].concat(PRODUCT_SPEC_COLS_),
-    text: ['SKU', PRODUCT_LAUNCH_COL_]
+    text: ['SKU', PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_)
   },
   Members: {
     headers: ["Username", "Password", "Role", "Name", "Branch Code", "Accessible Menus"],
@@ -116,7 +118,7 @@ var IMPORT_RECORD_TABLES_ = tableMap_(d => d.importCsv, d => Object.assign({ idF
 var IMPORT_MEMBER_ROLES_ = ROLES_ALL_;
 var PRODUCT_IMPORT_SHARED_FIELDS_ = ['Marketing Model', 'Product Group', 'Capacity', 'Price', 'Original Price', 'Unit', 'Category', 'Channel', 'Image URL'].concat(PRODUCT_SPEC_COLS_);
 // คอลัมน์ของสินค้าเดิมที่แก้ผ่านการนำเข้าได้ — ไม่มี Stock (อาจทับยอดที่เพิ่งถูกจอง ใช้หน้าแก้ราคา/สต๊อกด่วน) และเปลี่ยน Model ไม่ได้
-var PRODUCT_IMPORT_UPDATE_COLS_ = PRODUCT_IMPORT_SHARED_FIELDS_.concat(['Color', 'Status', PRODUCT_LAUNCH_COL_]);
+var PRODUCT_IMPORT_UPDATE_COLS_ = PRODUCT_IMPORT_SHARED_FIELDS_.concat(['Color', 'Status', PRODUCT_LAUNCH_COL_], PRODUCT_SALE_COLS_);
 var PRODUCT_GROUP_FREE_TEXT_FIELDS_ = ['Model', 'Marketing Model', 'Product Group', 'Capacity', 'Unit', 'Image URL'].concat(PRODUCT_SPEC_COLS_);
 
 // สร้างชีตตามโครงสร้างใน sheetSchemas_() ถ้ายังไม่มี (หัวคอลัมน์ตัวหนา ตรึงแถวแรก คอลัมน์ SKU เป็นข้อความ) — ชื่อที่ไม่รู้จักคืน null

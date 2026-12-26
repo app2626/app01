@@ -23,6 +23,7 @@ window.app.productGroup = {
       document.getElementById('pgOriginalPrice').value = '';
       // สินค้าใหม่: วันเปิดตัวเริ่มต้น = วันนี้ (เวลาไทย) → ขึ้นป้าย NEW 30 วันบนหน้าร้าน; ล้างวันที่ได้ถ้าไม่ต้องการป้าย
       { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); }
+      this.setSale({});
       document.getElementById('pgImageUrl').value = '';
       ['pgDisplay', 'pgProcessor', 'pgRam', 'pgRearCamera', 'pgFrontCamera', 'pgBattery', 'pgOs', 'pgConnectivity', 'pgWarranty'].forEach(id => {
         const el = document.getElementById(id);
@@ -203,6 +204,18 @@ window.app.productGroup = {
       sel.value = v;
     },
 
+    // วันขาย: ระบบเปิด/ปิดเองตามวัน เฉพาะสินค้าที่สถานะเป็น เปิด
+    setSale: function(row) {
+      [['pgSaleStart', 'Sale Start'], ['pgSaleEnd', 'Sale End']].forEach(x => { const e = document.getElementById(x[0]); if (e) e.value = window.app.grid.isoDate(row[x[1]]); });
+      this.saleHint();
+    },
+    saleHint: function() {
+      const v = id => (document.getElementById(id) || {}).value || '', h = document.getElementById('pgSaleHint'); if (!h) return;
+      const off = (v('pgSaleStart') || v('pgSaleEnd')) && v('pgStatus') === 'ปิด';
+      h.textContent = off ? 'สถานะเป็น ปิด สินค้าจะไม่เปิดเองตามวัน ให้ตั้งสถานะเป็น เปิด' : 'เปิดและปิดขายเองตามวัน เว้นว่าง = ไม่จำกัด';
+      h.classList.toggle('sale-warn', !!off);
+    },
+
     openEdit: function(model) {
       model = (model || '').toString().trim();
       const rows = (window.app.grid.dataList || []).filter(r => (r['Model'] || '').toString().trim() === model);
@@ -224,6 +237,7 @@ window.app.productGroup = {
       document.getElementById('pgPrice').value = (first['Price'] || '').toString().replace(/,/g, '');
       document.getElementById('pgOriginalPrice').value = (first['Original Price'] || '').toString().replace(/,/g, '');
       { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = window.app.grid.isoDate(first['Launch Date']); }
+      this.setSale(first);
       const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
       setVal('pgDisplay', first['Display']);
       setVal('pgProcessor', first['Processor']);
@@ -298,6 +312,7 @@ window.app.productGroup = {
           document.getElementById('pgPrice').value = (existingRow['Price'] || '').toString().replace(/,/g, '');
           document.getElementById('pgOriginalPrice').value = (existingRow['Original Price'] || '').toString().replace(/,/g, '');
           { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = window.app.grid.isoDate(existingRow['Launch Date']); }
+          this.setSale(existingRow);
           this.setImages('main', this.splitImages(existingRow['Image URL']));
           const setValAp = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
           setValAp('pgDisplay', existingRow['Display']);
@@ -387,6 +402,9 @@ window.app.productGroup = {
       shared['Original Price'] = origPriceRaw === '' ? '' : Number(origPriceRaw);
       const ldSend = document.getElementById('pgLaunchDate');
       shared['Launch Date'] = ldSend ? String(ldSend.value || '').trim() : '';
+
+      shared['Sale Start'] = getVal('pgSaleStart'); shared['Sale End'] = getVal('pgSaleEnd');
+      if (shared['Sale Start'] && shared['Sale End'] && shared['Sale Start'] > shared['Sale End']) return Swal.fire('ผิดพลาด', 'วันสิ้นสุดขายต้องไม่ก่อนวันเริ่มขาย', 'error');
 
       const checkedChannels = Array.from(document.querySelectorAll('.pgChannelChk:checked')).map(c => c.value);
       shared['Channel'] = checkedChannels.length ? checkedChannels.join(',') : 'ALL';

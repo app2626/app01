@@ -164,6 +164,7 @@ function apiHandlerInner_(action, payload, userToken) {
       case 'SAVE_RECORD': return saveRecord_(payload.tableName, payload.data, payload.idField, secureUser, ss, payload.confirmed === true);
       case 'DELETE_RECORDS': return deleteRecords_(payload, secureUser, ss);
       case 'BULK_SET_STATUS': return bulkSetStatus_(payload, secureUser, ss);
+      case 'SET_SALE_DATES': return setSaleDates_(payload, secureUser, ss);
       case 'DELETE_RECORD': return deleteRecord_(payload.tableName, payload.idValue, secureUser, ss, payload.confirmed === true);
       case 'SAVE_PRODUCT_GROUP': return saveProductGroup_(payload, secureUser, ss);
       case 'UPDATE_PRODUCT_GROUP': return updateProductGroup_(payload, secureUser, ss);

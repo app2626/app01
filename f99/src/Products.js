@@ -22,11 +22,71 @@ function storedLaunchDate_(cell) {
   return bannerDateValid_(s) ? s : '';
 }
 
+// ===== ช่วงวันที่ขาย: เปิด/ปิดสินค้าเองตามวัน =====
+// คอลัมน์ Status ในชีตไม่ถูกแก้ตามวัน — คำนวณตอนอ่าน จึงไม่ต้องมีตัวตั้งเวลา และตรงเวลาเสมอ
+// p = object ที่มีคีย์ตามหัวคอลัมน์; 'live' = ขายได้, 'upcoming' = ยังไม่ถึงวันเริ่ม, 'expired' = เลยวันสิ้นสุด
+function productSaleState_(p) { return bannerScheduleState_(storedLaunchDate_(p[PRODUCT_SALE_COLS_[0]]), storedLaunchDate_(p[PRODUCT_SALE_COLS_[1]])); }
+
+// สินค้าสำหรับหน้าร้านและรายงาน: นอกช่วงขาย = Status 'ปิด' + 'Sale State' บอกเหตุผล (GET_TABLE Products ยังส่งค่าจริงให้หน้าจัดการสินค้า)
+function productsOnSale_(list) {
+  return list.map(p => {
+    if (cellText_(p.Status) !== 'เปิด') return p;
+    const s = productSaleState_(p);
+    return s === 'live' ? p : Object.assign({}, p, { Status: 'ปิด', 'Sale State': s });
+  });
+}
+
+// ตรวจวันเริ่ม/สิ้นสุดที่ส่งมา → [start, end]
+function saleDatesClean_(start, end) {
+  const out = [[start, 'วันเริ่มขาย'], [end, 'วันสิ้นสุดขาย']].map(x => {
+    const s = storedLaunchDate_(x[0]);
+    if ((!s && cellText_(x[0])) || (s && !bannerDateValid_(s))) throw new Error(x[1] + 'ไม่ถูกต้อง (ต้องเป็น ปี-เดือน-วัน)');
+    return s;
+  });
+  if (out[0] && out[1] && out[0] > out[1]) throw new Error('วันสิ้นสุดขายต้องไม่ก่อนวันเริ่มขาย');
+  return out;
+}
+
+// ตั้งวันขายให้หลาย SKU พร้อมกัน (ว่างทั้งคู่ = ล้างวันขาย); open = เปิดสถานะให้ SKU ที่ปิดอยู่ด้วย
+function setSaleDates_(payload, secureUser, ss) {
+  const lock = writeLock_();
+  try {
+    if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
+    payload = payload || {};
+    const want = {}, dates = saleDatesClean_(payload.start, payload.end), open = payload.open === true && !!(dates[0] || dates[1]);
+    (Array.isArray(payload.skus) ? payload.skus : []).forEach(s => { s = cellText_(s); if (s) want['_' + s] = true; });
+    const n = Object.keys(want).length;
+    if (!n) throw new Error('ยังไม่ได้เลือกสินค้า');
+    if (n > BULK_DELETE_MAX_) throw new Error('ตั้งได้ครั้งละไม่เกิน ' + BULK_DELETE_MAX_ + ' รายการ');
+    ensureProductSpecColumns_(ss);
+    const sheet = ss.getSheetByName("Products");
+    if (!sheet) throw new Error("ไม่พบชีต Products");
+    const data = sheet.getDataRange().getDisplayValues(), h = data[0].map(cellText_), sku = h.indexOf('SKU'), st = h.indexOf('Status');
+    if ([sku, st].concat(PRODUCT_SALE_COLS_.map(c => h.indexOf(c))).indexOf(-1) !== -1) throw new Error('โครงสร้างชีต Products ไม่ถูกต้อง (ไม่พบคอลัมน์ SKU / Status / วันขาย)');
+    const edits = [];
+    for (let i = 1; i < data.length; i++) {
+      if (!want['_' + cellText_(data[i][sku])]) continue;
+      const vals = {};
+      PRODUCT_SALE_COLS_.forEach((c, k) => { vals[c] = dates[k]; });
+      if (open && cellText_(data[i][st]) !== 'เปิด') vals.Status = 'เปิด';
+      edits.push({ row: i + 1, vals: vals });
+    }
+    if (!edits.length) throw new Error('ไม่พบสินค้าที่เลือก กรุณารีเฟรชหน้า');
+    writeImportEdits_(sheet, h, edits, PRODUCT_SALE_COLS_);
+    clearTableCache_("Products");
+    logAudit_(secureUser.Username, 'SALE_DATES', 'Set sale dates of ' + edits.length + ' SKU(s): ' + (dates[0] || '-') + ' to ' + (dates[1] || '-'));
+    return { status: 'success', updated: edits.length, notFound: n - edits.length };
+  } catch (e) {
+    return { status: 'error', message: errMsg_(e) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // เขียนแถวสินค้าใหม่ต่อท้ายชีต Products — บังคับคอลัมน์ Launch Date เป็นข้อความก่อน (กัน Sheets แปลงเป็น Date)
 function writeProductRows_(sheet, headers, newRows) {
   const startRow = sheet.getLastRow() + 1;
-  const ldIdx = headers.indexOf(PRODUCT_LAUNCH_COL_);
-  if (ldIdx !== -1) sheet.getRange(startRow, ldIdx + 1, newRows.length, 1).setNumberFormat('@');
+  [PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_).map(c => headers.indexOf(c)).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, newRows.length, 1).setNumberFormat('@'); });
   skuAsText_(sheet, newRows, startRow, headers.indexOf('SKU'));
   sheet.getRange(startRow, 1, newRows.length, headers.length).setValues(newRows);
 }
@@ -40,7 +100,7 @@ function ensureProductSpecColumns_(ss) {
     const lastCol = sheet.getLastColumn();
     if (lastCol < 1) return;
     let headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => h.toString().trim());
-    const missingCols = PRODUCT_SPEC_COLS_.concat([PRODUCT_LAUNCH_COL_]).filter(col => headers.indexOf(col) === -1);
+    const missingCols = PRODUCT_SPEC_COLS_.concat([PRODUCT_LAUNCH_COL_], PRODUCT_SALE_COLS_).filter(col => headers.indexOf(col) === -1);
     if (missingCols.length > 0) {
       const startCol = lastCol + 1;
       sheet.getRange(1, startCol, 1, missingCols.length)
@@ -51,9 +111,9 @@ function ensureProductSpecColumns_(ss) {
       headers = headers.concat(missingCols);
       clearTableCache_("Products");
       // คอลัมน์ Launch Date เป็นข้อความ yyyy-MM-dd: ตั้ง format @ ทั้งคอลัมน์ กัน Sheets แปลงเป็น Date เอง
-      if (missingCols.indexOf(PRODUCT_LAUNCH_COL_) !== -1 && sheet.getMaxRows() >= 2) {
-        sheet.getRange(2, headers.indexOf(PRODUCT_LAUNCH_COL_) + 1, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
-      }
+      [PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_).forEach(c => {
+        if (missingCols.indexOf(c) !== -1 && sheet.getMaxRows() >= 2) sheet.getRange(2, headers.indexOf(c) + 1, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
+      });
     }
   } catch (e) {}
 }
@@ -108,6 +168,8 @@ function saveProductGroup_(payload, secureUser, ss) {
     // วันเปิดตัว: append เข้า Model เดิมคงค่าของแถวเดิม; สินค้าใหม่ใช้ค่าจากฟอร์ม ว่างให้ = วันนี้ (ขึ้นป้าย NEW อัตโนมัติ)
     if (isAppend) sharedForRows[PRODUCT_LAUNCH_COL_] = storedLaunchDate_(sharedForRows[PRODUCT_LAUNCH_COL_]);
     else sharedForRows[PRODUCT_LAUNCH_COL_] = launchDateClean_(sharedForRows[PRODUCT_LAUNCH_COL_]) || todayThai_();
+    if (isAppend) PRODUCT_SALE_COLS_.forEach(c => { sharedForRows[c] = storedLaunchDate_(sharedForRows[c]); });
+    else saleDatesClean_(sharedForRows[PRODUCT_SALE_COLS_[0]], sharedForRows[PRODUCT_SALE_COLS_[1]]).forEach((v, k) => { sharedForRows[PRODUCT_SALE_COLS_[k]] = v; });
 
     // ราคาเป็นฟิลด์ร่วมของสินค้า (ทุก SKU ของสินค้าเดียวกันใช้ราคาเดียวกัน) — ตรวจครั้งเดียวจากค่าที่จะใช้จริง
     const sharedPrice = parseFloat(sharedForRows['Price']);
@@ -220,6 +282,13 @@ function updateProductGroup_(payload, secureUser, ss) {
       const firstRow0 = data.find((row, i) => i > 0 && (row[modelIdx] || '').toString().trim() === originalModel);
       shared[PRODUCT_LAUNCH_COL_] = (ldIdx0 !== -1 && firstRow0) ? storedLaunchDate_(firstRow0[ldIdx0]) : '';
     }
+
+    // วันขาย: ไม่ได้ส่งคีย์มา = คงค่าเดิมของรุ่น
+    const saleRow = data.find((row, i) => i > 0 && cellText_(row[modelIdx]) === originalModel), saleIn = c => {
+      if (Object.prototype.hasOwnProperty.call(shared, c)) return shared[c];
+      const ci = headers.indexOf(c); return ci === -1 || !saleRow ? '' : storedLaunchDate_(saleRow[ci]);
+    };
+    saleDatesClean_(saleIn(PRODUCT_SALE_COLS_[0]), saleIn(PRODUCT_SALE_COLS_[1])).forEach((v, k) => { shared[PRODUCT_SALE_COLS_[k]] = v; });
 
     // สต็อกจริงตอนนี้ของแต่ละ SKU ในรุ่นนี้ (ดู stockWas ด้านล่าง)
     const stockCi = headers.indexOf('Stock'), stockNow = {}, stockAdjusted = [];
@@ -381,7 +450,7 @@ function getPopularModels_(ss, now) {
           const model = (p.Model || '').toString().trim();
           if (!model || model === '-') return;
           if ((p.Category || '').toString().includes('ของแถม')) return;
-          if ((p.Status || '').toString().trim() !== 'เปิด') return;
+          if ((p.Status || '').toString().trim() !== 'เปิด' || productSaleState_(p) !== 'live') return;
           modelOfSku[(p.SKU || '').toString().trim()] = model;
         });
         const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();

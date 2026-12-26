@@ -358,6 +358,13 @@ window.app = {
     const d = new Date(v);
     return isNaN(d.getTime()) ? String(v || '') : d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   },
+  // ช่วงวันที่ขายของสินค้า (แถวดิบจาก GET_TABLE) — กติกาเดียวกับ productSaleState_ ฝั่งเซิร์ฟเวอร์ รวมวันสิ้นสุด
+  thaiToday: function() { return new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); },
+  saleState: function(p) {
+    const s = window.app.grid.isoDate(p['Sale Start']), e = window.app.grid.isoDate(p['Sale End']), t = window.app.thaiToday();
+    return s && t < s ? 'upcoming' : (e && t > e ? 'expired' : 'live');
+  },
+  saleDay: function(v) { const s = window.app.grid.isoDate(v); return s ? new Date(s + 'T12:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''; },
   currentRound: function() { return ((window.app.globalData || {}).rounds || []).find(r => r.state !== 'past') || null; },
   // ชื่อรอบของใบจอง: ชื่อที่บันทึกไว้; ใบเก่าที่ไม่มีชื่อ ดูจากเวลาที่จอง
   roundOf: function(name, time) {
@@ -2202,7 +2209,9 @@ window.app = {
         { key: 'OS', label: 'ระบบปฏิบัติการ (OS)', type: 'text' },
         { key: 'Connectivity', label: 'การเชื่อมต่อ (Connectivity)', type: 'text' },
         { key: 'Warranty', label: 'การรับประกัน (Warranty)', type: 'text' },
-        { key: 'Launch Date', label: 'วันเปิดตัว (Launch Date)', type: 'text' }
+        { key: 'Launch Date', label: 'วันเปิดตัว (Launch Date)', type: 'text' },
+        { key: 'Sale Start', label: 'เริ่มขาย', type: 'date' },
+        { key: 'Sale End', label: 'สิ้นสุดขาย', type: 'date' }
       ]];
     case 'autopromotions':
       // ดรอปดาวน์หมวดหมู่: รวมหมวดที่รู้จัก (ตรงกับ Category ของ Products) + หมวดเดิมที่เคยบันทึกไว้ในชีตนี้อยู่แล้ว (เผื่อพิมพ์ค่าอื่นไว้ก่อนหน้า)

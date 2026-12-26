@@ -216,7 +216,7 @@ window.app.dashboard = {
       const isAll = (t) => /^(\*|all|ทั้งหมด)$/i.test(t);
       const open = (r) => window.app.statusOn ? window.app.statusOn(r.Status) : txt(r.Status) === 'เปิด';
       const branches = g.branches || [];
-      const sellable = (g.products || []).filter(p => txt(p.Status) === 'เปิด' && !txt(p.Category).includes('ของแถม'));
+      const sellable = (g.products || []).filter(p => (txt(p.Status) === 'เปิด' || p['Sale State'] === 'upcoming') && !txt(p.Category).includes('ของแถม'));
       const noChannel = branches.filter(b => !txt(b.Channel)).length;
       const noImg = sellable.filter(p => !txt(p['Image URL'])).length;
       const noPrice = sellable.filter(p => !((parseFloat(txt(p.Price).replace(/[^\d.\-]/g, '')) || 0) > 0)).length;

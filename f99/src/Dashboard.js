@@ -71,7 +71,7 @@ function getAllInitialData_(ss, isAdmin, secureUser) {
 
   return {
     status: 'success',
-    products: getTableDataAsJson_(ss.getSheetByName("Products"), isAdmin),
+    products: productsOnSale_(getTableDataAsJson_(ss.getSheetByName("Products"), isAdmin)),
     promotions: getTableDataAsJson_(ss.getSheetByName("Promotions"), isAdmin),
     branches: getTableDataAsJson_(ss.getSheetByName("Branches"), isAdmin),
     channels: getTableDataAsJson_(ss.getSheetByName("Channels"), isAdmin),
@@ -158,5 +158,5 @@ function getAdvancedDashboard_(secureUser, ss, payload) {
   if (secureUser.Role === 'Sales') {
     orders = orders.filter(o => o['Branch Code'] === secureUser['Branch Code']);
   }
-  return { status: 'success', data: { orders: orders, products: base.products, members: membersForRole_(base.members || [], secureUser), builtAt: base.builtAt } };
+  return { status: 'success', data: { orders: orders, products: productsOnSale_(base.products), members: membersForRole_(base.members || [], secureUser), builtAt: base.builtAt } };
 }

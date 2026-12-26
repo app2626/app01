@@ -1963,6 +1963,31 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       await closeSwal(); await ev("window.app.refreshGlobalData().then(()=>{window.location.hash='#dashboard'});true"); await sleep(1500);
     }
   });
+  await T('sale dates: bulk dialog, status badge, form, storefront, and the page reloads after midnight', async () => {
+    const keepP = JSON.stringify(sheets.Products.rows), day = d => new Date(Date.now() + (7 + 24 * d) * 3600000).toISOString().slice(0, 10), val = (sku, c) => { const h = sheets.Products.rows[0]; return sheets.Products.rows.find(r => r[h.indexOf('SKU')] === sku)[h.indexOf(c)]; };
+    const go = async (h, ms) => { await ev("window.location.hash='" + h + "';true"); await sleep(ms || 2000); }, state = sku => ev("(p=>p.Status+'|'+(p['Sale State']||''))(window.app.globalData.products.find(p=>p.SKU==='" + sku + "'))");
+    const badge = sku => ev("(()=>{const g=window.app.grid;document.getElementById('gridSearch').value='" + sku + "';g.filter();const e=[...document.querySelectorAll('#dataGridBody tr')].find(t=>t.innerHTML.includes('" + sku + "'));return e.querySelector('.cms-badge').textContent})()");
+    try {
+      await go('#products'); eq(await ev("document.getElementById('gridSaleBtn').disabled+'|'+document.getElementById('gridSaleBtn').classList.contains('hidden')"), 'true|false');
+      await badge('T3-0'); await ev("document.querySelector('#dataGridBody .grid-sel').click();window.app.grid.setSelectedSale();true"); await sleep(600);
+      await ev("document.querySelector('.sale-rounds button').click();true"); ok(/^\d{4}-\d\d-\d\d$/.test(await ev("document.getElementById('saleEnd').value")), 'round dates filled'); await shot('admin-sale-dates');
+      await ev("document.getElementById('saleStart').value='" + day(3) + "';document.getElementById('saleEnd').value='" + day(1) + "';Swal.clickConfirm();true"); await sleep(400);
+      ok(/ต้องไม่ก่อน/.test(await ev("Swal.getValidationMessage().textContent"))); await ev("document.getElementById('saleEnd').value='" + day(9) + "';Swal.clickConfirm();true"); await sleep(3500);
+      eq([val('T3-0', 'Sale Start'), val('T3-0', 'Sale End'), val('T3-0', 'Status')], [day(3), day(9), 'เปิด']); eq(await state('T3-0'), 'ปิด|upcoming'); ok(/^รอเปิด /.test(await badge('T3-0')), await badge('T3-0')); await shot('admin-products-sale');
+      await ev("window.app.grid.editForm(window.app.grid.filteredDataList.findIndex(x=>x.SKU==='T3-0'));true"); await sleep(800);
+      eq(await ev("document.getElementById('pgSaleStart').value+'|'+document.getElementById('pgSaleEnd').value"), day(3) + '|' + day(9));
+      await ev("(()=>{const s=document.getElementById('pgStatus');s.value='ปิด';s.onchange();return true})()"); ok(await ev("document.getElementById('pgSaleHint').classList.contains('sale-warn')"));
+      await ev("document.getElementById('pgSaleEnd').scrollIntoView({block:'center'});true"); await sleep(200); await shot('admin-product-form-sale');
+      await ev("document.getElementById('pgStatus').value='เปิด';document.getElementById('pgSaleStart').value='" + day(-5) + "';document.getElementById('pgSaleEnd').value='" + day(-1) + "';window.app.productGroup.save();true"); await sleep(3500);
+      eq(await state('T3-0'), 'ปิด|expired'); eq(await badge('T3-0'), 'หมดช่วงขาย');
+      // หน้าร้านที่เปิดค้างข้ามเที่ยงคืน
+      await go('#pos', 2500); eq(await ev("(()=>{const x=window.app.pos,c=x.redrawShop_;window.__n=0;x.redrawShop_=function(){window.__n++;return c.call(this)};x.saleDay_='2000-01-01';x.saleAt_=1;x.watchSaleDay_(new Date());return x.saleDay_})()"), day(0));
+      await sleep(1500); eq(await ev("(()=>{const n=window.__n;delete window.__n;return n})()"), 1, 'reloaded once');
+    } finally {
+      await ev("window.Swal&&Swal.close();window.app.hideModal('productGroupModal');true"); sheets.Products.rows = JSON.parse(keepP); ctx.CacheService.getScriptCache().remove('TABLE_Products');
+      await ev("window.app.refreshGlobalData().then(()=>{window.location.hash='#dashboard'});true"); await sleep(1500);
+    }
+  });
   section('SALES USER', 5);
   curPhase = 'sales';
   await ev("window.app.logout ? window.app.logout() : (window.app.user=null,true)"); await sleep(600);

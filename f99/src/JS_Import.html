@@ -11,19 +11,20 @@
         label: 'สินค้า', newLabel: 'เพิ่ม SKU ใหม่ ', action: 'IMPORT_PRODUCTS', allowUpdate: true,
         updateNote: 'แก้ได้ทุกช่องยกเว้นรุ่น (Model) และสต๊อก ปรับสต๊อกที่ปุ่ม แก้ราคา/สต๊อก',
         requiredHeader: 'SKU',
-        headers: ['SKU', 'Model', 'Marketing Model', 'Product Group', 'Capacity', 'Color', 'Image URL', 'Price', 'Original Price', 'Stock', 'Unit', 'Category', 'Status', 'Channel', 'Display', 'Processor', 'RAM', 'Rear Camera', 'Front Camera', 'Battery', 'OS', 'Connectivity', 'Warranty', 'Launch Date'],
-        example: ['SKU-EXAMPLE-BLK', 'Galaxy Example', 'Galaxy Example 5G', 'Galaxy', '256GB', 'Black', '', '29900', '32900', '10', 'เครื่อง', 'โมบาย', 'เปิด', 'ALL', '', '', '', '', '', '', '', '', '', '2026-11-01'],
+        headers: ['SKU', 'Model', 'Marketing Model', 'Product Group', 'Capacity', 'Color', 'Image URL', 'Price', 'Original Price', 'Stock', 'Unit', 'Category', 'Status', 'Channel', 'Display', 'Processor', 'RAM', 'Rear Camera', 'Front Camera', 'Battery', 'OS', 'Connectivity', 'Warranty', 'Launch Date', 'Sale Start', 'Sale End'],
+        example: ['SKU-EXAMPLE-BLK', 'Galaxy Example', 'Galaxy Example 5G', 'Galaxy', '256GB', 'Black', '', '29900', '32900', '10', 'เครื่อง', 'โมบาย', 'เปิด', 'ALL', '', '', '', '', '', '', '', '', '', '2026-11-01', '', ''],
         aliases: {
           'SKU': ['รหัสสินค้า', 'บาร์โค้ด'], 'Model': ['รุ่น', 'ชื่อรุ่น'], 'Marketing Model': ['ชื่อที่แสดงหน้าร้าน', 'ชื่อทางการตลาด'], 'Product Group': ['กลุ่มสินค้า', 'ซีรีส์'],
           'Capacity': ['ความจุ'], 'Color': ['สี'], 'Image URL': ['รูปภาพ', 'รูป', 'ลิงก์รูป'], 'Price': ['ราคา', 'ราคาขาย'], 'Original Price': ['ราคาเดิม', 'ราคาก่อนลด', 'ราคาเต็ม'],
           'Stock': ['สต๊อก', 'สต็อก', 'จำนวน', 'คงเหลือ', 'Stock Qty'], 'Unit': ['หน่วย'], 'Category': ['หมวดหมู่', 'หมวด'], 'Status': ['สถานะ'], 'Channel': ['ช่องทางขาย', 'ช่องทาง', 'ช่องทางการขาย'],
           'Display': ['หน้าจอ'], 'Processor': ['ชิปประมวลผล', 'ชิป'], 'RAM': ['หน่วยความจำ', 'แรม'], 'Rear Camera': ['กล้องหลัง'], 'Front Camera': ['กล้องหน้า'], 'Battery': ['แบตเตอรี่'],
-          'OS': ['ระบบปฏิบัติการ'], 'Connectivity': ['การเชื่อมต่อ'], 'Warranty': ['การรับประกัน', 'ประกัน'], 'Launch Date': ['วันเปิดตัว']
+          'OS': ['ระบบปฏิบัติการ'], 'Connectivity': ['การเชื่อมต่อ'], 'Warranty': ['การรับประกัน', 'ประกัน'], 'Launch Date': ['วันเปิดตัว'], 'Sale Start': ['เริ่มขาย', 'วันเริ่มขาย'], 'Sale End': ['สิ้นสุดขาย', 'วันสิ้นสุดขาย']
         },
         notes: [
           'หนึ่งแถวคือหนึ่ง SKU รุ่นใหม่ต้องมีรุ่น ความจุ ราคา หมวดหมู่ และสต๊อก',
           'ไม่ต้องใส่ชื่อสินค้า ระบบสร้างจากรุ่นและสีให้',
           'วันเปิดตัวเขียนแบบ <b>ปี-เดือน-วัน</b> เช่น 2026-11-01 ใช้ติดป้าย NEW 30 วัน เว้นว่างได้',
+          'เริ่มขายและสิ้นสุดขายเขียนแบบเดียวกัน ระบบเปิดและปิดขายเองตามวัน เว้นว่าง = ไม่จำกัด',
           'ถ้าวางสีใหม่ของรุ่นที่มีอยู่แล้ว ราคาและข้อมูลรุ่นใช้ค่าเดิมในระบบ'
         ]
       },

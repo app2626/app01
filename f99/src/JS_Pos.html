@@ -78,7 +78,7 @@ window.app.pos = {
       
       const updateTimer = () => {
         const now = new Date();
-        this.watchNextRound_(now);
+        this.watchNextRound_(now); this.watchSaleDay_(now);
         
         if (now < startDate) {
           if (timerBadge) {
@@ -166,9 +166,21 @@ window.app.pos = {
       window.app.refreshGlobalData().then(() => {
         const g = window.app.globalData;
         if (window.app.currentRoute !== 'pos' || (g.nextRound && g.nextRound.id === nr.id)) return;
-        this.syncCart(); this.renderCart(); this.updateTotal(); this.renderCheckoutSummary(); this.filter(); this.startCountdown();
+        this.redrawShop_();
         window.app.toast('เปลี่ยนเป็นรอบ ' + nr.name + ' แล้ว', 'info');
       });
+    },
+    redrawShop_: function() { this.syncCart(); this.renderCart(); this.updateTotal(); this.renderCheckoutSummary(); this.filter(); this.startCountdown(); },
+    // ข้ามเที่ยงคืนขณะเปิดหน้าค้างไว้: โหลดสินค้าใหม่ถ้ามีรายการที่ตั้งวันขาย (สุ่มเวลาใน 1 นาที ไม่ให้ทุกเครื่องโหลดพร้อมกัน)
+    watchSaleDay_: function(now) {
+      const day = window.app.thaiToday();
+      if (!this.saleDay_) this.saleDay_ = day;
+      if (this.saleDay_ === day || this.isSubmitting) return;
+      if (!(window.app.globalData.products || []).some(p => p['Sale Start'] || p['Sale End'])) { this.saleDay_ = day; return; }
+      if (!this.saleAt_) { this.saleAt_ = now.getTime() + Math.random() * 60000; return; }
+      if (now.getTime() < this.saleAt_) return;
+      this.saleDay_ = day; this.saleAt_ = 0;
+      window.app.refreshGlobalData().then(() => { if (window.app.currentRoute === 'pos') this.redrawShop_(); });
     },
 
     togglePOSBookingBlock: function(isBlocked, message = '') {

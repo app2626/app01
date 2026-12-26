@@ -79,6 +79,10 @@ function importProducts_(payload, secureUser, ss) {
           v = importLaunchDate_(raw);
           if (v === null) return fail('วันเปิดตัว (Launch Date) ไม่ถูกต้อง — ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01');
           from = bannerDateStr_(cur(h)); differs = v !== from;
+        } else if (PRODUCT_SALE_COLS_.indexOf(h) > -1) {
+          v = importLaunchDate_(raw);
+          if (v === null) return fail('วันขายไม่ถูกต้อง ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01');
+          from = storedLaunchDate_(cur(h)); differs = v !== from;
         } else {
           differs = importTextDiffers_(v, from);
           // ปุ่ม Export CSV แปลง Marketing Model เป็นตัวใหญ่เฉพาะตัวแรกของคำ — ไฟล์ที่ส่งออกแล้วนำกลับมาต้องไม่ถูกนับว่าเปลี่ยน
@@ -86,6 +90,8 @@ function importProducts_(payload, secureUser, ss) {
         }
         if (differs) { vals[h] = v; diffs.push({ col: h, from: from, to: v.toString() }); }
       }
+      const saleNew = PRODUCT_SALE_COLS_.map(c => vals[c] !== undefined ? vals[c] : (headers.indexOf(c) === -1 ? '' : storedLaunchDate_(cur(c))));
+      if (saleNew[0] && saleNew[1] && saleNew[0] > saleNew[1]) return fail('วันสิ้นสุดขายต้องไม่ก่อนวันเริ่มขาย');
       const stockIn = get('Stock').replace(/[,\s]/g, '');
       if (stockIn !== '' && Number(stockIn) !== (num(cur('Stock')) || 0)) stockIgnored++;
       if (!diffs.length) { sameCount++; return; }
@@ -127,6 +133,9 @@ function importProducts_(payload, secureUser, ss) {
       if (status !== 'เปิด' && status !== 'ปิด') return fail("สถานะต้องเป็น 'เปิด' หรือ 'ปิด'");
       const launch = importLaunchDate_(get('Launch Date'));
       if (launch === null) return fail('วันเปิดตัว (Launch Date) ไม่ถูกต้อง — ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01 (ถ้าใช้ Excel ให้ตั้งคอลัมน์เป็นข้อความก่อนพิมพ์)');
+      const sale = PRODUCT_SALE_COLS_.map(c => importLaunchDate_(get(c)));
+      if (sale.indexOf(null) > -1) return fail('วันขายไม่ถูกต้อง ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01');
+      if (sale[0] && sale[1] && sale[0] > sale[1]) return fail('วันสิ้นสุดขายต้องไม่ก่อนวันเริ่มขาย');
 
       let shared = sharedByModel[model];
       if (shared) {
@@ -150,7 +159,8 @@ function importProducts_(payload, secureUser, ss) {
       }
 
       const color = sanitizeSheetText_(get('Color'));
-      const rowObj = Object.assign({}, shared, { 'SKU': sku, 'Model': model, 'Color': color, 'Stock': Number(stockStr), 'Status': status, 'Product Name': sanitizeSheetText_(buildAutoProductName_(model, color)) });
+      const saleRow = sale[0] || sale[1] ? sale : PRODUCT_SALE_COLS_.map(c => storedLaunchDate_(shared[c])); // ไม่ระบุ = ตามรุ่นเดิม
+      const rowObj = Object.assign({}, shared, { 'SKU': sku, 'Model': model, 'Color': color, 'Stock': Number(stockStr), 'Status': status, [PRODUCT_SALE_COLS_[0]]: saleRow[0], [PRODUCT_SALE_COLS_[1]]: saleRow[1], 'Product Name': sanitizeSheetText_(buildAutoProductName_(model, color)) });
       const ownImage = sanitizeSheetText_(get('Image URL'));
       if (ownImage) rowObj['Image URL'] = ownImage; // รูปเฉพาะ SKU เหมือนฟอร์มเพิ่มสินค้า
       seenSku[sku] = true;
@@ -171,14 +181,14 @@ function importProducts_(payload, secureUser, ss) {
     }));
 
     if (!dryRun && edits.length > 0) {
-      writeImportEdits_(sheet, headers, edits, [PRODUCT_LAUNCH_COL_]);
+      writeImportEdits_(sheet, headers, edits, [PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_));
       clearTableCache_("Products");
       logAudit_(secureUser.Username, "IMPORT_PRODUCTS", "Updated " + edits.length + " SKU(s) from import: " + edits.slice(0, 10).map(e => cellText_(data[e.row - 1][skuIdx])).join(','));
     }
     if (!dryRun && outRows.length > 0) {
       const startRow = sheet.getLastRow() + 1;
       // SKU/Model เป็นข้อความเสมอ — ไม่ให้ Sheets ตีความรหัสตัวเลขยาวเป็นตัวเลข (ปัดเป็น 8.65E+13 / เสียความแม่นยำเกิน 15 หลัก)
-      [skuIdx, modelIdx, headers.indexOf(PRODUCT_LAUNCH_COL_)].forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
+      [skuIdx, modelIdx].concat([PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_).map(c => headers.indexOf(c))).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
       skuAsText_(sheet, outRows, startRow, headers.indexOf('SKU'));
       sheet.getRange(startRow, 1, outRows.length, headers.length).setValues(outRows);
       clearTableCache_("Products");

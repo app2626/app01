@@ -187,7 +187,8 @@ function checkoutLocked_(payload, secureUser, ss, after) {
     let priceIdx = headers.indexOf("Price");
     let catIdx = headers.indexOf("Category");
     const statusIdx = headers.indexOf("Status"), channelIdx = headers.indexOf("Channel");
-    const isOpenRow = row => statusIdx === -1 || cellText_(row[statusIdx]) === 'เปิด'; // เหมือนหน้าร้าน: ต้องเป็น "เปิด" เท่านั้น
+    const saleIdx = PRODUCT_SALE_COLS_.map(c => headers.indexOf(c)), saleOk = row => { const p = {}; PRODUCT_SALE_COLS_.forEach((c, k) => { p[c] = saleIdx[k] === -1 ? '' : row[saleIdx[k]]; }); return productSaleState_(p) === 'live'; };
+    const isOpenRow = row => (statusIdx === -1 || cellText_(row[statusIdx]) === 'เปิด') && saleOk(row); // เหมือนหน้าร้าน: ต้องเป็น "เปิด" เท่านั้น
     const priceChanges = [];
     
     // ตรวจสอบว่าชีต Orders มีคอลัมน์ Receipt No / Deposit / Pre Order No / Pickup Date / Campaign แล้วหรือยัง — ถ้ายังให้เพิ่มต่อท้ายอัตโนมัติ
@@ -632,7 +633,7 @@ function sendWebhookSummary_(payload, secureUser, ss) {
 
     const lowStock = [];
     products.forEach(p => {
-      if (!statusOn_(p.Status)) return;
+      if (!statusOn_(p.Status) || productSaleState_(p) !== 'live') return;
       if ((p.Category || '').toString().includes('ของแถม')) return;
       const st = parseInt(p.Stock || 0, 10) || 0;
       if (st <= lowThreshold) lowStock.push((p['Product Name'] || p.SKU) + ' (' + st + ')');
