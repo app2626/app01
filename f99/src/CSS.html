@@ -3819,4 +3819,20 @@ html.sf-site:not(.dark) .sf-pop-card, html.sf-site:not(.dark) .sf-pop-card:hover
   }
 }
 @keyframes sfReveal { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+
+/* ===== แถบนับถอยหลังบนมือถือ (2026-12-27): ป้ายกำกับอยู่เหนือตัวเลข เห็นครบ วัน/ชม./นาที/วิ ตั้งแต่จอกว้าง 320px ไม่ต้องเลื่อน ===== */
+@media (max-width: 640px) {
+  html.sf-site #posTimerBanner { justify-content: space-between; gap: 8px; padding: 8px 10px; }
+  html.sf-site #posTimerBanner > div:last-child { flex-direction: column; align-items: flex-end; gap: 3px; min-width: 0; overflow: visible; }
+  html.sf-site #posTimerBadge { margin: 0; font-size: 11px; line-height: 1.2; letter-spacing: 0; color: #cbd5e1 !important; }
+  html.sf-site .bnn-flash-emblem { padding: 6px 9px; gap: 5px; }
+  html.sf-site .bnn-flash-emblem span { letter-spacing: .03em; white-space: nowrap; }
+  html.sf-site .bnn-timer-box { min-width: 34px; padding: 3px 4px; }
+  html.sf-site .bnn-timer-box span + span { font-size: 10px; }
+}
+@media (max-width: 350px) {
+  html.sf-site .bnn-flash-emblem i { display: none; }
+  html.sf-site .bnn-flash-emblem { padding: 6px 7px; }
+  html.sf-site .bnn-timer-box { min-width: 30px; padding: 3px 2px; }
+}
 </style>

@@ -943,6 +943,18 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(await ev("document.querySelector('.sf-catchips .sf-chip.on').textContent.trim()==='แท็บเล็ต' && /แท็บเล็ต/.test(document.querySelector('.sf-h1').textContent)"), 'chip click did not apply category');
     await ev("window.app.pos.clearStoreFilters(false);true"); await sleep(250);
   });
+  await T('countdown strip fits phones from 320px in every state (nothing cut off, nothing to scroll)', async () => {
+    const day = 86400000, bad = [];
+    for (const w of [320, 360, 390]) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: 800, deviceScaleFactor: 2, mobile: true });
+      for (const [name, a, b] of [['count', -day, 35 * day], ['soon', day, 5 * day], ['ended', -5 * day, -day], ['long', -day, 400 * day]]) {
+        const r = JSON.parse(await ev(`(()=>{const s=window.app.globalData.settings,o=[s.ReserveStart,s.ReserveEnd],n=Date.now();s.ReserveStart=new Date(n+(${a})).toISOString();s.ReserveEnd=new Date(n+(${b})).toISOString();window.app.pos.startCountdown();const e=document.getElementById('posTimerBanner'),B=e.getBoundingClientRect();const out=[...e.querySelectorAll('.bnn-flash-emblem,#posTimerBadge,#posTimerCountdownDisplay *')].filter(x=>{const q=x.getBoundingClientRect();return q.width&&(q.left<B.left||q.right>B.right+.5||q.top<B.top||q.bottom>B.bottom+.5)}).length;const em=e.querySelector('.bnn-flash-emblem').getBoundingClientRect(),d=document.getElementById('posTimerCountdownDisplay').getBoundingClientRect();const res={out,over:e.scrollWidth-e.clientWidth,hit:em.right>d.left,boxes:e.querySelectorAll('.bnn-timer-box').length};s.ReserveStart=o[0];s.ReserveEnd=o[1];return JSON.stringify(res)})()`));
+        if (r.out || r.over > 0 || r.hit || r.boxes !== (name === 'count' ? 4 : 0)) bad.push(w + ' ' + name + ' ' + JSON.stringify(r));
+      }
+    }
+    await ev("window.app.pos.startCountdown();true"); await send('Emulation.clearDeviceMetricsOverride'); await sleep(300);
+    eq(bad, []);
+  });
   await T('sticky header: stays pinned at top while the page scrolls (desktop) and compacts', async () => {
     await ev("window.scrollTo({top:0,behavior:'instant'});true"); await sleep(200);
     const r0 = JSON.parse(await ev("JSON.stringify({top:document.getElementById('posStoreHeader').getBoundingClientRect().top,stuck:document.getElementById('posStoreHeader').classList.contains('is-stuck')})"));
