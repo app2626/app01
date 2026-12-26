@@ -1793,12 +1793,6 @@
   html.sf-site .sf-pager .sf-pg.on { background: var(--pm-btn); border-color: var(--pm-btn); color: var(--pm-btn-fg); font-weight: 600; }
 
   /* ---------- แถบบริการของร้าน ---------- */
-  .pm-trust { list-style: none; margin: 16px 0 0; padding: 28px 0 8px; border-top: 1px solid var(--pm-line, #e8e9ed); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 20px; }
-  @media (min-width: 1024px) { .pm-trust { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; padding-top: 36px; } }
-  .pm-trust li { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-  .pm-trust i { font-size: 18px; color: var(--pm-ink, #111318); margin-top: 2px; width: 22px; text-align: center; flex-shrink: 0; }
-  .pm-trust strong { display: block; font-size: 13.5px; font-weight: 600; color: var(--pm-ink, #111318); }
-  .pm-trust span { display: block; font-size: 12px; line-height: 1.5; color: var(--pm-mute, #868c98); margin-top: 2px; }
 
   /* ---------- หน้าต่างเลือกช่องทาง/สาขา ---------- */
   .pm-gate-ico { width: 56px; height: 56px; border-radius: 18px; margin: 0 auto 16px; display: flex; align-items: center; justify-content: center; font-size: 20px; background: var(--pm-well, #f5f5f7); color: var(--pm-ink, #111318); }
@@ -1957,10 +1951,6 @@
   html.sf-site .pos-storefront .pm-wish:hover { color: #E11D48; }
 
   /* แถบบริการท้ายหน้า: ไอคอนวงกลมสีต่างกัน */
-  .pm-trust li { transition: transform .25s var(--ease-out); animation: pmRise .55s var(--ease-out) both; }
-  .pm-trust li:nth-child(2) { animation-delay: 80ms; } .pm-trust li:nth-child(3) { animation-delay: 160ms; } .pm-trust li:nth-child(4) { animation-delay: 240ms; }
-  .pm-trust li:hover { transform: translateY(-4px); }
-  .pm-trust i { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #0f2a43; margin-top: 0; background: var(--pm-well, #f5f5f7); }
   .pm-gate-ico { background: var(--pm-grad); color: #fff; }
   .pm-eyebrow { background: var(--pm-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; font-weight: 700; }
 
@@ -2019,8 +2009,6 @@
   html.sf-site .bnn-flash-emblem { position: relative; overflow: hidden; }
 
   /* ไอคอนในแถบบริการลอยเบาๆ สลับจังหวะ */
-  .pm-trust i { animation: pmFloat 4s ease-in-out infinite; }
-  .pm-trust li:nth-child(2) i { animation-delay: .5s; } .pm-trust li:nth-child(3) i { animation-delay: 1s; } .pm-trust li:nth-child(4) i { animation-delay: 1.5s; }
 
   /* แถบแบรนด์ (pos.renderBrandStrip): ชิปกลมเลื่อนแนวนอน, ไอคอนตัวอักษรแรกไล่สีตามชื่อแบรนด์ (--h = เฉดสี) */
   .sf-brand-row { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x proximity; }
@@ -2477,8 +2465,6 @@
   }
 
   /* ---------- แถบบริการท้ายหน้า / footer: นิ่ง ---------- */
-  .pm-trust i { animation: none; }
-  .pm-trust li:hover { transform: none; }
   html.sf-site .pf-links button:hover { transform: none; }
 
   /* ---------- แถบเปรียบเทียบ: มือถือย่อเหลือ จำนวน + ปุ่มเปิดตาราง + ล้าง (ไม่บังสินค้า) ---------- */
