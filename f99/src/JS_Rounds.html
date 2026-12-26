@@ -1,6 +1,6 @@
 <script>
 // หน้า "รอบจอง" (#rounds, Admin เท่านั้น) — เปิดจองทีละรอบ; กติกาทั้งหมดตรวจซ้ำที่ server (Rounds.js)
-// รอบที่ใช้อยู่ แก้ได้เฉพาะชื่อ วัน และข้อความ (สินค้า/ของแถม/เป้า แก้ที่หน้าของเรื่องนั้น); รอบที่จบแล้วดูและคัดลอกได้อย่างเดียว
+// รอบที่ใช้อยู่ แก้ได้เฉพาะชื่อ วัน และข้อความ (สินค้า/ของแถม/เป้า แก้ที่หน้าของเรื่องนั้น); รอบที่จบแล้วกลับไปใช้ต่อหรือคัดลอกได้ (แก้ตรงๆ ไม่ได้)
 // ปุ่มและช่องติ๊กส่งเฉพาะเลขลำดับ ไม่มีข้อความจากชีตใน onclick
 window.app.rounds = {
   list: [], liveTargets: [], products: [], gifts: [], models: [], form: null, dirty: false, seq: 0,
@@ -50,6 +50,7 @@ window.app.rounds = {
       }
       let acts = '';
       if (r.state === 'next' || r.state === 'due') acts += self.btn('ใช้รอบนี้ทันที', 'fa-play', 'start(' + i + ')');
+      if (r.state === 'past') acts += self.btn('กลับไปใช้รอบนี้', 'fa-rotate-left', 'reopen(' + i + ')');
       if (cur || up) acts += self.btn('แก้ไข', 'fa-pen', 'edit(' + i + ')');
       acts += self.btn('คัดลอก', 'fa-copy', 'copy(' + i + ')');
       if (up) acts += self.btn('ลบ', 'fa-trash', 'remove(' + i + ')', 'cms-btn-red');
@@ -205,19 +206,40 @@ window.app.rounds = {
     } catch (e) { window.app.hideLoading(); done(); window.app.alertError('บันทึกรอบจองไม่สำเร็จ', e.message); }
   },
 
-  act: async function(action, id, title, name) {
+  act: async function(action, id, title, name, more) {
     window.app.showLoading();
     try {
-      const res = await window.app.api(action, { id: id });
+      const res = await window.app.api(action, Object.assign({ id: id }, more || {}));
       if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'ทำรายการไม่สำเร็จ');
       await window.app.refreshGlobalData(); await this.load(); window.app.hideLoading();
       Swal.fire({ icon: 'success', title: title, text: name, timer: 2000, showConfirmButton: false });
     } catch (e) { window.app.hideLoading(); window.app.alertError('ทำรายการไม่สำเร็จ', e.message); }
   },
+  // เกิดอะไรกับรอบที่กำลังถูกสลับออก
+  leaving: function(cur) {
+    const n = '"' + (cur.name || 'รอบปัจจุบัน') + '" ';
+    return n + (cur.state === 'waiting' ? 'ยังไม่ทันเปิด จะกลับไปรอที่รอบถัดไปตามวันเดิม' : (cur.state === 'ended' ? 'จะย้ายไปอยู่ในรอบที่จบแล้ว' : 'จะปิดรับจองทันที กลับมาใช้ได้ภายหลังจากรายการรอบที่จบแล้ว'));
+  },
+  // กลับไปใช้รอบที่จบแล้ว: ต้องตั้งวันปิดรับจองใหม่ เพราะวันเดิมถูกตัดตอนสลับออก
+  reopen: async function(i) {
+    const r = this.list[i], cur = this.list.find(x => this.isCur(x)), now = Date.now(), ms = x => new Date(x.start).getTime();
+    const wait = this.list.filter(x => ['next', 'waiting'].indexOf(x.state) > -1 && ms(x) > now).sort((a, b) => ms(a) - ms(b))[0];
+    const def = cur && cur.state === 'live' ? cur.end : (wait ? wait.start : '');
+    const lines = ['"' + r.name + '" จะเปิดรับจองต่อทันที', 'สินค้า ของแถม และเป้าจะกลับเป็นแบบตอนที่รอบนี้ปิด สต็อกและใบจองไม่เปลี่ยน'];
+    if (cur) lines.push(this.leaving(cur));
+    const c = await Swal.fire({ icon: 'warning', title: 'กลับไปใช้ ' + window.app.esc(r.name) + '?', html: '<ul class="rd-warn">' + lines.map(x => '<li>' + window.app.esc(x) + '</li>').join('') + '</ul><div class="rd-reopen"><label for="rdReEnd">ปิดรับจองวันที่</label><input type="datetime-local" id="rdReEnd" class="cms-in" value="' + window.app.esc(String(def).slice(0, 16)) + '"></div>',
+      showCancelButton: true, confirmButtonText: 'กลับไปใช้รอบนี้', cancelButtonText: 'ยกเลิก',
+      preConfirm: () => {
+        const v = document.getElementById('rdReEnd').value;
+        if (!v || new Date(v).getTime() <= Date.now()) { Swal.showValidationMessage('ใส่วันปิดรับจองที่เป็นเวลาในอนาคต'); return false; }
+        return v;
+      } });
+    if (c.isConfirmed) return this.act('ROUND_START', r.id, 'กลับมาใช้รอบเดิมแล้ว', r.name, { end: c.value });
+  },
   start: async function(i) {
     const r = this.list[i], cur = this.list.find(x => this.isCur(x)), future = new Date(r.start) > new Date();
     const lines = [];
-    if (cur && cur.state !== 'ended') lines.push('"' + (cur.name || 'รอบปัจจุบัน') + '" จะปิดรับจองทันที และเปิดกลับมาไม่ได้');
+    if (cur) lines.push(this.leaving(cur));
     lines.push('สินค้า ของแถม และเป้าจะเปลี่ยนตาม "' + r.name + '"');
     if (future) lines.push('หน้าร้านจะยังไม่รับจองจนถึง ' + window.app.roundTime(r.start) + ' ถ้าต้องการรับจองเลย ให้แก้วันเริ่มก่อน');
     const c = await Swal.fire({ icon: 'warning', title: 'ใช้ ' + window.app.esc(r.name) + ' ทันที?', html: '<ul class="rd-warn">' + lines.map(x => '<li>' + window.app.esc(x) + '</li>').join('') + '</ul>', showCancelButton: true, confirmButtonText: 'ใช้รอบนี้', cancelButtonText: 'ยกเลิก' });

@@ -1932,6 +1932,13 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       ok(/ปิดรับจองทันที/.test(await ev("Swal.getHtmlContainer().textContent"))); await ev("Swal.clickConfirm();true"); await sleep(2500); await closeSwal(); await sleep(300);
       eq(await states(), '["waiting","past"]'); eq(kv().CampaignName, 'Galaxy S27');
       const ph = sheets.Products.rows[0], open = sheets.Products.rows.slice(1).filter(r => r[ph.indexOf('Status')] === 'เปิด').map(r => r[ph.indexOf('SKU')]); ok(open.length && open.every(s => /^T3-/.test(s)), open.join());
+      // สลับกลับ: รอบเดิมเปิดต่อ รอบที่ยังไม่ทันเปิดกลับไปรอคิว แล้วสลับไปใหม่ได้อีก
+      eq(await ev("document.querySelector('.rd-item[data-state=past] button').textContent.trim()"), 'กลับไปใช้รอบนี้'); await ev("document.querySelector('.rd-item[data-state=past] button').click();true"); await sleep(700);
+      eq(await ev("document.getElementById('rdReEnd').value"), await ev("window.app.rounds.list.find(r=>r.state==='waiting').start.slice(0,16)")); ok(/กลับไปรอที่รอบถัดไป/.test(await ev("Swal.getHtmlContainer().textContent"))); await shot('admin-round-reopen');
+      await ev("document.getElementById('rdReEnd').value='';Swal.clickConfirm();true"); await sleep(400); ok(/อนาคต/.test(await ev("Swal.getValidationMessage().textContent")));
+      await ev("document.getElementById('rdReEnd').value='" + at(48) + "';Swal.clickConfirm();true"); await sleep(2500); await closeSwal(); await sleep(300);
+      eq(await states(), '["live","next"]'); eq([kv().CampaignName, kv().ReserveEnd], ['รอบเดิม', at(48)]);
+      await ev("document.querySelector('.rd-item[data-state=next] button').click();true"); await sleep(700); await ev("Swal.clickConfirm();true"); await sleep(2500); await closeSwal(); await sleep(300); eq(await states(), '["waiting","past"]');
       // รายงานย้อนหลัง: ใบเก่าที่ไม่มีชื่อรอบ นับเข้ารอบเดิมตามเวลา และใช้เป้าของรอบนั้น
       await ev("window.location.hash='#target';true"); await sleep(2200);
       const rows = () => ev("[...document.querySelectorAll('#targetTableBody tr')][0].innerText.replace(/\\s+/g,' ')");

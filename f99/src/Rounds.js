@@ -2,6 +2,7 @@
 // รอบปัจจุบัน = Settings.CurrentRoundId; วัน/ชื่อ/ข้อความของรอบนั้นอยู่ใน Settings ด้วย (ReserveStart ฯลฯ) ส่วนอื่นของระบบจึงอ่านที่เดิม
 // ถึงเวลาเริ่มของรอบถัดไป: applyDueRound_ สลับให้ตอนมีคนเปิดเว็บหรือกดจอง (ไม่ใช้ trigger) — แตะเฉพาะสถานะเปิด/ปิด, เป้า และ Settings
 // Products / Gift Rules เก็บ {open:[รหัส], close:[รหัส]}; ว่าง = คงตามเดิม; รหัสที่ไม่อยู่ในรายการ (เพิ่มทีหลัง) ไม่ถูกแตะ
+// กลับไปใช้รอบที่จบแล้วได้ (ROUND_START + end): เปิดต่อจนถึงวันปิดใหม่ ด้วยสินค้า/ของแถม/เป้าที่เก็บไว้ตอนปิด; รอบที่ใช้แล้วแต่ยังไม่ถึงเวลาเริ่มและไม่มีใบจอง ถูกสลับออก = กลับไปรอคิวตามวันเดิม
 // Targets เก็บ [[ชื่อ, จำนวน]]; ว่าง = ใช้เป้าเดิมต่อ — ตอนปิดรอบ ระบบเก็บสินค้า/ของแถม/เป้าที่ใช้จริงไว้ในแถวของรอบนั้น
 var ROUND_NEXT_KEY_ = 'ROUND_NEXT_V1'; // แคชเวลาเริ่ม (ms) ของรอบถัดไป; '0' = ไม่มี
 var ROUND_SETTING_KEYS_ = ['ReserveStart', 'ReserveEnd', 'CampaignName', 'FlashCampaignTitle'];
@@ -128,9 +129,11 @@ function writeTargets_(ss, list) {
     row[c.n] = sanitizeSheetText_(t[0]); row[c.q] = t[1];
     return row;
   });
-  growSheet_(sheet, rows.length + 1);
-  sheet.getRange(2, c.n + 1, rows.length, 1).setNumberFormat('@');
-  sheet.getRange(2, 1, rows.length, w).setValues(rows);
+  if (rows.length) {
+    growSheet_(sheet, rows.length + 1);
+    sheet.getRange(2, c.n + 1, rows.length, 1).setNumberFormat('@');
+    sheet.getRange(2, 1, rows.length, w).setValues(rows);
+  }
   if (data.length > rows.length + 1) sheet.getRange(rows.length + 2, 1, data.length - rows.length - 1, w).clearContent();
 }
 
@@ -144,11 +147,32 @@ function writeRoundSettings_(ss, r) {
 
 function forgetNextRound_() { try { CacheService.getScriptCache().remove(ROUND_NEXT_KEY_); } catch (e) {} }
 
-// เรียกใต้ lock เท่านั้น
-function applyRound_(ss, rounds, r, user) {
+function roundHasOrders_(ss, name) {
+  const os = ss.getSheetByName('Orders');
+  if (!os || os.getLastRow() < 2) return false;
+  const od = os.getDataRange().getDisplayValues(), ci = od[0].map(cellText_).indexOf('Campaign');
+  return ci > -1 && od.slice(1).some(o => cellText_(o[ci]) === name);
+}
+
+// รอบปัจจุบันที่ยังไม่เคยเปิดรับจองจริง: ยังไม่ถึงเวลาเริ่ม และไม่มีใบจองชื่อรอบนี้
+function roundUnopened_(ss, r, now) { return roundMs_(r.start) > now && !roundHasOrders_(ss, r.name); }
+
+// เรียกใต้ lock เท่านั้น; reopenEnd = วันปิดรับจองใหม่ของรอบที่จบแล้วและกำลังกลับมาใช้
+function applyRound_(ss, rounds, r, user, reopenEnd) {
   const now = new Date(), nowMs = now.getTime(), curId = cellText_(getKeyValueSettings_(ss).CurrentRoundId);
   const old = rounds.find(x => x.id === curId && x.id !== r.id);
-  if (old && !old.closedAt) {
+  if (reopenEnd) { r.end = reopenEnd; r.closedAt = ''; r.targets = r.targets || []; }
+  if (old && !old.closedAt && roundUnopened_(ss, old, nowMs)) {
+    // ยังไม่ทันเปิด: กลับไปรอคิวตามวันเดิม — เก็บสิ่งที่แก้ไว้ระหว่างนี้ ส่วนที่ไม่ได้แก้คงเป็น "ใช้ของเดิม"
+    const sort = p => p && { open: p.open.slice().sort(), close: p.close.slice().sort() };
+    const keep = (own, cur, next, norm) => own || (next && JSON.stringify(norm(cur)) !== JSON.stringify(norm(next))) ? cur : null;
+    old.products = keep(old.products, statusPick_(ss, 'Products'), r.products, sort);
+    old.gifts = keep(old.gifts, statusPick_(ss, 'GiftMappings'), r.gifts, sort);
+    old.targets = keep(old.targets, readTargets_(ss), r.targets, x => x);
+    if (old.targets && !old.targets.length) old.targets = null;
+    old.appliedAt = '';
+    writeRound_(ss, old);
+  } else if (old && !old.closedAt) {
     // เก็บสิ่งที่รอบเดิมใช้จริงก่อนเปลี่ยน (ใช้ในรายงานย้อนหลังและการคัดลอกรอบ)
     old.products = statusPick_(ss, 'Products'); old.gifts = statusPick_(ss, 'GiftMappings'); old.targets = readTargets_(ss);
     if (!old.targets.length) old.targets = null;
@@ -163,10 +187,11 @@ function applyRound_(ss, rounds, r, user) {
   if (r.targets) writeTargets_(ss, r.targets);
   writeRoundSettings_(ss, r);
   r.appliedAt = nowText_();
+  if (r.targets && !r.targets.length) r.targets = null;
   writeRound_(ss, r);
   forgetNextRound_(); invalidateDashboardCache_();
   try { CacheService.getScriptCache().remove(POPULAR_CACHE_KEY_); } catch (e) {}
-  logAudit_(user, 'ROUND_START', 'Round ' + r.name + ' (' + r.start + ' - ' + r.end + '): products changed ' + p + ', gift rules changed ' + g + (r.targets ? ', targets ' + r.targets.length : ''));
+  logAudit_(user, 'ROUND_START', 'Round ' + r.name + ' (' + r.start + ' - ' + r.end + '): products changed ' + p + ', gift rules changed ' + g + (r.targets ? ', targets ' + r.targets.length : '') + (reopenEnd ? ', reopened' : ''));
 }
 
 // สลับรอบถ้าถึงเวลา; locked = ผู้เรียกถือ lock อยู่แล้ว (ตอนจอง) — ผิดพลาดต้องไม่ทำให้หน้าเว็บโหลดไม่ได้
@@ -263,24 +288,19 @@ function saveRound_(payload, secureUser, ss) {
     const curId = cellText_(getKeyValueSettings_(ss).CurrentRoundId);
     if (first && rounds.some(x => x.id === curId)) throw new Error('ข้อมูลรอบเปลี่ยนไปแล้ว กรุณารีเฟรชหน้า');
     const isCur = first || (!!r && r.id === curId);
-    if (r && !isCur && r.appliedAt) throw new Error('รอบที่จบไปแล้วแก้ไขไม่ได้ ใช้ปุ่มคัดลอกเพื่อสร้างรอบใหม่');
+    if (r && !isCur && r.appliedAt) throw new Error('รอบที่จบไปแล้วแก้ไขไม่ได้ กดกลับไปใช้รอบนี้ก่อน หรือคัดลอกเป็นรอบใหม่');
     if (!isCur && roundMs_(end) <= now) throw new Error('วันสิ้นสุดของรอบใหม่ต้องเป็นเวลาในอนาคต');
 
+    // รอบปัจจุบันที่กลับมาใช้ใหม่ กินเวลาคร่อมรอบที่เคยแทรกอยู่ได้ (ใบจองแยกด้วยชื่อรอบ)
     // ตรวจกับรอบอื่นทั้งหมดก่อนเขียน (รวมช่วงจองเดิมที่กำลังจะกลายเป็นรอบแรก)
     const st = getKeyValueSettings_(ss);
     const others = rounds.filter(x => x !== r).map(x => ({ name: x.name, start: x.start, end: x.end, state: roundState_(x, curId, now) }));
     if (!first && !rounds.some(x => x.id === curId) && st.ReserveStart && st.ReserveEnd) others.push({ name: cellText_(st.CampaignName).replace(/^'/, '') || 'รอบเดิม', start: st.ReserveStart, end: st.ReserveEnd, state: 'live' });
     if (others.some(x => x.name.toLowerCase() === name.toLowerCase())) throw new Error('มีรอบชื่อ ' + name + ' อยู่แล้ว กรุณาใช้ชื่ออื่น');
-    const hit = others.find(x => x.state !== 'missed' && roundMs_(start) < roundMs_(x.end) && roundMs_(x.start) < roundMs_(end));
+    const hit = others.find(x => x.state !== 'missed' && !(isCur && x.state === 'past') && roundMs_(start) < roundMs_(x.end) && roundMs_(x.start) < roundMs_(end));
     if (hit) throw new Error('วันจองทับกับรอบ "' + hit.name + '" (' + hit.start.replace('T', ' ') + ' ถึง ' + hit.end.replace('T', ' ') + ') เปิดจองได้ทีละรอบ กรุณาปรับวันก่อน');
 
-    if (isCur && r && r.name !== name) {
-      const os = ss.getSheetByName('Orders');
-      if (os && os.getLastRow() > 1) {
-        const od = os.getDataRange().getDisplayValues(), ci = od[0].map(cellText_).indexOf('Campaign');
-        if (ci > -1 && od.slice(1).some(o => cellText_(o[ci]) === r.name)) throw new Error('เปลี่ยนชื่อรอบไม่ได้ เพราะมีใบจองที่บันทึกชื่อ ' + r.name + ' แล้ว');
-      }
-    }
+    if (isCur && r && r.name !== name && roundHasOrders_(ss, r.name)) throw new Error('เปลี่ยนชื่อรอบไม่ได้ เพราะมีใบจองที่บันทึกชื่อ ' + r.name + ' แล้ว');
 
     if (!first) adoptCurrentRound_(ss, rounds, secureUser.Username);
     const isNew = !r;
@@ -309,9 +329,15 @@ function startRound_(payload, secureUser, ss) {
   try {
     const rounds = readRounds_(ss), r = rounds.find(x => x.id === cellText_(payload && payload.id));
     if (!r) throw new Error('ไม่พบรอบนี้แล้ว กรุณารีเฟรชหน้า');
-    const state = roundState_(r, cellText_(getKeyValueSettings_(ss).CurrentRoundId), Date.now());
-    if (state !== 'next' && state !== 'due') throw new Error(state === 'missed' ? 'รอบนี้เลยวันสิ้นสุดแล้ว กรุณาแก้วันก่อน' : 'รอบนี้ถูกใช้ไปแล้ว');
-    applyRound_(ss, rounds, r, secureUser.Username);
+    const now = Date.now(), curId = cellText_(getKeyValueSettings_(ss).CurrentRoundId), state = roundState_(r, curId, now);
+    let end = '';
+    if (state === 'past') {
+      end = validateSettingValue_('ReserveEnd', cellText_(payload.end));
+      if (roundMs_(end) <= now) throw new Error('วันปิดรับจองต้องเป็นเวลาในอนาคต');
+      const hit = rounds.find(x => x !== r && (['next', 'due'].indexOf(roundState_(x, curId, now)) > -1 || (x.id === curId && roundUnopened_(ss, x, now))) && roundMs_(x.end) > now && roundMs_(x.start) < roundMs_(end));
+      if (hit) throw new Error('วันจองทับกับรอบ "' + hit.name + '" (' + hit.start.replace('T', ' ') + ' ถึง ' + hit.end.replace('T', ' ') + ') กรุณาเลือกวันปิดรับจองไม่เกินวันเริ่มของรอบนั้น');
+    } else if (state !== 'next' && state !== 'due') throw new Error(state === 'missed' ? 'รอบนี้เลยวันสิ้นสุดแล้ว กรุณาแก้วันก่อน' : 'รอบนี้ใช้อยู่แล้ว');
+    applyRound_(ss, rounds, r, secureUser.Username, end);
     return { status: 'success' };
   } finally {
     lock.releaseLock();

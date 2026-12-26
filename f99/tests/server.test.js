@@ -1664,6 +1664,27 @@ t('rounds: auto off waits for the button; starting early closes the running roun
   eq(kvOf(s.g).CampaignName, 'Z9'); s.g.cache.remove('ROUND_NEXT_V1'); s.good('GET_ALL_DATA'); eq(kvOf(s.g).CampaignName, 'Z10');
   s.good('ROUND_SAVE', { name: 'Z11', start: s.at(100), end: s.at(120) }); s.good('ROUND_DELETE', { id: s.list().find(r => r.name === 'Z11').id }); eq(s.list().length, 3);
 });
+t('rounds: switching back - a round switched in too early waits again on its own dates, the old one reopens with its own products and targets', () => {
+  const s = roundShop(); s.win(s.at(-48), s.at(40)); const skus = s.col('Products', 'SKU'), by = n => s.list().find(r => r.name === n), tg = () => s.g.sheets.Target.rows.slice(1).filter(r => r[0]).map(r => [r[0], Number(r[1])]);
+  s.good('ROUND_SAVE', { name: 'S27', start: s.at(50), end: s.at(90), products: { open: [skus[0]], close: skus.slice(1) }, targets: [['BKK', 5]] });
+  const before = s.status('Products'), from = by('รอบเดิม').start, back = (e, re) => { const r = s.call('ROUND_START', { id: by('รอบเดิม').id, end: e }); if (re) ok(r.status === 'error' && re.test(r.message), JSON.stringify(r)); else eq(r.status, 'success', r.message); };
+  s.good('ROUND_START', { id: by('S27').id }); eq([by('S27').state, by('รอบเดิม').state], ['waiting', 'past']); eq(s.status('Products')[skus[1]], 'ปิด');
+  back('', /ห้ามเว้นว่าง/); back(s.at(-1), /อนาคต/); back('x', /รูปแบบ/); back(s.at(60), /ทับกับรอบ "S27"/); eq(kvOf(s.g).CampaignName, 'S27', 'refused = nothing changed');
+  back(s.at(45)); eq([by('รอบเดิม').state, by('รอบเดิม').start, by('รอบเดิม').end, by('รอบเดิม').closedAt], ['live', from, s.at(45), '']);
+  eq(s.status('Products'), before); eq(tg(), [['ALL BRANCHES', 10]]); eq([kvOf(s.g).CampaignName, kvOf(s.g).ReserveEnd], ['รอบเดิม', s.at(45)]);
+  const w = by('S27'); eq([w.state, w.start, w.end, w.appliedAt, w.targets, w.products.open], ['next', s.at(50), s.at(90), '', [['BKK', 5]], [skus[0]]]); eq(s.good('GET_ALL_DATA').nextRound.name, 'S27');
+  // ถึงเวลาจริง: S27 เปิดเอง แล้วสลับไปกลับระหว่างสองรอบที่เปิดแล้วได้
+  s.shift('S27', s.at(-1), s.at(90)); s.shift('รอบเดิม', from, s.at(-1)); s.good('GET_ALL_DATA'); eq(by('S27').state, 'live');
+  back(s.at(30)); eq([by('รอบเดิม').state, by('S27').state], ['live', 'past']); s.good('ROUND_SAVE', { id: by('รอบเดิม').id, name: 'รอบเดิม', start: from, end: s.at(35) });
+  s.good('ROUND_START', { id: by('S27').id, end: s.at(80) }); eq([by('รอบเดิม').state, by('S27').state], ['past', 'live']); eq(tg(), [['BKK', 5]]); ok(/รอบนี้ใช้อยู่แล้ว/.test(s.call('ROUND_START', { id: by('S27').id, end: s.at(80) }).message));
+});
+t('rounds: a waiting round keeps what was edited meanwhile, "use what is open" stays as it is, and one with bookings is never put back in the queue', () => {
+  const s = roundShop(); s.win(s.at(-48), s.at(40)); const by = n => s.list().find(r => r.name === n), go = () => s.good('ROUND_START', { id: by('S27').id }), back = () => s.good('ROUND_START', { id: by('รอบเดิม').id, end: s.at(45) });
+  s.good('ROUND_SAVE', { name: 'S27', start: s.at(50), end: s.at(90) });
+  go(); back(); eq([by('S27').products, by('S27').gifts, by('S27').targets], [null, null, null]);
+  go(); const h = s.g.sheets.Products.rows[0], row = s.g.sheets.Products.rows[1]; row[h.indexOf('Status')] = 'ปิด'; back(); ok(by('S27').products.close.includes(row[0])); eq(s.status('Products')[row[0]], 'เปิด');
+  go(); const oh = s.g.sheets.Orders.rows[0], o = oh.map(() => ''); o[oh.indexOf('OrderID')] = 'X-1'; o[oh.indexOf('Campaign')] = 'S27'; s.g.sheets.Orders.rows.push(o); back(); eq(by('S27').state, 'past');
+});
 
 // ----- วันเริ่ม/สิ้นสุดขายของสินค้า -----
 const saleDay = d => ctx.Utilities.formatDate(new Date(Date.now() + d * 86400000), 'GMT+7', 'yyyy-MM-dd');
