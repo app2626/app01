@@ -3770,4 +3770,53 @@ html.dark .sale-warn { color: #fbbf24 !important; }
 .sale-open { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; cursor: pointer; }
 .sale-open input { margin-top: 4px; }
 @media (max-width: 480px) { .sale-two { grid-template-columns: 1fr; } }
+
+/* ===== COLOUR 1 (2026-12-27): เติมสีหน้าร้าน — พื้นรูปตามสีเครื่อง / รุ่นเด่น / แถบพื้นสลับสี / ขยับเล็กน้อย ===== */
+/* 1) พื้นรูปบนการ์ดตามสีเครื่อง (--tint จาก pos.tintOf) — --blend ดู pos.tintStyle_ */
+html.sf-site:not(.dark) .pos-storefront .pm-media { background: var(--tint, var(--pm-well)); isolation: isolate; }
+html.sf-site:not(.dark) .pos-storefront .pm-card:hover .pm-media { background: var(--tint, var(--pm-well-2)); }
+html.sf-site:not(.dark) .pos-storefront .pm-media > img, html.sf-site:not(.dark) .ft-card > img { mix-blend-mode: var(--blend, multiply); border-radius: 8px; }
+/* 2) รุ่นเด่น */
+html.sf-site #posFeatured { margin: 12px 0 36px; }
+.ft-row { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ft-row.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ft-card { position: relative; display: flex; align-items: center; min-height: 236px; padding: 24px 0 24px 24px; border-radius: 12px; overflow: hidden; text-align: left; background: var(--tint); isolation: isolate; }
+.ft-txt { position: relative; z-index: 1; flex: 0 0 47%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ft-name { font-size: 21px; font-weight: 700; line-height: 1.25; color: #0f2a43; }
+.ft-price { font-size: 13.5px; color: #334155; }
+.ft-price b { display: block; font-size: 19px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+.ft-dots { display: flex; gap: 6px; }
+.ft-dots i { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(15, 42, 67, .2); }
+.ft-go { margin-top: 4px; padding: 9px 18px; border-radius: 8px; background: #0f2a43; color: #ffffff; font-size: 13.5px; font-weight: 600; transition: background .15s; }
+.ft-card:hover .ft-go { background: #1c4468; }
+.ft-card > img { flex: 1 1 0; min-width: 0; height: 188px; padding-right: 14px; object-fit: contain; transition: transform .35s ease-out; }
+html.dark .ft-card { background: #1e293b; }
+html.dark .ft-name, html.dark .ft-price b { color: #f1f5f9; }
+html.dark .ft-price { color: #cbd5e1; }
+html.dark .ft-go { background: #f1f5f9; color: #0f172a; }
+@media (max-width: 1023px) {
+  .ft-row, .ft-row.n2 { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .ft-row::-webkit-scrollbar { display: none; }
+  .ft-card { flex: 0 0 min(84%, 360px); min-height: 196px; padding: 18px 0 18px 18px; scroll-snap-align: start; }
+  .ft-card > img { height: 156px; }
+  .ft-name { font-size: 18px; }
+  html.sf-site #posFeatured { margin: 8px 0 28px; }
+}
+/* 3) แถบพื้นสีเต็มความกว้าง: ยอดนิยม = ฟ้าอ่อน, คูปอง = ครีม */
+/* กล่องที่ครอบต้องไม่ตัดขอบ แถบสีจึงยาวเต็มจอ (จอคอม) */
+html.sf-site :has(> #posPopular), html.sf-site #page-content .pos-shell-card { overflow: visible; }
+html.sf-site #posPopular:not(.hidden), html.sf-site #posVoucherStripWrap:not(:empty) { position: relative; z-index: 0; padding: 28px 0 22px; }
+html.sf-site #posPopular::before, html.sf-site #posVoucherStripWrap:not(:empty)::before { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: -100vmax; right: -100vmax; background: #edf4fc; }
+html.sf-site #posVoucherStripWrap:not(:empty)::before { background: #fdf5e8; }
+html.sf-site.dark #posPopular::before, html.sf-site.dark #posVoucherStripWrap:not(:empty)::before { background: rgba(255, 255, 255, .04); }
+html.sf-site:not(.dark) .sf-pop-card, html.sf-site:not(.dark) .sf-pop-card:hover { background: #ffffff; }
+/* 4) ขยับเล็กน้อย: รูปขยายเมื่อชี้ + แต่ละช่วงค่อยๆ ขึ้นมาตอนเลื่อนถึง (CSS ล้วน เบราว์เซอร์ที่ไม่รองรับเห็นปกติ) */
+@media (prefers-reduced-motion: no-preference) {
+  html.sf-site .pos-storefront .pm-media > img { transition: transform .35s ease-out; }
+  html.sf-site .pos-storefront .pm-card:hover .pm-media > img, .ft-card:hover > img { transform: scale(1.06); }
+  @supports (animation-timeline: view()) {
+    html.sf-site :is(#posVoucherStripWrap, #posNews, #posRecentlyViewed) > * { animation: sfReveal linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  }
+}
+@keyframes sfReveal { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 </style>

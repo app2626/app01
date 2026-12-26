@@ -1268,7 +1268,7 @@ window.app.pos = {
       this.storePage = 1; // ทุกครั้งที่ตัวกรอง/คำค้นเปลี่ยน กลับหน้า 1 (การเปลี่ยนหน้าเรียก renderProducts ตรง ไม่ผ่าน filter)
       this.renderProducts(list);
       this.syncUrl();
-      this.renderPopularShelf();
+      this.renderFeatured(); this.renderPopularShelf();
       this.renderBrandStrip(); this.renderNewsShelf();
     },
     // 6B — มี filter storefront ตัวใดตัวหนึ่ง active อยู่ไหม (ใช้โชว์ปุ่มล้างตัวกรอง + เลือก empty state)
@@ -1532,7 +1532,7 @@ window.app.pos = {
       this.storePage = n;
       this.renderProducts(this.lastList);
       this.syncUrl();
-      this.renderPopularShelf();
+      this.renderFeatured(); this.renderPopularShelf();
       this.renderBrandStrip(); this.renderNewsShelf();
       const row = document.getElementById('productGrid');
       if (row) { row.scrollTop = 0; if (row.scrollIntoView && window.innerWidth < 1024) row.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
@@ -2053,6 +2053,64 @@ window.app.pos = {
       for (let i = 0; i < table.length; i++) { if (n.includes(table[i][0])) return table[i][1]; }
       return '#cbd5e1';
     },
+    // สีพื้นอ่อนหลังรูปสินค้า ตามสีเครื่อง (ไม่รู้จักสี = '' ใช้สีเทากลางเดิม) — โหมดมืดไม่ใช้ (CSS บล็อก COLOUR 1)
+    TINTS_: [
+      [/lavender|violet|purple/, '#ebe3f9'], [/pink|rose|coral/, '#fce3ec'], [/mint|green|lime/, '#dff2e6'],
+      [/navy|blue|sky|cyan/, '#dfecfb'], [/red|orange/, '#fde5dd'], [/cream|beige|gold|yellow|natural|bronze|brown/, '#f8eddb'],
+      [/black|graphite/, '#e3e9f2'], [/silver|gr[ae]y|white|titanium/, '#edf1f6']
+    ],
+    tintOf: function(color) {
+      const n = String(color || '').toLowerCase(), hit = this.TINTS_.find(t => t[0].test(n));
+      return hit ? hit[1] : '';
+    },
+    // --blend: พื้นสีสดห้ามย้อมรูป (เครื่องสีขาว/ครีมจะดูผิดสีจากของจริง); พื้นเทาอมฟ้าของเครื่องดำ/เงิน/ขาวใช้ multiply เพื่อกลืนพื้นขาวของรูป JPG
+    tintStyle_: function(color) {
+      const t = this.tintOf(color);
+      return t ? '--tint:' + t + (t === '#e3e9f2' || t === '#edf1f6' ? '' : ';--blend:normal') : '';
+    },
+    // รุ่นเด่นใต้แบนเนอร์: มือถือ/แท็บเล็ตที่มีของ รวมตาม Marketing Model — เรียงตามยอดจอง แล้วตามราคา; การ์ดเปิดตัวที่ราคาต่ำสุด และเลือกสีที่สดกว่าเป็นรูป
+    renderFeatured: function() {
+      const el = document.getElementById('posFeatured');
+      if (!el) return;
+      const esc = window.app.esc, escJs = window.app.escAttrJs, s = document.getElementById('searchProduct');
+      const idle = !(s && s.value.trim() !== '') && !this.storeFiltersActive() && (this.storePage || 1) === 1;
+      const priceOf = (p) => parseFloat(String(p.Price || '0').replace(/[^\d.\-]/g, '')) || 0;
+      const pop = (window.app.globalData || {}).popularModels || [], lines = {};
+      if (idle) this.sellable_().forEach(p => {
+        if (!window.app.isMobileCat(p.Category) || this.stockOf(p) <= 0 || priceOf(p) <= 0) return;
+        const name = String(p['Marketing Model'] || p.Model || '').trim(), k = name.toUpperCase();
+        if (!k || k === '-') return;
+        const l = lines[k] = lines[k] || { name: name, items: [], rank: 999 }, r = pop.indexOf(p.Model);
+        l.items.push(p);
+        if (r !== -1 && r < l.rank) l.rank = r;
+      });
+      const vivid = (p) => { const t = this.TINTS_.findIndex(x => x[0].test(String(p.Color || '').toLowerCase())); return t === -1 ? 99 : t; };
+      const list = Object.keys(lines).map(k => {
+        const l = lines[k];
+        l.min = Math.min.apply(null, l.items.map(priceOf));
+        l.colors = [...new Set(l.items.map(p => p.Color).filter(c => c && c !== '-'))];
+        return l;
+      }).sort((a, b) => (a.rank - b.rank) || (b.min - a.min)).slice(0, 3);
+      // รูปของแต่ละการ์ด = สีที่สดที่สุดซึ่งการ์ดก่อนหน้ายังไม่ใช้ (พื้นไม่ซ้ำกัน) เฉพาะตัวที่ราคาเท่ากับราคาเริ่มต้น
+      const used = [];
+      list.forEach(l => {
+        const c = l.items.filter(p => priceOf(p) === l.min).sort((a, b) => vivid(a) - vivid(b));
+        l.rep = c.find(p => used.indexOf(this.tintOf(p.Color)) === -1) || c[0];
+        used.push(this.tintOf(l.rep.Color));
+      });
+      const show = list.length >= 2;
+      const sig = show ? JSON.stringify(list.map(l => [l.rep.SKU, l.min, l.colors])) : '';
+      if (el.dataset.sig === sig) return;
+      el.dataset.sig = sig;
+      el.classList.toggle('hidden', !show);
+      el.innerHTML = !show ? '' : '<div class="pm-sec-head"><h2 class="pm-sec-title">รุ่นเด่น</h2></div><div class="ft-row n' + list.length + '">' + list.map(l =>
+        '<button type="button" class="ft-card" style="' + (this.tintStyle_(l.rep.Color) || '--tint:#edf1f6') + '" onclick="window.app.pos.openAddToCartModal(\'' + escJs(l.rep.SKU) + '\')">'
+        + '<span class="ft-txt"><span class="ft-name">' + window.app.pn(l.name.replace(/^SAMSUNG\s+/i, '')) + '</span>'
+        + '<span class="ft-price">เริ่มต้น <b>฿' + l.min.toLocaleString('en-US', window.app.MONEY) + '</b></span>'
+        + '<span class="ft-dots" aria-hidden="true">' + l.colors.slice(0, 5).map(c => '<i style="background:' + esc(this.colorHex(c)) + '"></i>').join('') + '</span>'
+        + '<span class="ft-go">จองเลย</span></span>'
+        + '<img src="' + esc(window.app.formatImageUrl(l.rep['Image URL'])) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=window.app.NO_IMG;"></button>').join('') + '</div>';
+    },
     // 6A — HTML การ์ดสินค้า 1 ใบ สไตล์ BNN Flash Sale (ใช้ทั้ง render ทั้งกริดและ re-render การ์ดเดียวตอนสลับ variant)
     cardHtml: function(p, searchTerm) {
       const esc = window.app.esc, escJs = window.app.escAttrJs;
@@ -2221,7 +2279,7 @@ window.app.pos = {
       let card = '<div class="pos-card pm-card group relative flex flex-col h-full' + (isGift ? ' opacity-80' : '') + (openable ? ' pm-open' : '') + '" data-card-key="' + esc(cardKey) + '"' + (openable ? ' onclick="window.app.pos.openCardDetail(event,\'' + escJs(variant.SKU) + '\')"' : '') + '>';
       card +=      topLeftBadge;
       card +=      topRightBadge;
-      card += '    <div class="pm-media relative flex items-center justify-center overflow-hidden' + (openable ? ' cursor-pointer' : '') + '">';
+      card += '    <div class="pm-media relative flex items-center justify-center overflow-hidden' + (openable ? ' cursor-pointer' : '') + '"' + ' style="' + this.tintStyle_(variant.Color) + '"' + '>';
       card +=        soldOutOverlay;
       card +=        compareBtnHtml;
       card +=        wishlistBtnHtml;

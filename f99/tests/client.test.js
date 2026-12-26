@@ -514,6 +514,10 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     r.cards.forEach((c, i) => { ok(c.startsWith((i + 1) + '|'), 'rank order ' + c); ok(c.includes(r.skus[i]), 'cheapest in-stock variant expected ' + r.skus[i] + ' in ' + c); });
     ok(r.fewHidden && r.back && r.searchHidden && r.afterSearch && r.catHidden && r.afterClear && r.page2Hidden && r.page1 && r.soldOutSkipped && r.nullOk && r.weirdOk, JSON.stringify(r));
   });
+  await T('featured models: big cards on the home view only, opening the cheapest SKU; card photo background follows the colour', async () => {
+    const r = JSON.parse(await ev("(()=>{const p=window.app.pos,el=document.getElementById('posFeatured'),s=document.getElementById('searchProduct');const was=s.value;s.value='';p.clearStoreFilters(false);p.filter();const cards=[...el.querySelectorAll('.ft-card')];const ok=cards.every(c=>{const sku=/openAddToCartModal\\('([^']+)'/.exec(c.getAttribute('onclick'))[1];const all=window.app.globalData.products,x=all.find(q=>q.SKU===sku);return x&&window.app.isMobileCat(x.Category)&&p.stockOf(x)>0});const shown=!el.classList.contains('hidden');s.value='Test1';p.filter();const hid=el.classList.contains('hidden');s.value=was;p.filter();const m=[...document.querySelectorAll('#productGrid .pm-media')].some(e=>/--tint:#/.test(e.getAttribute('style')||''));return JSON.stringify({n:cards.length,ok,shown,hid,m,lav:p.tintStyle_('LAVENDER'),gr:p.tintStyle_('GRAPHITE'),none:p.tintStyle_('-')})})()"));
+    eq(r, { n: 3, ok: true, shown: true, hid: true, m: true, lav: '--tint:#ebe3f9;--blend:normal', gr: '--tint:#e3e9f2', none: '' });
+  });
   await T('no benefits strip under the hero (owner 2026-12-23); order tracking is still in the top bar', async () => {
     const r = JSON.parse(await P(`(()=>{ const z=document.getElementById('posEcomHeroZone'); return JSON.stringify({strip:!!document.getElementById('posTrust'),inZone:/ประกันศูนย์|ล็อกราคา/.test(z.textContent),track:!!document.querySelector('#sfTopbar button[onclick*="openOrderTrackModal"]')}); })()`));
     ok(!r.strip && !r.inZone && r.track, JSON.stringify(r));
