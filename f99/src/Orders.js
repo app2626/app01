@@ -1148,28 +1148,52 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
       }
       
       adjustStockAndLog(oldStatusVal, newStatusVal, oldSkuVal, newSkuVal, oldQtyVal, newQtyVal, branchVal, oldRemarkVal);
-      orderUpdates.push({row: r, data: newRowData});
+      orderUpdates.push({row: r, data: newRowData, old: rData});
     });
     
-    let newStocks = [];
-    for (let i = 1; i < prodData.length; i++) {
-       newStocks.push([prodData[i][pStockIdx]]);
-    }
-    if (newStocks.length > 0) {
-      prodSheet.getRange(2, pStockIdx + 1, newStocks.length, 1).setValues(newStocks);
-      // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม.
-      clearTableCache_("Products");
-    }
-    if (invRows.length > 0) {
-      appendInventoryLog_(invSheet, invRows);
-    }
+    // ลำดับการเขียน (เหมือนตอนจอง): สต๊อก → ใบจอง → InventoryLog
+    // เขียนใบจองไม่สำเร็จ = คืนแถวใบจองและสต๊อกเป็นค่าเดิม ไม่งั้นกดยกเลิกซ้ำแล้วสต๊อกถูกคืนสองรอบ
+    let stockBackup = null;
+    const stockRange = () => prodSheet.getRange(2, pStockIdx + 1, prodData.length - 1, 1);
     // (7.1) บังคับ format '@' ที่ ORDER_TEXT_COLS_ ก่อนเขียน กันเลข 0 นำหน้าเบอร์/เลขบัตรหาย
     const piiColIdx = ORDER_TEXT_COLS_.map(h => oHeaders.indexOf(h)).filter(i => i > -1);
-    orderUpdates.forEach(update => {
-      piiColIdx.forEach(ci => orderSheet.getRange(update.row, ci + 1).setNumberFormat('@'));
-      skuAsText_(orderSheet, [update.data], update.row, oHeaders.indexOf('SKU'));
-      orderSheet.getRange(update.row, 1, 1, update.data.length).setValues([update.data]);
+    const writeOrderRow = (row, data) => {
+      piiColIdx.forEach(ci => orderSheet.getRange(row, ci + 1).setNumberFormat('@'));
+      skuAsText_(orderSheet, [data], row, oHeaders.indexOf('SKU'));
+      orderSheet.getRange(row, 1, 1, data.length).setValues([data]);
+    };
+    let started = 0;
+    try {
+      if (invRows.length > 0) {
+        stockBackup = stockRange().getValues();
+        stockRange().setValues(prodData.slice(1).map(p => [p[pStockIdx]]));
+        // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม.
+        clearTableCache_("Products");
+      }
+      orderUpdates.forEach(update => { started++; writeOrderRow(update.row, update.data); });
+      SpreadsheetApp.flush(); // ให้ error ของการเขียนเกิดตรงนี้ ตอนที่ยังคืนค่าได้
+    } catch (writeErr) {
+      const undo = [];
+      orderUpdates.slice(0, started).forEach(u => { try { writeOrderRow(u.row, u.old.slice()); } catch (e) { undo.push('row ' + u.row); } });
+      if (stockBackup) { try { stockRange().setValues(stockBackup); clearTableCache_("Products"); } catch (e) { undo.push('stock'); } }
+      try { SpreadsheetApp.flush(); } catch (e) { undo.push('flush'); }
+      if (undo.length) { try { logAudit_(secureUser.Username, "EDIT_ORDER_ERROR", "Order " + orderId + " was not saved AND could not be put back (" + undo.join(', ') + ") - check the order and Products stock by hand: " + writeErr); } catch (e) {} }
+      throw writeErr;
+    }
+    if (invRows.length > 0) {
+      try { appendInventoryLog_(invSheet, invRows); } catch (invErr) {
+        try { logAudit_(secureUser.Username, "EDIT_ORDER_WARN", "Order " + orderId + " saved but InventoryLog was not written: " + invErr); } catch (e) {}
+      }
+    }
+    // คูปองจำกัดสิทธิ์: ยกเลิกใบจอง = คืนสิทธิ์, นำกลับมาใช้ = นับใหม่
+    const couponMove = { back: [], again: [] };
+    matchingRows.forEach(m => {
+      const code = couponCodeOfRow_(m.rowData[oHeaders.indexOf("SKU")], m.rowData[oHeaders.indexOf("Product Name")]);
+      const was = cellText_(m.rowData[oHeaders.indexOf("Order Status")]) === 'Cancelled', is = cellText_(newStatus) === 'Cancelled';
+      if (code && was !== is) couponMove[is ? 'back' : 'again'].push(code);
     });
+    if (couponMove.back.length) shiftCouponUsage_(ss, couponMove.back, -1, orderId, secureUser.Username);
+    if (couponMove.again.length) shiftCouponUsage_(ss, couponMove.again, 1, orderId, secureUser.Username);
     
     logAudit_(secureUser.Username, "EDIT_ORDER", "Edited Order Bill: " + orderId + " (Status: " + newStatus + ")");
     const prevOrderStatus = matchingRows.length ? (matchingRows[0].rowData[oHeaders.indexOf("Order Status")] || 'Pending').toString().trim() : '';

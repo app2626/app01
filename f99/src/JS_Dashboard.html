@@ -1,7 +1,7 @@
 <script>
 // Split out of JS.html (core). Attaches to window.app; included by Index.html after JS and before JS_Boot.
 window.app.dashboard = {
-    rawOrders: [], filteredOrders: [], charts: {}, refreshTimer: null,
+    rawOrders: [], filteredOrders: [], charts: {}, refreshTimer: null, ROUND_SOON_DAYS_: 3,
     
     // ตัวเลข KPI 7 ช่องต่อแถวแคบ — ยอดหลักแสนขึ้นไปเคยโดนตัดเป็น "฿99,4…" (truncate) จึงย่อฟอนต์ลงทีละขั้นจนพอดีช่อง
     // (ไม่ต่ำกว่า 13px) และใส่ title ให้เห็นตัวเลขเต็มเมื่อชี้ — เรียกซ้ำเมื่อเปลี่ยนขนาดหน้าต่าง
@@ -117,9 +117,16 @@ window.app.dashboard = {
     startAutoRefresh: function() {
       if(this.refreshTimer) clearInterval(this.refreshTimer);
       this.refreshTimer = setInterval(() => {
-        if(window.app.currentRoute !== 'dashboard') return;
+        if(window.app.currentRoute !== 'dashboard' || document.hidden) return; // แท็บที่ไม่ได้เปิดดูไม่ต้องโหลด
         this.reloadData(false);
       }, 30000);
+      if (this.visBound) return;
+      this.visBound = true;
+      // กลับมาที่แท็บนี้: ข้อมูลเก่ากว่า 30 วินาทีให้โหลดใหม่ทันที
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || window.app.currentRoute !== 'dashboard' || !window.app.user || Date.now() - (this.lastBuiltAt || 0) < 30000) return;
+        this.reloadData(false);
+      });
     },
     populateCampaigns: function() {
       const wrap = document.getElementById('dashCampWrap'), sel = document.getElementById('dashCampaign');
@@ -226,12 +233,14 @@ window.app.dashboard = {
       const used = {}; branches.forEach(b => { const c = txt(b.Channel).toLowerCase(); if (c) used[c] = true; });
       const orphan = [];
       (g.giftMappings || []).concat(g.autoPromotions || []).filter(open).forEach(r => txt(r.Channel).split(',').map(t => t.trim()).filter(t => t && !isAll(t)).forEach(t => { if (!used[t.toLowerCase()] && orphan.indexOf(t) === -1) orphan.push(t); }));
+      const left = windowSet ? end.getTime() - Date.now() : 0;
       return [
         { id: 'branches', need: true, ok: branches.length > 0, title: 'เพิ่มสาขา', detail: 'ยังไม่มีสาขา หน้าร้านจะเลือกช่องทางและสาขาไม่ได้', href: '#branches' },
         { id: 'branchChannel', need: true, ok: noChannel === 0, title: 'ระบุช่องทางขายให้สาขา', detail: 'มี ' + noChannel + ' สาขาที่ยังไม่ได้เลือกช่องทาง สาขานั้นจะไม่ขึ้นในหน้าร้าน', href: '#branches' },
         { id: 'products', need: true, ok: sellable.length > 0, title: 'เพิ่มสินค้าที่เปิดขาย', detail: 'ยังไม่มีสินค้าสถานะ เปิด ในหน้าร้าน', href: '#products' },
         { id: 'window', need: true, ok: windowSet, title: 'กำหนดช่วงเวลารับจอง', detail: 'ยังไม่ได้ตั้งวันเริ่มและวันสิ้นสุดการจอง', href: '#rounds' },
         { id: 'windowEnded', need: true, ok: !windowSet || end.getTime() > Date.now() || !!g.nextRound, title: 'ช่วงเวลารับจองสิ้นสุดแล้ว', detail: 'หน้าร้านปิดรับจองอยู่ ขยายวันสิ้นสุดเมื่อต้องการเปิดรับจองอีกครั้ง', href: '#rounds' },
+        { id: 'windowSoon', need: false, ok: !(left > 0 && left <= this.ROUND_SOON_DAYS_ * 86400000) || !!g.nextRound, title: 'รอบจองใกล้ปิด ยังไม่มีรอบถัดไป', detail: 'ปิดรับจอง ' + (windowSet ? window.app.roundTime(st.ReserveEnd) : '') + ' เลื่อนวันปิดหรือตั้งรอบถัดไปก่อนถึงเวลา', href: '#rounds' },
         { id: 'price', need: true, ok: noPrice === 0, title: 'ใส่ราคาสินค้า', detail: 'มี ' + noPrice + ' รายการที่เปิดขายแต่ราคาเป็น 0', href: '#products' },
         { id: 'orphanChannel', need: true, ok: orphan.length === 0, title: 'ช่องทางในโปรโมชั่นไม่ตรงกับสาขา', detail: 'ไม่มีสาขาใช้ช่องทาง: ' + orphan.slice(0, 4).join(', ') + (orphan.length > 4 ? ' ...' : '') + ' ชุดของแถมหรือโปรโมชั่นที่ตั้งไว้จะไม่แสดง', href: '#giftmappings' },
         { id: 'image', need: false, ok: noImg === 0, title: 'ใส่รูปสินค้า', detail: 'มี ' + noImg + ' รายการที่เปิดขายแต่ยังไม่มีรูป', href: '#products' },

@@ -116,8 +116,21 @@ function validateCouponApi_(payload, ss) {
   return { status: 'success', coupon: { code: ev.code, type: ev.type, value: ev.value, minSpend: ev.minSpend, discount: ev.discount, description: ev.description } };
 }
 
-// นับการใช้งานคูปอง (+1 ต่อโค้ดต่อออเดอร์) — เรียกภายใน lock ของ processCheckout_
-function bumpCouponUsage_(ss, codes) {
+// โค้ดคูปองในแถวส่วนลดของใบจอง ('' = ไม่ใช่แถวคูปอง)
+function couponCodeOfRow_(sku, name) {
+  const n = cellText_(name);
+  return cellText_(sku) === 'DISCOUNT' && n.indexOf('COUPON:') === 0 ? n.substring(7).trim().toUpperCase() : '';
+}
+
+// คืนสิทธิ์ (-1) เมื่อยกเลิก/ลบใบจอง หรือนับใหม่ (+1) เมื่อนำใบจองกลับมาใช้ — พลาดต้องไม่ทำให้ใบจองล้ม แต่ต้องมีบันทึก
+function shiftCouponUsage_(ss, codes, step, orderId, user) {
+  try { bumpCouponUsage_(ss, codes, step); } catch (e) {
+    try { logAudit_(user, "COUPON_USAGE_ERROR", "Order " + orderId + ": coupon usage count was not updated (" + codes.length + " code) - " + e); } catch (e2) {}
+  }
+}
+
+// นับการใช้งานคูปอง (+1 ต่อโค้ดต่อออเดอร์, step -1 = คืนสิทธิ์ ไม่ต่ำกว่า 0) — เรียกภายใน lock เท่านั้น
+function bumpCouponUsage_(ss, codes, step) {
   if (!codes || codes.length === 0) return;
   const sheet = ss.getSheetByName("Coupons");
   if (!sheet || sheet.getLastRow() < 2) return;
@@ -130,8 +143,9 @@ function bumpCouponUsage_(ss, codes) {
     for (let i = 1; i < data.length; i++) {
       if ((data[i][codeIdx] || '').toString().trim().toUpperCase() === code) {
         const cur = parseInt(data[i][usedIdx], 10) || 0;
-        data[i][usedIdx] = cur + 1;
-        sheet.getRange(i + 1, usedIdx + 1).setValue(cur + 1);
+        const next = Math.max(0, cur + (step || 1));
+        data[i][usedIdx] = next;
+        sheet.getRange(i + 1, usedIdx + 1).setValue(next);
         break;
       }
     }

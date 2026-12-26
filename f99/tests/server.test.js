@@ -23,11 +23,11 @@ t('login ok returns token', () => { const r = api('LOGIN', { username: 'admin', 
 t('no token => Unauthorized', () => { const r = api('GET_ALL_DATA', {}, null); ok(r && r.status === 'error' && /Unauthorized/.test(r.message), JSON.stringify(r)); });
 t('forged token rejected', () => { const r = api('GET_ALL_DATA', {}, { Token: admin.Token.slice(0, -3) + 'abc' }); ok(r.status === 'error', JSON.stringify(r)); });
 t('verifyToken_(valid) username', () => eq(ctx.verifyToken_(admin.Token).Username, 'admin'));
-t('login: system-wide limit pauses every login after 30 wrong tries spread over many usernames; Admin clear-cache lifts it', () => {
+t('login: system-wide limit pauses every login after 150 wrong tries spread over many usernames; Admin clear-cache lifts it', () => {
   cache.remove('LOGIN_FAIL_ALL');
   const users = [];
   try {
-    for (let i = 0; i < 30; i++) { const u = 'spray' + i; users.push(u); const r = api('LOGIN', { username: u, password: '123' }); ok(/ไม่ถูกต้อง/.test(r.message), 'try ' + i + ': ' + JSON.stringify(r)); }
+    for (let i = 0; i < 150; i++) { const u = 'spray' + i; users.push(u); const r = api('LOGIN', { username: u, password: '123' }); ok(/ไม่ถูกต้อง/.test(r.message), 'try ' + i + ': ' + JSON.stringify(r)); }
     ok(users.every(u => Number(cache.get('LOGIN_FAIL_' + u)) === 1), 'each username got only 1 try, so the per-user limit never fired');
     const blocked = api('LOGIN', { username: 'admin', password: adminPw });
     ok(blocked.status === 'error' && /พักการเข้าสู่ระบบ/.test(blocked.message), 'right password refused while paused: ' + JSON.stringify(blocked));
@@ -1684,6 +1684,32 @@ t('rounds: a waiting round keeps what was edited meanwhile, "use what is open" s
   go(); back(); eq([by('S27').products, by('S27').gifts, by('S27').targets], [null, null, null]);
   go(); const h = s.g.sheets.Products.rows[0], row = s.g.sheets.Products.rows[1]; row[h.indexOf('Status')] = 'ปิด'; back(); ok(by('S27').products.close.includes(row[0])); eq(s.status('Products')[row[0]], 'เปิด');
   go(); const oh = s.g.sheets.Orders.rows[0], o = oh.map(() => ''); o[oh.indexOf('OrderID')] = 'X-1'; o[oh.indexOf('Campaign')] = 'S27'; s.g.sheets.Orders.rows.push(o); back(); eq(by('S27').state, 'past');
+});
+// ----- ยกเลิกใบจอง: เขียนไม่สำเร็จต้องคืนค่าเดิม, คูปองคืนสิทธิ์ -----
+const bookOne = (s, more) => {
+  const p = s.g.ctx.getTableDataAsJson_(s.g.sheets.Products, true).find(x => x.Status === 'เปิด' && Number(x.Stock) > 0 && !/ของแถม/.test(x.Category)), b = s.g.ctx.getTableDataAsJson_(s.g.sheets.Branches, true)[0];
+  const id = s.good('CHECKOUT', Object.assign({ channel: b.Channel, branch: b['Branch Code'], customerName: 'ก', contactPhone: '0812345678', idCard: 'AB123456', cart: [{ SKU: p.SKU, qty: 1, Price: p.Price, brandGifts: [], channelGifts: [] }], clientRequestId: 'b' + Math.random() }, more || {})).orderId;
+  return { id, stock: () => Number(s.col('Products', 'Stock')[s.col('Products', 'SKU').indexOf(String(p.SKU))]), set: st => s.good('SET_ORDER_STATUS', { orderIds: [id], status: st }), state: () => s.col('Orders', 'Order Status') };
+};
+t('cancel: when the order rows cannot be written the stock and rows go back, so trying again returns the stock once', () => {
+  const s = roundShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', idField: 'Code', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, 'Max Uses': 1, Status: 'เปิด' } });
+  const o = bookOne(s, { discounts: [{ name: 'COUPON:ONE', value: 100 }] }), after = o.stock(), used = () => s.col('Coupons', 'Used Count')[s.col('Coupons', 'Code').indexOf('ONE')], O = s.g.sheets.Orders, real = O.getRange, rows = JSON.stringify(O.rows), log = s.g.sheets.InventoryLog.rows.length;
+  let n = 0; O.getRange = function (...a) { const r = real.apply(this, a), w = r.setValues; r.setValues = function (v) { if (v[0].length > 5 && ++n === 2) throw new Error('Service error'); return w.call(this, v); }; return r; };
+  let f; try { f = o.set('Cancelled'); } finally { delete O.getRange; }
+  eq(f.failed.length, 1); ok(n >= 3, 'the first row was written, then put back'); eq([o.stock(), used(), s.g.sheets.InventoryLog.rows.length], [after, '1', log]); eq(JSON.stringify(O.rows), rows);
+  eq(o.set('Cancelled').updated.length, 1); eq(o.stock(), after + 1); ok(o.state().every(x => x === 'Cancelled'));
+});
+t('cancel: a failed InventoryLog does not turn a saved cancel into an error', () => {
+  const s = roundShop(), o = bookOne(s), a = o.stock(), I = s.g.sheets.InventoryLog, real = I.getRange; I.getRange = () => { throw new Error('Service error'); };
+  let r; try { r = o.set('Cancelled'); } finally { I.getRange = real; }
+  eq(r.updated.length, 1); eq(o.stock(), a + 1); ok(s.col('AuditLog', 'Action').includes('EDIT_ORDER_WARN'));
+});
+t('coupon: cancelling or deleting the order gives the use back, bringing the order back counts it again, other status changes do not', () => {
+  const s = roundShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', idField: 'Code', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, 'Max Uses': 1, Status: 'เปิด' } });
+  const used = () => s.col('Coupons', 'Used Count')[s.col('Coupons', 'Code').indexOf('ONE')], d = { discounts: [{ name: 'COUPON:ONE', value: 100 }] }, o = bookOne(s, d);
+  o.set('Paid'); eq(used(), '1'); o.set('Cancelled'); eq(used(), '0'); eq(s.call('VALIDATE_COUPON', { code: 'ONE', subtotal: 50000 }).status, 'success');
+  o.set('Pending'); eq(used(), '1'); s.good('DELETE_RECORD', { tableName: 'Orders', idValue: o.id }); eq(used(), '0');
+  const o2 = bookOne(s, d); o2.set('Cancelled'); s.good('DELETE_RECORD', { tableName: 'Orders', idValue: o2.id }); eq(used(), '0', 'a cancelled order gives it back only once');
 });
 
 // ----- วันเริ่ม/สิ้นสุดขายของสินค้า -----

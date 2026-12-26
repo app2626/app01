@@ -211,7 +211,7 @@ function doLogin_(username, password, ss) {
 }
 
 var LOGIN_GLOBAL_KEY_ = 'LOGIN_FAIL_ALL';
-var LOGIN_GLOBAL_MAX_ = 30;
+var LOGIN_GLOBAL_MAX_ = 150; // ร้านมีราว 250 สาขา (เดิม 30 — เช้าวันเปิดรอบใส่ผิดรวมกันถึงได้ง่าย)
 var LOGIN_GLOBAL_TTL_ = 600;
 
 function changePassword_(payload, secureUser, ss) {

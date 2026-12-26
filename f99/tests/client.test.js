@@ -1895,6 +1895,13 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await login('admin', ADMIN_PW); ok(await ev("window.app.user&&window.app.user.Role==='Admin'"));
   });
 
+  section('ROUND ENDING SOON + DASHBOARD POLLING', 6);
+  await T('dashboard: warns within 3 days of the end only when no next round waits; a hidden tab does not poll and refreshes when it is shown again', async () => {
+    const r = JSON.parse(await ev("(()=>{const a=window.app,g=a.globalData,k=g.settings,s0=k.ReserveStart,e0=k.ReserveEnd,n0=g.nextRound;const p=x=>String(x).padStart(2,'0'),at=h=>{const d=new Date(Date.now()+h*36e5);return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())};const f=(h,n)=>{k.ReserveStart=at(-99);k.ReserveEnd=at(h);g.nextRound=n;return a.dashboard.setupItems().find(i=>i.id==='windowSoon').ok};const out=[f(48,null),f(96,null),f(48,{id:'x'}),f(-1,null)];k.ReserveStart=s0;k.ReserveEnd=e0;g.nextRound=n0;return JSON.stringify(out)})()"));
+    eq(r, [false, true, true, true]);
+    const v = JSON.parse(await ev("(()=>{const a=window.app,d=a.dashboard,o={r:a.currentRoute,l:d.lastBuiltAt,f:d.reloadData,s:window.setInterval,t:d.refreshTimer};let n=0,tick=null;d.reloadData=()=>{n++};window.setInterval=fn=>{tick=fn;return 0};const hide=h=>Object.defineProperty(document,'hidden',{configurable:true,get:()=>h});const out=[];try{d.refreshTimer=null;a.currentRoute='dashboard';d.startAutoRefresh();d.lastBuiltAt=Date.now()-60000;hide(true);tick();document.dispatchEvent(new Event('visibilitychange'));out.push(n);hide(false);document.dispatchEvent(new Event('visibilitychange'));out.push(n);tick();out.push(n);d.lastBuiltAt=Date.now();document.dispatchEvent(new Event('visibilitychange'));out.push(n)}finally{delete document.hidden;window.setInterval=o.s;d.reloadData=o.f;a.currentRoute=o.r;d.lastBuiltAt=o.l;d.refreshTimer=o.t}return JSON.stringify(out)})()"));
+    eq(v, [0, 1, 2, 2]);
+  });
   section('BOOKING ROUNDS', 6);
   await T('rounds page: create ahead with own products / targets, refuse an overlap, switch now, look back at the old round in the reports', async () => {
     const kv = () => Object.fromEntries(sheets.Settings.rows.map(r => [r[0], r[1]])), keepS = JSON.stringify(sheets.Settings.rows), keepP = JSON.stringify(sheets.Products.rows), keepG = JSON.stringify(sheets.GiftMappings.rows), keepT = JSON.stringify(sheets.Target.rows), keepO = JSON.stringify(sheets.Orders.rows);

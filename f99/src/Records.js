@@ -207,6 +207,7 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
         
         let deletedCount = 0;
         let invRows = [];
+        const couponBack = [], nameIdx = data[0].indexOf("Product Name");
         
         for (let i = data.length - 1; i >= 1; i--) {
           if (data[i][idIndex] == idValue) {
@@ -229,6 +230,8 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
               }
             }
             
+            const usedCode = rowStatus !== 'Cancelled' && nameIdx > -1 ? couponCodeOfRow_(rowSku, data[i][nameIdx]) : '';
+            if (usedCode) couponBack.push(usedCode);
             sheet.deleteRow(i + 1);
             deletedCount++;
           }
@@ -247,6 +250,7 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
           if (invRows.length > 0) {
             appendInventoryLog_(invSheet, invRows);
           }
+          if (couponBack.length) shiftCouponUsage_(ss, couponBack, -1, idValue, secureUser.Username);
           logAudit_(secureUser.Username, "DELETE_ORDER", "Deleted Order ID: " + idValue + " (" + deletedCount + " rows)");
           return { status: 'success' };
         }
