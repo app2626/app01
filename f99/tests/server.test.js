@@ -1593,5 +1593,82 @@ t('menu mode setting: only full/basic, Admin only; removed keys are refused; new
   Object.keys(ctx.SETTING_RULES_).forEach(k => ok(/[ก-๙]|LINE|Webhook|Drive/.test(ctx.SETTING_RULES_[k].label), k));
 });
 
+console.log('== BOOKING ROUNDS');
+// ร้านใหม่แยกต่างหาก: สินค้าตัวอย่างครบ เปิดจองอยู่ มีเป้าหนึ่งแถว
+const roundShop = () => {
+  const g = freshShop(), pw = g.ctx.setupDatabase(null, { demo: true }).initialAdmin.password, admin = g.ctx.apiHandler('LOGIN', { username: 'admin', password: pw }, null).user;
+  const call = (a, p, u) => g.ctx.apiHandler(a, p || {}, u === undefined ? admin : u);
+  const good = (a, p) => { const r = call(a, p); if (r.status !== 'success') throw new Error(a + ': ' + r.message); return r; };
+  good('SAVE_RECORD', { tableName: 'Target', idField: 'Area', data: { Area: 'ALL BRANCHES', 'เป้า': 10 } });
+  const at = h => g.ctx.Utilities.formatDate(new Date(Date.now() + h * 3600000), 'GMT+7', "yyyy-MM-dd'T'HH:mm");
+  const col = (t, c) => { const h = g.sheets[t].rows[0], i = h.indexOf(c); return g.sheets[t].rows.slice(1).map(r => String(r[i])); };
+  const win = (s, e) => { g.sheets.Settings.rows.forEach(r => { if (r[0] === 'ReserveStart') r[1] = s; if (r[0] === 'ReserveEnd') r[1] = e; }); };
+  const status = t => { const ids = col(t, g.ctx.TABLES_[t].id), st = col(t, 'Status'); return Object.fromEntries(ids.map((x, i) => [x, st[i]])); };
+  // เลื่อนเวลาของรอบให้ถึงกำหนด (แทนการรอจริง)
+  const shift = (name, s, e) => { const h = g.sheets.Rounds.rows[0], r = g.sheets.Rounds.rows.find(x => x[h.indexOf('Round Name')] === name); r[h.indexOf('Start')] = s; r[h.indexOf('End')] = e; g.cache.remove('ROUND_NEXT_V1'); };
+  const list = () => good('ROUND_LIST').data.rounds;
+  return { g, admin, call, good, at, col, win, status, shift, list };
+};
+t('rounds: a shop that never used them behaves as before (no sheet, settings still editable, page shows the current window)', () => {
+  const s = roundShop(), l = s.list(); eq([l.length, l[0].virtual, l[0].state], [1, true, 'live']); ok(!s.g.sheets.Rounds, 'listing must not create the sheet');
+  const all = s.good('GET_ALL_DATA'); eq([all.rounds, all.nextRound], [[], null]);
+  s.good('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { CampaignName: 'A' } });
+});
+t('rounds: saving the first round adopts the old window; overlap, same name, past end, bad names and other roles are refused and write nothing', () => {
+  const s = roundShop(); s.win(s.at(-48), s.at(24));
+  const bad = (p, re) => { const r = s.call('ROUND_SAVE', p); ok(r.status === 'error' && re.test(r.message), JSON.stringify([p, r])); };
+  bad({ name: 'B', start: s.at(10), end: s.at(90) }, /ทับกับรอบ/); bad({ name: 'รอบเดิม', start: s.at(30), end: s.at(90) }, /อยู่แล้ว/);
+  bad({ name: 'B', start: s.at(-90), end: s.at(-60) }, /อนาคต/); bad({ name: '', start: s.at(30), end: s.at(90) }, /ตั้งชื่อ/); bad({ name: '=1+1', start: s.at(30), end: s.at(90) }, /ขึ้นต้น/);
+  bad({ name: 'B', start: s.at(90), end: s.at(30) }, /ต้องมาก่อน/); bad({ name: 'B', start: 'x', end: s.at(30) }, /รูปแบบ/);
+  bad({ name: 'B', start: s.at(30), end: s.at(90), products: { open: [], close: ['x'] } }, /ยังไม่ได้เลือก/);
+  bad({ name: 'B', start: s.at(30), end: s.at(90), targets: [['a', 1], ['A', 2]] }, /ซ้ำ/); bad({ name: 'B', start: s.at(30), end: s.at(90), targets: [['a', '-1']] }, /ตัวเลข/);
+  ok(!s.g.sheets.Rounds, 'nothing written');
+  s.good('SAVE_RECORD', { tableName: 'Members', idField: 'Username', data: { Username: 'mg', Password: 'Pass1234!', Role: 'Manager', Name: 'm', 'Branch Code': 'ALL' } });
+  const mg = s.call('LOGIN', { username: 'mg', password: 'Pass1234!' }, null).user;
+  [['ROUND_LIST'], ['ROUND_SAVE', { name: 'B', start: s.at(30), end: s.at(90) }], ['ROUND_START', { id: 'x' }], ['ROUND_DELETE', { id: 'x' }]].forEach(a => ok(/Admin only/.test(s.call(a[0], a[1], mg).message), a[0]));
+  s.good('ROUND_SAVE', { name: 'B', start: s.at(24), end: s.at(90) }); // ต่อจากรอบเดิมพอดีได้
+  eq(s.list().map(r => [r.name, r.state]), [['รอบเดิม', 'live'], ['B', 'next']]);
+  eq(kvOf(s.g).CampaignName, 'รอบเดิม'); ok(kvOf(s.g).CurrentRoundId);
+  const e = s.call('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { ReserveEnd: s.at(500) } }); ok(e.status === 'error' && /รอบจอง/.test(e.message), JSON.stringify(e));
+  s.good('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { LowStockThreshold: '5' } });
+  const all = s.good('GET_ALL_DATA'); eq(all.rounds.map(r => r.name), ['รอบเดิม']); eq(all.nextRound.name, 'B'); ok(!JSON.stringify([all.rounds, all.nextRound]).includes('targets'));
+});
+t('rounds: when the time comes the next page load switches products, gift rules, targets and dates; later products are not touched; stock and orders stay', () => {
+  const s = roundShop(); s.win(s.at(-48), s.at(2));
+  const skus = s.col('Products', 'SKU'), gifts = s.col('GiftMappings', 'Mapping ID'), stock = s.col('Products', 'Stock').join(), orders = JSON.stringify(s.g.sheets.Orders.rows), before = s.status('Products');
+  s.good('ROUND_SAVE', { name: 'Z9', title: 'จอง Z9', start: s.at(3), end: s.at(90), products: { open: [skus[0]], close: skus.slice(1) }, gifts: { open: [], close: gifts }, targets: [['BKK', 5], ['ALL BRANCHES', 7]] });
+  const h = s.g.sheets.Products.rows[0], extra = s.g.sheets.Products.rows[1].slice(); extra[h.indexOf('SKU')] = 'LATER-1'; extra[h.indexOf('Status')] = 'เปิด'; s.g.sheets.Products.rows.push(extra);
+  s.good('GET_ALL_DATA'); eq(kvOf(s.g).CampaignName, 'รอบเดิม', 'not yet'); eq(s.status('Products')[skus[1]], before[skus[1]]);
+  s.shift('รอบเดิม', s.at(-48), s.at(-2)); s.shift('Z9', s.at(-1), s.at(90));
+  const all = s.good('GET_ALL_DATA'), st = s.status('Products');
+  eq(st[skus[0]], 'เปิด'); ok(skus.slice(1).every(k => st[k] === 'ปิด'), JSON.stringify(st)); eq(st['LATER-1'], 'เปิด', 'added after the round was saved');
+  ok(Object.values(s.status('GiftMappings')).every(v => v === 'ปิด')); eq(s.g.sheets.Target.rows.slice(1).filter(r => r[0]).map(r => [r[0], Number(r[1])]), [['BKK', 5], ['ALL BRANCHES', 7]]);
+  const kv = kvOf(s.g); eq([kv.CampaignName, kv.FlashCampaignTitle, kv.ReserveEnd], ['Z9', 'จอง Z9', s.at(90)]); eq([all.settings.CampaignName, all.nextRound], ['Z9', null], 'the same answer already carries the new round');
+  eq(all.products.find(p => p.SKU === skus[1]).Status, 'ปิด'); eq(s.col('Products', 'Stock').slice(0, skus.length).join(), stock); eq(JSON.stringify(s.g.sheets.Orders.rows), orders);
+  const old = s.list().find(r => r.name === 'รอบเดิม'); eq(old.state, 'past'); eq(old.targets, [['ALL BRANCHES', 10]]); eq(old.products.open.includes(skus[0]), before[skus[0]] === 'เปิด');
+  const audits = s.col('AuditLog', 'Action').filter(a => a === 'ROUND_START').length; s.good('GET_ALL_DATA'); eq(s.col('AuditLog', 'Action').filter(a => a === 'ROUND_START').length, audits, 'switches once');
+  [['ROUND_DELETE', { id: old.id }], ['ROUND_START', { id: old.id }], ['ROUND_SAVE', { id: old.id, name: 'x', start: s.at(100), end: s.at(120) }]].forEach(a => eq(s.call(a[0], a[1]).status, 'error', a[0]));
+});
+t('rounds: checkout itself switches a due round and stamps its name on the order', () => {
+  const s = roundShop(); s.win(s.at(-48), s.at(2)); s.good('ROUND_SAVE', { name: 'Z9', start: s.at(3), end: s.at(90) });
+  s.shift('รอบเดิม', s.at(-48), s.at(-2)); s.shift('Z9', s.at(-1), s.at(90)); s.win(s.at(-48), s.at(-2));
+  const p = s.g.ctx.getTableDataAsJson_(s.g.sheets.Products, true).find(x => x.Status === 'เปิด' && Number(x.Stock) > 0 && !/ของแถม/.test(x.Category)), b = s.g.ctx.getTableDataAsJson_(s.g.sheets.Branches, true)[0];
+  const r = s.call('CHECKOUT', { channel: b.Channel, branch: b['Branch Code'], customerName: 'ก', contactNumber: '0812345678', cart: [{ SKU: p.SKU, qty: 1, Price: p.Price, brandGifts: [], channelGifts: [] }], clientRequestId: 'round-1' });
+  eq(kvOf(s.g).CampaignName, 'Z9', JSON.stringify(r)); if (r.status === 'success') eq(s.col('Orders', 'Campaign')[0], 'Z9'); else ok(!/ช่วงเวลา/.test(r.message), r.message);
+});
+t('rounds: auto off waits for the button; starting early closes the running round now; a failed switch keeps the page working and is retried', () => {
+  const s = roundShop(); s.win(s.at(-48), s.at(2)); s.good('ROUND_SAVE', { name: 'Z9', auto: false, start: s.at(3), end: s.at(90) });
+  const id = s.list().find(r => r.name === 'Z9').id;
+  s.good('ROUND_START', { id }); eq(s.list().map(r => r.state).sort(), ['past', 'waiting']); ok(s.list().find(r => r.name === 'รอบเดิม').end <= s.at(0), 'old round ends now');
+  s.good('ROUND_SAVE', { id, name: 'Z9', start: s.at(1), end: s.at(80) }); eq(kvOf(s.g).ReserveEnd, s.at(80), 'editing the current round writes Settings');
+  s.good('ROUND_SAVE', { name: 'Z10', auto: false, start: s.at(81), end: s.at(90) }); s.shift('Z9', s.at(-9), s.at(-5)); s.shift('Z10', s.at(-1), s.at(90));
+  s.good('GET_ALL_DATA'); eq(s.list().find(r => r.name === 'Z10').state, 'due', 'auto off');
+  const rh = s.g.sheets.Rounds.rows[0]; s.g.sheets.Rounds.rows.find(r => r[rh.indexOf('Round Name')] === 'Z10')[rh.indexOf('Auto Start')] = 'เปิด'; s.g.cache.remove('ROUND_NEXT_V1');
+  const real = s.g.sheets.Settings.getRange; s.g.sheets.Settings.getRange = function (...a) { const r = real.apply(this, a); r.setValue = () => { throw new Error('Service error'); }; return r; };
+  const warn = console.warn; console.warn = () => {}; try { eq(s.call('GET_ALL_DATA').status, 'success'); } finally { delete s.g.sheets.Settings.getRange; console.warn = warn; }
+  eq(kvOf(s.g).CampaignName, 'Z9'); s.g.cache.remove('ROUND_NEXT_V1'); s.good('GET_ALL_DATA'); eq(kvOf(s.g).CampaignName, 'Z10');
+  s.good('ROUND_SAVE', { name: 'Z11', start: s.at(100), end: s.at(120) }); s.good('ROUND_DELETE', { id: s.list().find(r => r.name === 'Z11').id }); eq(s.list().length, 3);
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

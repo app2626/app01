@@ -3,6 +3,7 @@
 window.app.target = {
     rawTargets: [],
     rawOrders: [],
+    rounds: [], // แถวเต็มของรอบที่จบแล้ว (มีเป้าที่เก็บไว้)
     campaign: 'ALL',
     init: async function() {
       const content = document.getElementById('page-content');
@@ -16,6 +17,11 @@ window.app.target = {
       try {
         const resOrders = await window.app.api('GET_TABLE', { tableName: 'Orders' });
         const resTarget = await window.app.api('GET_TABLE', { tableName: 'Target' });
+        this.rounds = [];
+        if ((window.app.globalData.rounds || []).some(r => r.state === 'past')) {
+          const rr = await window.app.api('GET_TABLE', { tableName: 'Rounds' });
+          if (rr && rr.status === 'success') this.rounds = rr.data || [];
+        }
         Swal.close();
         if(resOrders && resOrders.status === 'success' && resTarget && resTarget.status === 'success') {
            this.rawTargets = resTarget.data || [];
@@ -30,12 +36,7 @@ window.app.target = {
       }
     },
     populateCampaigns: function() {
-      const wrap = document.getElementById('targetCampWrap'), sel = document.getElementById('targetCampaign');
-      if (!wrap || !sel) return;
-      const camps = [...new Set((this.rawOrders || []).map(o => (o.Campaign || '').toString().trim()).filter(Boolean))];
-      wrap.classList.toggle('hidden', camps.length === 0);
-      sel.innerHTML = '<option value="ALL">ทุกแคมเปญ</option>' + camps.map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
-      sel.value = camps.includes(this.campaign) ? this.campaign : 'ALL';
+      this.campaign = window.app.fillRoundSelect('targetCampWrap', 'targetCampaign', this.rawOrders, this.campaign);
     },
     onCampaignChange: function(val) {
       this.campaign = val || 'ALL';
@@ -56,9 +57,9 @@ window.app.target = {
       // กัน async race: element อาจถูกเปลี่ยนหน้าไปแล้วระหว่างรอข้อมูล
       const targetBodyEl = document.getElementById('targetTableBody');
       if (!targetBodyEl) return;
-      const settings = window.app.globalData.settings || {};
-      const startStr = settings.ReserveStart;
-      const endStr = settings.ReserveEnd;
+      const scope = window.app.reportScope(this.campaign, orders); // รอบเก่า = ใช้ช่วงวันของรอบนั้น
+      const startStr = scope.start;
+      const endStr = scope.end;
       if(!startStr || !endStr) {
          const canSetup = window.app.user && window.app.user.Role === 'Admin';
          targetBodyEl.innerHTML = '<tr><td colspan="5">' + window.app.emptyState({
@@ -71,13 +72,22 @@ window.app.target = {
          return;
       }
       
+      // รอบที่จบแล้ว: ใช้เป้าที่เก็บไว้ตอนปิดรอบ และแก้ไม่ได้
+      let kept = null;
+      if (!scope.current && scope.round) {
+        const row = this.rounds.find(r => String(r['Round ID'] || '').trim() === scope.round.id);
+        try { kept = JSON.parse((row && row.Targets) || 'null'); } catch (e) {}
+        if (kept) targets = kept.map(t => ({ Area: t[0], 'เป้า': t[1] }));
+      }
+      const adminAct = document.getElementById('targetAdminActions');
+      if (adminAct) adminAct.classList.toggle('hidden', !(scope.current && window.app.user && window.app.user.Role === 'Admin'));
       const startDate = new Date(startStr);
       const endDate = new Date(endStr);
       const now = new Date();
       
       const formatTh = (d) => { const m=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']; return `${d.getDate()} ${m[d.getMonth()]} ${d.getFullYear()+543}`; };
       const rangeEl = document.getElementById('targetDateRange');
-      if (rangeEl) rangeEl.innerText = `(${formatTh(startDate)} - ${formatTh(endDate)})`;
+      if (rangeEl) rangeEl.innerText = `(${formatTh(startDate)} - ${formatTh(endDate)})` + (!scope.current && !kept ? ' ใช้เป้าปัจจุบัน เพราะรอบนี้ไม่ได้เก็บเป้าไว้' : '');
       
       // นับจำนวนวันตามปฏิทิน (ไม่สนใจเวลา) — เหมือน analytics.render กัน Math.ceil ปัดเกิน 1 วันเมื่อเวลาเริ่ม/สิ้นสุดไม่ตรง 00:00
       const startDateOnly = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
@@ -93,7 +103,7 @@ window.app.target = {
 
       const validOrders = orders.filter(o => {
           if (window.app.isOrderCancelled(o) || !o.Timestamp) return false;
-          if (this.campaign !== 'ALL' && (o.Campaign || '').toString().trim() !== this.campaign) return false;
+          if (!scope.match(o)) return false;
           // นอกช่วงเวลาการจอง (ReserveStart/ReserveEnd) — ตัดออก ไม่งั้นยอดจองรวมออเดอร์เก่าข้ามแคมเปญทั้งหมด (Orders sheet ไม่เคยถูกล้าง)
           const tsObj = window.app.savedTime(o.Timestamp);
           if (isNaN(tsObj)) return false;
@@ -150,7 +160,7 @@ window.app.target = {
       });
       
       let html = '';
-      const isAdmin = !!(window.app.user && window.app.user.Role === 'Admin');
+      const isAdmin = scope.current && !!(window.app.user && window.app.user.Role === 'Admin');
       const adminColHead = document.getElementById('targetAdminColHead');
       if (adminColHead) adminColHead.classList.toggle('hidden', !isAdmin);
       const colCount = isAdmin ? 6 : 5;

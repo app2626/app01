@@ -172,6 +172,20 @@
    "Requested At",
    "Approved By",
    "Approved At"
+  ],
+  "Rounds": [
+   "Round ID",
+   "Round Name",
+   "Start",
+   "End",
+   "Title",
+   "Auto Start",
+   "Products",
+   "Gift Rules",
+   "Targets",
+   "Applied At",
+   "Closed At",
+   "Created By"
   ]
  },
  "setupCore": [
@@ -267,6 +281,10 @@
   ],
   "NewsCategories": [
    "Admin"
+  ],
+  "Rounds": [
+   "Admin",
+   "Manager"
   ]
  },
  "backupSheets": [
@@ -289,7 +307,8 @@
   "Invoices",
   "News",
   "NewsCategories",
-  "AuditLog"
+  "AuditLog",
+  "Rounds"
  ],
  "backupTextCols": [
   "Timestamp",
@@ -323,7 +342,13 @@
   "Start Date",
   "End Date",
   "Expiry Date",
-  "Launch Date"
+  "Launch Date",
+  "Round ID",
+  "Round Name",
+  "Start",
+  "End",
+  "Applied At",
+  "Closed At"
  ],
  "recordIds": {
   "Products": "SKU",

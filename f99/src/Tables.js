@@ -69,6 +69,11 @@ var TABLES_ = {
     headers: ["Area", "เป้า"], create: 'extra', read: ['Admin', 'Manager'], id: 'Area', edit: true,
     free: ["Area"], text: ['Area'], importCsv: { free: [], ciId: true, allowReplace: true }
   },
+  // รอบจอง (Rounds.js) — แก้ผ่าน ROUND_* เท่านั้น; Manager อ่านได้เพราะรายงานเป้าย้อนหลังใช้
+  Rounds: {
+    headers: ["Round ID", "Round Name", "Start", "End", "Title", "Auto Start", "Products", "Gift Rules", "Targets", "Applied At", "Closed At", "Created By"],
+    create: 'extra', read: ['Admin', 'Manager'], text: ['Round ID', 'Round Name', 'Start', 'End', 'Applied At', 'Closed At']
+  },
   Invoices: { headers: () => INVOICES_HEADERS_, create: 'extra', read: ROLES_ALL_, text: ['Invoice ID', 'Invoice No', 'Customer Phone', 'Customer TaxID', 'Requested At', 'Approved At'] },
   AutoPromotions: {
     headers: ["Rule ID", "Buy Category", "Get Discount Category", "Discount Percent", "Message Suggest", "Message Apply", "Status", "Channel"],

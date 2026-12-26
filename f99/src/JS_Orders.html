@@ -68,7 +68,7 @@ window.app.orders = {
       + '<div class="cms-bar">'
       + '<label>แสดง <select class="cms-sel" id="odPageSize" onchange="window.app.orders.setPageSize(this.value)"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option><option value="100">100</option></select> ใบ</label>'
       + '<label>ประเภท <select class="cms-sel" id="odResType" onchange="window.app.orders.setResType(this.value)"><option value="">ทั้งหมด</option><option value="T">จอง T</option><option value="F">จอง F</option></select></label>'
-      + '<label id="odCampWrap" class="hidden">แคมเปญ <select class="cms-sel" id="odCampaign" onchange="window.app.orders.setCampaign(this.value)"><option value="">ทั้งหมด</option></select></label>'
+      + '<label id="odCampWrap" class="hidden">รอบจอง <select class="cms-sel" id="odCampaign" onchange="window.app.orders.setCampaign(this.value)"><option value="">ทั้งหมด</option></select></label>'
       + '<label>ค้นหา : <input type="search" class="cms-quick od-search" id="odSearch" placeholder="เลขที่ใบจอง / ชื่อ / เบอร์โทร / สินค้า" oninput="window.app.orders.applyFilter(true)"></label>'
       + '<button type="button" class="cms-btn cms-btn-line od-more-btn" id="odMoreBtn" aria-expanded="false" onclick="window.app.orders.toggleMore()"><i class="fas fa-sliders"></i> ตัวกรอง</button>'
       + '</div>'
@@ -138,6 +138,7 @@ window.app.orders = {
       else { o.items.push({ sku: sku, name: name, qty: qty || 1, price: price, net: net, promo: self.clean(r.Promo), remark: remark }); o.qty += (qty || 1); if (remark && !o.remark) o.remark = remark; }
     });
     out.forEach(o => {
+      o.campaign = window.app.roundOf(o.campaign, o.ts);
       o.status = o.status || 'Pending';
       o.resShort = /จอง\s*T/.test(o.res || '') ? 'T' : (/จอง\s*F/.test(o.res || '') ? 'F' : '');
       o.hay = [o.id, o.customer, o.phone, o.email, o.preNo, o.receipt, o.branch, o.staff, o.campaign].concat(o.items.map(i => i.name + ' ' + i.sku)).join(' ').toLowerCase();

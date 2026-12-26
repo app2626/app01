@@ -1,0 +1,224 @@
+<script>
+// หน้า "รอบจอง" (#rounds, Admin เท่านั้น) — เปิดจองทีละรอบ; กติกาทั้งหมดตรวจซ้ำที่ server (Rounds.js)
+// รอบที่ใช้อยู่ แก้ได้เฉพาะชื่อ วัน และข้อความ (สินค้า/ของแถม/เป้า แก้ที่หน้าของเรื่องนั้น); รอบที่จบแล้วดูและคัดลอกได้อย่างเดียว
+// ปุ่มและช่องติ๊กส่งเฉพาะเลขลำดับ ไม่มีข้อความจากชีตใน onclick
+window.app.rounds = {
+  list: [], liveTargets: [], products: [], gifts: [], models: [], form: null, dirty: false, seq: 0,
+  STATE: {
+    live: ['เปิดรับจองอยู่', 'cms-b-green'], waiting: ['รอบปัจจุบัน ยังไม่ถึงเวลา', 'cms-b-amber'], ended: ['ปิดรับจองแล้ว', 'cms-b-red'],
+    next: ['รอเปิด', 'cms-b-amber'], due: ['ถึงเวลาแล้ว รอสลับ', 'cms-b-red'], missed: ['เลยเวลาโดยไม่ได้เปิด', 'cms-b-gray'], past: ['จบแล้ว', 'cms-b-gray']
+  },
+
+  init: async function() {
+    const el = document.getElementById('page-content'); if (!el) return;
+    this.form = null; this.dirty = false;
+    el.innerHTML = '<div class="cms-page rd-page"><div class="cms-card">กำลังโหลด...</div></div>';
+    await this.load();
+  },
+  load: async function() {
+    const my = ++this.seq;
+    try {
+      const res = await window.app.api('ROUND_LIST', {});
+      if (my !== this.seq || window.app.currentRoute !== 'rounds') return;
+      if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'โหลดข้อมูลไม่สำเร็จ');
+      this.list = res.data.rounds; this.liveTargets = res.data.targets || [];
+      this.renderList();
+    } catch (e) {
+      if (my !== this.seq || window.app.currentRoute !== 'rounds') return;
+      const el = document.getElementById('page-content');
+      if (el) el.innerHTML = '<div class="cms-page rd-page"><div class="cms-card">' + window.app.emptyState({ icon: 'fa-exclamation-triangle', title: 'โหลดรอบจองไม่สำเร็จ', subtitle: e.message, actionLabel: 'ลองใหม่', onclick: 'window.app.rounds.init()' }) + '</div></div>';
+    }
+  },
+
+  isCur: function(r) { return ['live', 'waiting', 'ended'].indexOf(r.state) > -1; },
+  range: function(r) { return window.app.roundTime(r.start) + ' ถึง ' + window.app.roundTime(r.end); },
+  btn: function(text, icon, call, cls) { return '<button type="button" class="cms-btn cms-btn-sm ' + (cls || 'cms-btn-line') + '" onclick="window.app.rounds.' + call + '"><i class="fas ' + icon + '" aria-hidden="true"></i> ' + text + '</button>'; },
+
+  renderList: function() {
+    const el = document.getElementById('page-content'); if (!el) return;
+    const self = this, esc = window.app.esc;
+    this.form = null; this.dirty = false;
+    const item = (r, i) => {
+      const st = self.STATE[r.state] || ['', 'cms-b-gray'], cur = self.isCur(r), up = ['next', 'due', 'missed'].indexOf(r.state) > -1;
+      const parts = [];
+      if (cur) parts.push('สินค้า ของแถม และเป้า แก้ที่หน้าของแต่ละเรื่องได้ตามปกติ');
+      else {
+        parts.push(r.products ? 'เปิดขาย ' + r.products.open.length + ' รายการ' : 'สินค้าตามที่เปิดอยู่เดิม');
+        parts.push(r.gifts ? 'ชุดของแถม ' + r.gifts.open.length + ' ชุด' : 'ของแถมตามเดิม');
+        parts.push(r.targets ? 'เป้า ' + r.targets.length + ' แถว' : (up ? 'เป้าตามเดิม' : 'ไม่ได้เก็บเป้า'));
+        if (up) parts.push(r.auto ? 'เปิดเองเมื่อถึงเวลา' : 'ต้องกดเปิดเอง');
+      }
+      let acts = '';
+      if (r.state === 'next' || r.state === 'due') acts += self.btn('ใช้รอบนี้ทันที', 'fa-play', 'start(' + i + ')');
+      if (cur || up) acts += self.btn('แก้ไข', 'fa-pen', 'edit(' + i + ')');
+      acts += self.btn('คัดลอก', 'fa-copy', 'copy(' + i + ')');
+      if (up) acts += self.btn('ลบ', 'fa-trash', 'remove(' + i + ')', 'cms-btn-red');
+      return '<li class="rd-item' + (cur ? ' cur' : '') + '" data-state="' + r.state + '"><div class="rd-tx"><h2>' + esc(r.name || 'ช่วงจองปัจจุบัน (ยังไม่ได้ตั้งชื่อ)') + ' <span class="cms-badge ' + st[1] + '">' + st[0] + '</span></h2>'
+        + '<p class="rd-when">' + esc(self.range(r)) + '</p><p class="rd-sum">' + esc(parts.join(' · ')) + '</p></div><div class="rd-acts">' + acts + '</div></li>';
+    };
+    const idx = this.list.map((r, i) => i), t = i => new Date(this.list[i].start).getTime();
+    const cur = idx.filter(i => this.isCur(this.list[i])), up = idx.filter(i => ['next', 'due', 'missed'].indexOf(this.list[i].state) > -1).sort((a, b) => t(a) - t(b)), past = idx.filter(i => this.list[i].state === 'past').sort((a, b) => t(b) - t(a));
+    const sec = (title, ids, empty) => !ids.length && !empty ? '' : '<section class="cms-card rd-sec"><h3>' + title + '</h3>' + (ids.length ? '<ul class="rd-list">' + ids.map(i => item(this.list[i], i)).join('') + '</ul>' : '<p class="rd-none">' + empty + '</p>') + '</section>';
+    el.innerHTML = '<div class="cms-page rd-page"><div class="cms-head"><div><h1>รอบจอง</h1><p class="rd-lead">เปิดจองทีละรอบ ตั้งรอบถัดไปไว้ล่วงหน้าได้ เมื่อถึงเวลาระบบจะเปลี่ยนวันจอง สินค้า ของแถม และเป้าให้เอง ใบจองเก่ายังอยู่ครบ</p></div>'
+      + '<button type="button" id="rdAdd" class="cms-btn cms-btn-green" onclick="window.app.rounds.add()"><i class="fas fa-plus" aria-hidden="true"></i> เพิ่มรอบใหม่</button></div>'
+      + sec('รอบปัจจุบัน', cur, 'ยังไม่ได้ตั้งช่วงรับจอง กด "เพิ่มรอบใหม่" เพื่อเริ่ม') + sec('รอบถัดไป', up, 'ยังไม่มีรอบที่ตั้งไว้ล่วงหน้า') + sec('รอบที่จบแล้ว', past, '') + '</div>';
+  },
+
+  // ---- ฟอร์ม ----
+  add: function() { return this.open({ mode: 'new' }); },
+  edit: function(i) { const r = this.list[i]; return this.open({ mode: this.isCur(r) ? 'cur' : 'edit', src: r }); },
+  copy: function(i) { return this.open({ mode: 'new', src: this.list[i] }); },
+  open: async function(o) {
+    const r = o.src || null, on = p => window.app.statusOn(p.Status), key = v => String(v === undefined || v === null ? '' : v).trim();
+    const f = this.form = { mode: o.mode, id: o.mode === 'new' || !r ? '' : r.id, virtual: o.mode === 'cur' && !!r.virtual, name: '', start: '', end: '', title: r ? r.title || '' : '', auto: true, prod: 'keep', gift: 'keep', tgt: 'keep', prodOn: {}, giftOn: {}, targets: [], from: o.mode === 'new' && r ? r.name || 'รอบปัจจุบัน' : '' };
+    if (r && o.mode !== 'new') { f.name = r.name; f.start = String(r.start).slice(0, 16); f.end = String(r.end).slice(0, 16); f.auto = r.auto !== false; }
+    if (o.mode !== 'cur') {
+      window.app.showLoading();
+      try {
+        const res = await Promise.all(['Products', 'GiftMappings'].map(t => window.app.api('GET_TABLE', { tableName: t })));
+        window.app.hideLoading();
+        if (window.app.currentRoute !== 'rounds' || this.form !== f) return;
+        res.forEach(x => { if (!x || x.status !== 'success') throw new Error(x && x.message ? x.message : 'โหลดข้อมูลไม่สำเร็จ'); });
+        this.products = res[0].data.filter(p => key(p.SKU)); this.gifts = res[1].data.filter(g => key(g['Mapping ID']));
+      } catch (e) { window.app.hideLoading(); this.form = null; return window.app.alertError('เปิดฟอร์มไม่ได้', e.message); }
+      // รายการที่รอบเดิมไม่ได้บันทึกไว้ (เพิ่มทีหลัง) ใช้สถานะปัจจุบันของรายการนั้น
+      const fill = (rows, id, pick, out) => rows.forEach(x => { const k = key(x[id]); out[k] = pick && pick.open.indexOf(k) > -1 ? true : (pick && pick.close.indexOf(k) > -1 ? false : on(x)); });
+      const copyCur = o.mode === 'new' && r && this.isCur(r);
+      fill(this.products, 'SKU', r && r.products, f.prodOn); fill(this.gifts, 'Mapping ID', r && r.gifts, f.giftOn);
+      f.prod = r && (r.products || copyCur) ? 'own' : 'keep'; f.gift = r && (r.gifts || copyCur) ? 'own' : 'keep';
+      f.targets = ((r && r.targets) || this.liveTargets).map(t => t.slice()); f.tgt = r && (r.targets || (copyCur && f.targets.length)) ? 'own' : 'keep';
+      this.models = [];
+      const by = {};
+      this.products.forEach(p => { const m = '_' + key(p.Category) + '|' + (key(p.Model) || key(p.SKU)); if (!by[m]) { by[m] = { cat: key(p.Category) || 'ไม่ระบุหมวด', name: key(p.Model) || key(p['Product Name']) || key(p.SKU), items: [] }; this.models.push(by[m]); } by[m].items.push(p); });
+    }
+    this.dirty = false;
+    this.renderForm();
+    window.scrollTo(0, 0);
+    const n = document.getElementById('rdName'); if (n && o.mode === 'new') n.focus();
+  },
+  back: async function() {
+    if (this.dirty) {
+      const c = await Swal.fire({ icon: 'warning', title: 'ยังไม่ได้บันทึก', text: 'ออกจากฟอร์มนี้โดยไม่บันทึกใช่ไหม', showCancelButton: true, confirmButtonText: 'ออกโดยไม่บันทึก', cancelButtonText: 'แก้ต่อ' });
+      if (!c.isConfirmed) return;
+    }
+    this.renderList();
+  },
+
+  choice: function(kind, title, keep, own) {
+    const v = this.form[kind], opt = (val, tx) => '<label class="rd-opt"><input type="radio" name="rd_' + kind + '" value="' + val + '"' + (v === val ? ' checked' : '') + ' onchange="window.app.rounds.setMode(\'' + kind + '\',this.value)"><span>' + tx + '</span></label>';
+    return '<fieldset class="cms-card rd-sec"><legend class="rd-lg">' + title + '</legend><div class="rd-opts">' + opt('keep', keep) + opt('own', own) + '</div><div id="rdBox_' + kind + '" class="' + (v === 'own' ? '' : 'hidden') + '">' + (kind === 'prod' ? this.prodHtml() : kind === 'gift' ? this.giftHtml() : this.tgtHtml()) + '</div></fieldset>';
+  },
+  setMode: function(kind, v) { this.form[kind] = v; this.dirty = true; const b = document.getElementById('rdBox_' + kind); if (b) b.classList.toggle('hidden', v !== 'own'); },
+
+  renderForm: function() {
+    const el = document.getElementById('page-content'), f = this.form, esc = window.app.esc; if (!el || !f) return;
+    const cur = f.mode === 'cur', field = (id, label, html, hint) => '<div class="cms-f"><label for="' + id + '">' + label + '</label>' + html + (hint ? '<p class="cms-hint">' + hint + '</p>' : '') + '</div>';
+    el.innerHTML = '<div class="cms-page rd-page rd-form" oninput="window.app.rounds.dirty=true"><div class="cms-head"><div><h1>' + (cur ? 'แก้ไขรอบปัจจุบัน' : f.mode === 'edit' ? 'แก้ไขรอบที่ตั้งไว้' : 'เพิ่มรอบใหม่') + '</h1>'
+      + (f.from ? '<p class="rd-lead">คัดลอกจาก ' + esc(f.from) + ' ใส่ชื่อและวันของรอบใหม่ แล้วตรวจรายการด้านล่าง</p>' : '') + '</div></div>'
+      + '<div class="cms-card rd-sec"><h3>ชื่อและวันจอง</h3>'
+      + field('rdName', 'ชื่อรอบ', '<input id="rdName" class="cms-in" maxlength="60" value="' + esc(f.name) + '" placeholder="เช่น Galaxy S27">', 'บันทึกลงใบจองทุกใบของรอบนี้ ใช้แยกดูรายงาน')
+      + '<div class="cms-two">' + field('rdStart', 'เริ่มรับจอง', '<input type="datetime-local" id="rdStart" class="cms-in" value="' + esc(f.start) + '">') + field('rdEnd', 'ปิดรับจอง', '<input type="datetime-local" id="rdEnd" class="cms-in" value="' + esc(f.end) + '">') + '</div>'
+      + field('rdTitle', 'ข้อความบนแถบหน้าร้าน (ไม่บังคับ)', '<input id="rdTitle" class="cms-in" maxlength="120" value="' + esc(f.title) + '">')
+      + (cur ? '<p class="rd-note">สินค้า ของแถม และเป้าของรอบที่ใช้อยู่ แก้ที่หน้า <a href="#products">รายการสินค้า</a>, <a href="#giftmappings">ชุดของแถม</a> และ <a href="#target">เป้าหมายและพยากรณ์</a></p>'
+        : '<label class="rd-opt"><input type="checkbox" id="rdAuto"' + (f.auto ? ' checked' : '') + '><span>เปิดรอบนี้ให้เองเมื่อถึงเวลาเริ่ม</span></label>') + '</div>'
+      + (cur ? '' : this.choice('prod', 'สินค้าของรอบนี้', 'ใช้สินค้าที่เปิดขายอยู่ในตอนนั้น', 'เลือกสินค้าเอง รายการที่ไม่ได้ติ๊กจะถูกปิดขาย')
+        + this.choice('gift', 'ชุดของแถม', 'ใช้ชุดของแถมที่เปิดอยู่ในตอนนั้น', 'เลือกชุดของแถมเอง ชุดที่ไม่ได้ติ๊กจะถูกปิด')
+        + this.choice('tgt', 'เป้า', 'ใช้เป้าเดิมต่อ', 'ตั้งเป้าใหม่ของรอบนี้'))
+      + '<div class="rd-foot"><button type="button" class="cms-btn cms-btn-line" onclick="window.app.rounds.back()">ยกเลิก</button><button type="button" id="rdSave" class="cms-btn cms-btn-green" onclick="window.app.rounds.save()">บันทึกรอบ</button></div></div>';
+    if (!cur) this.models.forEach((m, i) => this.syncModel(i));
+    this.syncCount();
+  },
+
+  prodHtml: function() {
+    const esc = window.app.esc, pn = window.app.pn, on = this.form.prodOn, key = v => String(v === undefined || v === null ? '' : v).trim(), cats = [];
+    this.models.forEach(m => { if (cats.indexOf(m.cat) === -1) cats.push(m.cat); });
+    return '<div class="rd-tools"><input type="search" class="cms-in" placeholder="ค้นหารุ่นหรือ SKU" aria-label="ค้นหารุ่นหรือ SKU" oninput="event.stopPropagation();window.app.rounds.search(this.value)">' + this.btn('ติ๊กทั้งหมด', 'fa-check-double', 'tickAll(true)') + this.btn('ไม่ติ๊กเลย', 'fa-xmark', 'tickAll(false)') + '<b id="rdProdCount" aria-live="polite"></b></div><div class="rd-pick">'
+      + cats.map(c => '<div class="rd-cat"><h4>' + esc(c) + '</h4>' + this.models.map((m, i) => m.cat !== c ? '' : '<div class="rd-model" data-i="' + i + '"><label class="rd-opt"><input type="checkbox" id="rdM' + i + '" onchange="window.app.rounds.tickModel(' + i + ',this.checked)"><span>' + pn(m.name) + ' <small id="rdMc' + i + '"></small></span></label>'
+        + '<details><summary aria-label="เลือกทีละ SKU">ทีละ SKU</summary>' + m.items.map((p, j) => '<label class="rd-opt"><input type="checkbox" data-m="' + i + '" data-j="' + j + '"' + (on[key(p.SKU)] ? ' checked' : '') + ' onchange="window.app.rounds.tickSku(' + i + ',' + j + ',this.checked)"><span>' + [key(p.Capacity), key(p.Color)].filter(x => x && x !== '-').map(x => pn(x)).join(' ') + ' <small>' + esc(key(p.SKU)) + ' · สต็อก ' + esc(key(p.Stock) || '0') + '</small></span></label>').join('') + '</details></div>').join('') + '</div>').join('') + '</div>';
+  },
+  giftHtml: function() {
+    const esc = window.app.esc, key = v => String(v === undefined || v === null ? '' : v).trim(), on = this.form.giftOn;
+    if (!this.gifts.length) return '<p class="rd-none">ยังไม่มีชุดของแถม เพิ่มได้ที่หน้า <a href="#giftmappings">ชุดของแถม</a></p>';
+    return '<div class="rd-pick">' + this.gifts.map((g, i) => '<label class="rd-opt"><input type="checkbox"' + (on[key(g['Mapping ID'])] ? ' checked' : '') + ' onchange="window.app.rounds.tickGift(' + i + ',this.checked)"><span>' + esc(key(g['Target Mobile (SKU or Group)']) === '*' ? 'ทุกรุ่น' : key(g['Target Mobile (SKU or Group)'])) + ' <small>' + esc((key(g.Channel) || 'ทุกช่องทาง') + ' · ' + ['Brand Gifts', 'Channel Gifts', 'Channel Gifts 2', 'Channel Gifts 3'].map(k => key(g[k])).filter(Boolean).join(' / ')) + '</small></span></label>').join('') + '</div>';
+  },
+  tgtHtml: function() {
+    const esc = window.app.esc, names = ['ALL BRANCHES'];
+    (window.app.globalData.branches || []).forEach(b => [b.Area, b['Branch Code']].forEach(v => { v = String(v || '').trim(); if (v && names.indexOf(v) === -1) names.push(v); }));
+    return '<datalist id="rdAreas">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist><div class="rd-tgt">' + this.form.targets.map((t, i) => '<div class="rd-tr"><input class="cms-in" list="rdAreas" maxlength="100" aria-label="ชื่อแอเรีย สาขา หรือพนักงาน แถวที่ ' + (i + 1) + '" placeholder="แอเรีย สาขา หรือพนักงาน" value="' + esc(t[0]) + '" oninput="window.app.rounds.form.targets[' + i + '][0]=this.value"><input class="cms-in" type="number" min="0" step="1" aria-label="เป้า แถวที่ ' + (i + 1) + '" placeholder="เป้า" value="' + esc(t[1]) + '" oninput="window.app.rounds.form.targets[' + i + '][1]=this.value"><button type="button" class="cms-ico cms-ico-red" title="ลบแถว" aria-label="ลบแถวที่ ' + (i + 1) + '" onclick="window.app.rounds.targetRow(' + i + ')"><i class="fas fa-trash" aria-hidden="true"></i></button></div>').join('') + '</div>' + this.btn('เพิ่มแถว', 'fa-plus', 'targetRow(-1)');
+  },
+  targetRow: function(i) {
+    if (i < 0) this.form.targets.push(['', '']); else this.form.targets.splice(i, 1);
+    this.dirty = true; const b = document.getElementById('rdBox_tgt'); if (b) b.innerHTML = this.tgtHtml();
+  },
+
+  tickSku: function(i, j, v) { this.form.prodOn[String(this.models[i].items[j].SKU).trim()] = v; this.syncModel(i); this.syncCount(); },
+  tickModel: function(i, v) {
+    this.models[i].items.forEach(p => { this.form.prodOn[String(p.SKU).trim()] = v; });
+    document.querySelectorAll('.rd-pick input[data-m="' + i + '"]').forEach(c => { c.checked = v; });
+    this.syncModel(i); this.syncCount();
+  },
+  tickGift: function(i, v) { this.form.giftOn[String(this.gifts[i]['Mapping ID']).trim()] = v; },
+  // มีผลเฉพาะรุ่นที่ค้นเจออยู่บนจอ
+  tickAll: function(v) { this.dirty = true; document.querySelectorAll('.rd-model:not(.hidden)').forEach(e => this.tickModel(Number(e.dataset.i), v)); },
+  syncModel: function(i) {
+    const m = this.models[i], n = m.items.filter(p => this.form.prodOn[String(p.SKU).trim()]).length, c = document.getElementById('rdM' + i), t = document.getElementById('rdMc' + i);
+    if (c) { c.checked = n === m.items.length; c.indeterminate = n > 0 && n < m.items.length; }
+    if (t) t.textContent = n + '/' + m.items.length + ' SKU';
+  },
+  syncCount: function() { const e = document.getElementById('rdProdCount'); if (e) e.textContent = 'เลือก ' + Object.keys(this.form.prodOn).filter(k => this.form.prodOn[k]).length + ' จาก ' + this.products.length + ' SKU'; },
+  search: function(q) {
+    q = String(q || '').trim().toLowerCase();
+    document.querySelectorAll('.rd-model').forEach(e => { const m = this.models[Number(e.dataset.i)]; e.classList.toggle('hidden', !!q && (m.name + ' ' + m.items.map(p => p.SKU).join(' ')).toLowerCase().indexOf(q) === -1); });
+    document.querySelectorAll('.rd-cat').forEach(c => c.classList.toggle('hidden', !c.querySelector('.rd-model:not(.hidden)')));
+  },
+
+  save: async function() {
+    const f = this.form, val = id => ((document.getElementById(id) || {}).value || '').trim(); if (!f) return;
+    const p = { id: f.id, virtual: f.virtual, name: val('rdName'), start: val('rdStart'), end: val('rdEnd'), title: val('rdTitle') };
+    const warn = (msg, id) => Swal.fire({ icon: 'warning', title: msg, didClose: () => { const e = document.getElementById(id); if (e) e.focus(); } });
+    if (!p.name) return warn('กรุณาตั้งชื่อรอบ', 'rdName');
+    if (!p.start || !p.end) return warn('กรุณาใส่วันเวลาเริ่มและปิดรับจอง', p.start ? 'rdEnd' : 'rdStart');
+    if (new Date(p.start) >= new Date(p.end)) return warn('วันเริ่มต้องมาก่อนวันปิดรับจอง', 'rdEnd');
+    if (f.mode !== 'cur') {
+      const pick = o => ({ open: Object.keys(o).filter(k => o[k]), close: Object.keys(o).filter(k => !o[k]) });
+      p.auto = document.getElementById('rdAuto').checked;
+      if (f.prod === 'own') { p.products = pick(f.prodOn); if (!p.products.open.length) return warn('ยังไม่ได้เลือกสินค้าของรอบนี้', 'rdProdCount'); }
+      if (f.gift === 'own') p.gifts = pick(f.giftOn);
+      if (f.tgt === 'own') p.targets = f.targets.filter(t => String(t[0]).trim() || String(t[1]).trim());
+    }
+    const done = window.app.buttonBusy(document.getElementById('rdSave')) || function() {};
+    window.app.showLoading('กำลังบันทึกรอบจอง...');
+    try {
+      const res = await window.app.api('ROUND_SAVE', p);
+      if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'บันทึกไม่สำเร็จ');
+      this.dirty = false;
+      await window.app.refreshGlobalData(); await this.load(); window.app.hideLoading();
+      Swal.fire({ icon: 'success', title: 'บันทึกรอบจองแล้ว', text: p.name + (res.applied ? ' เริ่มใช้แล้ว เพราะถึงเวลาที่ตั้งไว้' : ''), timer: 2500, showConfirmButton: false });
+    } catch (e) { window.app.hideLoading(); done(); window.app.alertError('บันทึกรอบจองไม่สำเร็จ', e.message); }
+  },
+
+  act: async function(action, id, title, name) {
+    window.app.showLoading();
+    try {
+      const res = await window.app.api(action, { id: id });
+      if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'ทำรายการไม่สำเร็จ');
+      await window.app.refreshGlobalData(); await this.load(); window.app.hideLoading();
+      Swal.fire({ icon: 'success', title: title, text: name, timer: 2000, showConfirmButton: false });
+    } catch (e) { window.app.hideLoading(); window.app.alertError('ทำรายการไม่สำเร็จ', e.message); }
+  },
+  start: async function(i) {
+    const r = this.list[i], cur = this.list.find(x => this.isCur(x)), future = new Date(r.start) > new Date();
+    const lines = [];
+    if (cur && cur.state !== 'ended') lines.push('"' + (cur.name || 'รอบปัจจุบัน') + '" จะปิดรับจองทันที และเปิดกลับมาไม่ได้');
+    lines.push('สินค้า ของแถม และเป้าจะเปลี่ยนตาม "' + r.name + '"');
+    if (future) lines.push('หน้าร้านจะยังไม่รับจองจนถึง ' + window.app.roundTime(r.start) + ' ถ้าต้องการรับจองเลย ให้แก้วันเริ่มก่อน');
+    const c = await Swal.fire({ icon: 'warning', title: 'ใช้ ' + window.app.esc(r.name) + ' ทันที?', html: '<ul class="rd-warn">' + lines.map(x => '<li>' + window.app.esc(x) + '</li>').join('') + '</ul>', showCancelButton: true, confirmButtonText: 'ใช้รอบนี้', cancelButtonText: 'ยกเลิก' });
+    if (c.isConfirmed) return this.act('ROUND_START', r.id, 'เปลี่ยนรอบจองแล้ว', r.name);
+  },
+  remove: async function(i) {
+    const r = this.list[i];
+    const c = await Swal.fire({ icon: 'warning', title: 'ลบรอบที่ตั้งไว้?', text: r.name + ' สินค้าและใบจองไม่ถูกลบ', showCancelButton: true, confirmButtonText: 'ลบรอบนี้', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#e11d48' });
+    if (c.isConfirmed) return this.act('ROUND_DELETE', r.id, 'ลบรอบแล้ว', r.name);
+  }
+};
+</script>

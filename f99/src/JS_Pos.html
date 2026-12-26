@@ -78,6 +78,7 @@ window.app.pos = {
       
       const updateTimer = () => {
         const now = new Date();
+        this.watchNextRound_(now);
         
         if (now < startDate) {
           if (timerBadge) {
@@ -100,7 +101,8 @@ window.app.pos = {
               <i class="fas fa-lock"></i> สิ้นสุดเวลา Pre Booking
             </div>
           `;
-          this.togglePOSBookingBlock(true, 'สิ้นสุดระยะเวลารับจองสินค้าแล้ว');
+          const nr = window.app.globalData.nextRound;
+          this.togglePOSBookingBlock(true, 'สิ้นสุดระยะเวลารับจองสินค้าแล้ว' + (nr && new Date(nr.start) > now ? ' รอบถัดไป ' + nr.name + ' เปิดรับจอง ' + window.app.roundTime(nr.start) : ''));
         } else {
           if (timerBadge) {
             timerBadge.innerText = 'จบดีลในอีก';
@@ -154,6 +156,21 @@ window.app.pos = {
       this.countdownInterval = setInterval(updateTimer, 1000);
     },
     
+    // หน้าที่เปิดค้างไว้: ถึงเวลาเริ่มรอบถัดไปแล้วโหลดสินค้าและวันจองใหม่เอง (สุ่มเวลา 1-15 วินาที กันทุกเครื่องโหลดพร้อมกัน; ไม่สำเร็จลองใหม่ทุก 1 นาที)
+    watchNextRound_: function(now) {
+      const nr = window.app.globalData.nextRound;
+      if (!nr || now < new Date(nr.start) || this.isSubmitting) return;
+      if (this.roundTry_ && this.roundTry_.id === nr.id) { if (now.getTime() < this.roundTry_.at) return; }
+      else { this.roundTry_ = { id: nr.id, at: now.getTime() + 1000 + Math.random() * 14000 }; return; }
+      this.roundTry_.at = now.getTime() + 60000;
+      window.app.refreshGlobalData().then(() => {
+        const g = window.app.globalData;
+        if (window.app.currentRoute !== 'pos' || (g.nextRound && g.nextRound.id === nr.id)) return;
+        this.syncCart(); this.renderCart(); this.updateTotal(); this.renderCheckoutSummary(); this.filter(); this.startCountdown();
+        window.app.toast('เปลี่ยนเป็นรอบ ' + nr.name + ' แล้ว', 'info');
+      });
+    },
+
     togglePOSBookingBlock: function(isBlocked, message = '') {
       this.isBookingBlocked = isBlocked;
       this.bookingBlockedMessage = message;

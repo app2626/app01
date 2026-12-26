@@ -124,7 +124,7 @@ function migrateStatusColumn_(sheet, headerName) {
 function clearAllCaches_(secureUser) {
   const tables = Object.keys(TABLES_).filter(isCachedTable_);
   // LOGIN_FAIL_ALL = ปลดการพักล็อกอินทั้งระบบ (doLogin_) ด้วยปุ่มเดียวกัน
-  CacheService.getScriptCache().removeAll(tables.map(t => "TABLE_" + t).concat([LOGIN_GLOBAL_KEY_]));
+  CacheService.getScriptCache().removeAll(tables.map(t => "TABLE_" + t).concat([LOGIN_GLOBAL_KEY_, ROUND_NEXT_KEY_]));
   logAudit_(secureUser.Username, "CLEAR_CACHE", "ล้างแคชข้อมูล: " + tables.join(', ') + " + ปลดการพักล็อกอิน");
   return { status: 'success', cleared: tables.length };
 }

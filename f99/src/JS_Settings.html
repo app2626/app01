@@ -408,6 +408,8 @@ window.app.settingsManager = {
         const campaignTitle = window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.FlashCampaignTitle) || '');
         const campaignName = window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.CampaignName) || '');
         const lowStockThreshold = window.app.esc((this.data.keyValueSettings && this.data.keyValueSettings.LowStockThreshold) || '3');
+        const hasRound = !!(this.data.keyValueSettings && this.data.keyValueSettings.CurrentRoundId);
+        const roundBox = '<div class="rd-link" id="ssRoundBox"><div><b>' + (campaignName || 'รอบปัจจุบัน') + '</b><span>' + window.app.esc(window.app.roundTime(start) + ' ถึง ' + window.app.roundTime(end)) + '</span></div><a href="#rounds" class="cms-btn cms-btn-line">แก้ที่หน้ารอบจอง</a></div>';
         // Webhook และล้างแคชย้ายไปแท็บ "ระบบ" (การ์ด data-sec notify / cache) — แท็บนี้เหลือเฉพาะเรื่องการรับจอง
         
         html = `
@@ -420,7 +422,7 @@ window.app.settingsManager = {
             </div>
             
             <div class="ss-body p-8 space-y-6">
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              ${hasRound ? roundBox : `<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div class="space-y-2">
                   <label class="block text-xs font-bold text-slate-700 flex items-center">
                     <i class="fas fa-play text-emerald-500 mr-1.5 text-[10px]"></i> วันเวลาเริ่มการจอง (Start Booking)
@@ -436,8 +438,9 @@ window.app.settingsManager = {
                 </div>
               </div>
 
+              `}
               <div class="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 border-t border-slate-100">
-                <div class="md:col-span-2 space-y-2">
+                <div class="md:col-span-2 space-y-2${hasRound ? ' hidden' : ''}">
                   <label class="block text-xs font-bold text-slate-700 flex items-center">
                     <i class="fas fa-bolt text-amber-500 mr-1.5 text-xs"></i> ชื่อแคมเปญบนแถบ Pre Booking
                   </label>
@@ -450,7 +453,7 @@ window.app.settingsManager = {
                   <input type="number" id="lowStockThresholdInput" min="1" max="100" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-extrabold text-rose-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" value="${lowStockThreshold}">
                 </div>
               </div>
-              <details class="ss-more"${campaignName ? ' open' : ''}><summary>ตัวเลือกเพิ่มเติม <small>รหัสแคมเปญที่บันทึกลงใบจอง</small></summary><div class="ss-more-body"><div class="space-y-2">
+              <details class="ss-more${hasRound ? ' hidden' : ''}"${campaignName ? ' open' : ''}><summary>ตัวเลือกเพิ่มเติม <small>รหัสแคมเปญที่บันทึกลงใบจอง</small></summary><div class="ss-more-body"><div class="space-y-2">
                   <label class="block text-xs font-bold text-slate-700 flex items-center">
                     <i class="fas fa-tag text-indigo-500 mr-1.5 text-xs"></i> รหัส/ชื่อแคมเปญปัจจุบัน (บันทึกลงใบจองอัตโนมัติ)
                   </label>
@@ -652,13 +655,14 @@ window.app.settingsManager = {
       reader.readAsText(file);
     },
     saveBookingSettings: async function() {
-      const start = document.getElementById('reserveStartInput').value;
-      const end = document.getElementById('reserveEndInput').value;
+      const hasRound = !document.getElementById('reserveStartInput'); // ใช้รอบจองแล้ว: บันทึกเฉพาะเกณฑ์สต็อก
+      const start = hasRound ? '' : document.getElementById('reserveStartInput').value;
+      const end = hasRound ? '' : document.getElementById('reserveEndInput').value;
       const campaignTitle = (document.getElementById('flashCampaignTitleInput')?.value || '').trim();
       const campaignName = (document.getElementById('campaignNameInput')?.value || '').trim();
       const lowStockThreshold = (document.getElementById('lowStockThresholdInput')?.value || '3').trim() || '3';
       
-      if (!start || !end) {
+      if (!hasRound && (!start || !end)) {
         return Swal.fire('แจ้งเตือน', 'กรุณาระบุวันเวลาให้ครบถ้วน', 'warning');
       }
       
@@ -672,7 +676,7 @@ window.app.settingsManager = {
       try {
         const res = await window.app.api('SAVE_SETTINGS_ITEM', {
           type: 'bookingsettings',
-          settings: {
+          settings: hasRound ? { LowStockThreshold: lowStockThreshold } : {
             ReserveStart: start,
             ReserveEnd: end,
             FlashCampaignTitle: campaignTitle,

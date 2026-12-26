@@ -66,6 +66,7 @@ function importBackup_(payload, secureUser, ss) {
     const cache = CacheService.getScriptCache();
     Object.keys(TABLES_).forEach(t => { try { clearTableCache_(t); } catch (e) {} });
     try { cache.remove('POPULAR_MODELS_V1'); } catch (e) {}
+    forgetNextRound_();
     logAudit_(secureUser.Username, "IMPORT_BACKUP", "Restored " + (validSheets.length - failed.length) + " sheets" + (skipped.length ? " (skipped " + skipped.length + ")" : "") + (failed.length ? ", failed: " + failed.map(f => f.name).join(', ') : ""));
   } finally {
     lock.releaseLock();

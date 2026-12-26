@@ -63,7 +63,7 @@ window.app.setupGuide = {
         manual: this.staff === null, doneText: this.staff ? 'มีบัญชีพนักงาน ' + this.staff + ' บัญชี' : '' },
       { id: 'products', title: 'เพิ่มสินค้า ราคา และรูป', why: 'สินค้าที่สถานะ เปิด และมีราคาเท่านั้นที่ขึ้นหน้าร้าน เพิ่มทีละรุ่น หรือวางตารางจาก Excel ได้', href: '#products', btn: 'สินค้า', table: 'Products', checks: pick(['products', 'price', 'image']) },
       { id: 'promos', title: 'ตั้งของแถมและโปรโมชั่น', why: 'กำหนดว่ารุ่นใดได้ของแถมอะไรในช่องทางไหน ข้ามได้ถ้ายังไม่มีของแถม', href: '#giftmappings', btn: 'ชุดของแถม', table: 'GiftMappings', checks: pick(['gifts', 'orphanChannel']) },
-      { id: 'window', title: 'กำหนดช่วงเวลารับจอง', why: 'หน้าร้านรับจองเฉพาะช่วงวันเวลาที่ตั้งไว้ นอกช่วงนี้ปุ่มจองถูกปิด', href: '#bookingsettings', btn: 'ตั้งค่าการจอง', checks: pick(['window', 'windowEnded']) },
+      { id: 'window', title: 'กำหนดช่วงเวลารับจอง', why: 'หน้าร้านรับจองเฉพาะช่วงวันเวลาที่ตั้งไว้ นอกช่วงนี้ปุ่มจองถูกปิด', href: '#rounds', btn: 'ตั้งรอบจอง', checks: pick(['window', 'windowEnded']) },
       { id: 'shop', title: 'ใส่โลโก้ ช่องทางติดต่อ และแบนเนอร์', why: 'ทำให้หน้าร้านดูเป็นร้านของคุณและลูกค้าติดต่อได้', href: '#ss_shop', btn: 'ตั้งค่าร้านค้า', checks: pick(['logo', 'contact', 'banner']) },
       { id: 'try', title: 'ทดลองจองหนึ่งรายการ', why: 'เปิดหน้าร้าน เลือกสินค้า แล้วจองจนได้เลขใบจอง เพื่อดูว่าของแถม ราคา และใบจองออกถูกต้อง ลบใบจองทดสอบได้ที่หน้ารายการใบจอง', href: '#pos', btn: 'เปิดหน้าร้าน', checks: [], manual: true }
     ];

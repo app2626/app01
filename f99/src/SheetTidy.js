@@ -7,7 +7,7 @@ var SHEET_GROUPS_ = [
   { name: 'งานประจำวัน', color: '#0f2a43', tables: ['Orders', 'Invoices'] },
   { name: 'สินค้า', color: '#2f6fa3', tables: ['Products', 'InventoryLog'] },
   { name: 'ร้านและคน', color: '#14b8a6', tables: ['Branches', 'Channels', 'Members', 'Target'] },
-  { name: 'โปรโมชั่น', color: '#ff6b00', tables: ['GiftMappings', 'AutoPromotions', 'Promotions', 'Coupons'] },
+  { name: 'โปรโมชั่น', color: '#ff6b00', tables: ['Rounds', 'GiftMappings', 'AutoPromotions', 'Promotions', 'Coupons'] },
   { name: 'เนื้อหา', color: '#8b5cf6', tables: ['UI_Banners', 'News', 'NewsCategories', 'Interests'] },
   { name: 'ระบบ', color: '#64748b', tables: ['Settings', 'OrderStatus', 'OrderStatusLog', 'AuditLog'] }
 ];

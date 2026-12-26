@@ -169,6 +169,34 @@ function validateSettingValue_(key, raw, current) {
   return v;
 }
 
+// เขียนค่าลงชีต Settings (ผ่านการตรวจแล้ว เรียกใต้ lock) — คีย์ที่ยังไม่มีเพิ่มแถวใหม่
+function putSettings_(sheet, values) {
+  const data = sheet.getDataRange().getValues();
+  Object.keys(values).forEach(key => {
+    const rule = SETTING_RULES_[key] || { label: 'ระบบใช้ ห้ามแก้' };
+    // กัน formula injection (rule 24) — path นี้เป็น key-value generic ครอบข้อความอิสระที่ Admin พิมพ์เอง
+    // phone/line ผ่าน whitelist อักขระแล้ว และเซลล์ถูกบังคับเป็นข้อความ (@) — ไม่ต้องเติม ' หน้าค่าที่ขึ้นต้น + หรือ @ (ไม่งั้น "'@mystore" ถูกเก็บจริงในชีต)
+    const val = (rule.type === 'phone' || rule.type === 'line') ? values[key] : sanitizeSheetText_(values[key]);
+    let found = false;
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === key) {
+        // บังคับ cell เป็น plain text ก่อนเขียน — ไม่งั้น Sheets แปลง "2026-06-01T00:00" เป็น Date
+        // แล้วอ่านกลับได้ format ที่ input datetime-local ไม่รับ (ช่องตั้งค่าแสดงค่าว่าง)
+        const cell = sheet.getRange(i + 1, 2);
+        cell.setNumberFormat('@');
+        cell.setValue(val);
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      const newRow = sheet.getLastRow() + 1;
+      sheet.getRange(newRow, 2).setNumberFormat('@');
+      sheet.getRange(newRow, 1, 1, 3).setValues([[key, val, rule.label]]);
+    }
+  });
+}
+
 function saveSettingsItem_(payload, secureUser, ss) {
   const lock = writeLock_();
   try {
@@ -204,28 +232,9 @@ function saveSettingsItem_(payload, secureUser, ss) {
         if (!isNaN(ds.getTime()) && !isNaN(de.getTime()) && ds.getTime() >= de.getTime()) throw new Error("วันเวลาเริ่มจองต้องมาก่อนวันเวลาสิ้นสุดการจอง");
       }
 
-      Object.keys(clean).forEach(key => {
-        // กัน formula injection (rule 24) — path นี้เป็น key-value generic ครอบข้อความอิสระที่ Admin พิมพ์เอง
-        // phone/line ผ่าน whitelist อักขระแล้ว และเซลล์ถูกบังคับเป็นข้อความ (@) — ไม่ต้องเติม ' หน้าค่าที่ขึ้นต้น + หรือ @ (ไม่งั้น "'@mystore" ถูกเก็บจริงในชีต)
-        const val = (SETTING_RULES_[key].type === 'phone' || SETTING_RULES_[key].type === 'line') ? clean[key] : sanitizeSheetText_(clean[key]);
-        let found = false;
-        for (let i = 1; i < data.length; i++) {
-          if (data[i][0] === key) {
-            // บังคับ cell เป็น plain text ก่อนเขียน — ไม่งั้น Sheets แปลง "2026-06-01T00:00" เป็น Date
-            // แล้วอ่านกลับได้ format ที่ input datetime-local ไม่รับ (ช่องตั้งค่าแสดงค่าว่าง)
-            const cell = sheet.getRange(i + 1, 2);
-            cell.setNumberFormat('@');
-            cell.setValue(val);
-            found = true;
-            break;
-          }
-        }
-        if (!found) {
-          const newRow = sheet.getLastRow() + 1;
-          sheet.getRange(newRow, 2).setNumberFormat('@');
-          sheet.getRange(newRow, 1, 1, 3).setValues([[key, val, SETTING_RULES_[key].label]]);
-        }
-      });
+      // มีรอบจองแล้ว: วันจองและชื่อรอบแก้ที่หน้า "รอบจอง" ที่เดียว (หน้าเก่าที่เปิดค้างไว้อาจยังส่งค่ามา)
+      if (current.CurrentRoundId && ROUND_SETTING_KEYS_.some(k => clean[k] !== undefined && clean[k] !== (current[k] || ''))) throw new Error("ร้านนี้ใช้รอบจองแล้ว กรุณาแก้วันจองและชื่อรอบที่เมนู รอบจอง");
+      putSettings_(sheet, clean);
       // AuditLog: ค่าที่เป็นความลับ (Webhook ฯลฯ) ถูกแทนด้วย [redacted]
       logAudit_(secureUser.Username, "SETTING_UPDATE", "Updated Booking Settings: " + JSON.stringify(redactSettingsForAudit_(clean)));
       return { status: 'success' };

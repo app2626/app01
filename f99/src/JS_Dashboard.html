@@ -125,9 +125,9 @@ window.app.dashboard = {
       const wrap = document.getElementById('dashCampWrap'), sel = document.getElementById('dashCampaign');
       if (!wrap || !sel) return;
       const cur = sel.value || 'ALL';
-      const camps = [...new Set((this.rawOrders || []).map(o => (o.Campaign || '').toString().trim()).filter(Boolean))];
+      const camps = window.app.roundNames(this.rawOrders);
       wrap.classList.toggle('hidden', camps.length === 0);
-      sel.innerHTML = '<option value="ALL">ทุกแคมเปญ</option>' + camps.map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
+      sel.innerHTML = '<option value="ALL">ทุกรอบ</option>' + camps.map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
       sel.value = camps.includes(cur) ? cur : 'ALL';
     },
     resetFilters: function() { 
@@ -151,7 +151,7 @@ window.app.dashboard = {
         if (eD && t > new Date(eD + "T23:59:59")) return false;
         if (b !== 'ALL' && o['Branch Code'] !== b) return false;
         if (s !== 'ALL' && o['Staff'] !== s) return false;
-        if (c !== 'ALL' && (o.Campaign || '').toString().trim() !== c) return false;
+        if (c !== 'ALL' && window.app.roundOf(o.Campaign, o.Timestamp) !== c) return false;
         return true;
       });
       // ช่วง/ตัวกรองที่เลือกไม่มีออเดอร์ — แสดง empty state มาตรฐาน (5A.4) เหนือ KPI (KPI ยังแสดงค่า 0 ตามจริง)
@@ -230,8 +230,8 @@ window.app.dashboard = {
         { id: 'branches', need: true, ok: branches.length > 0, title: 'เพิ่มสาขา', detail: 'ยังไม่มีสาขา หน้าร้านจะเลือกช่องทางและสาขาไม่ได้', href: '#branches' },
         { id: 'branchChannel', need: true, ok: noChannel === 0, title: 'ระบุช่องทางขายให้สาขา', detail: 'มี ' + noChannel + ' สาขาที่ยังไม่ได้เลือกช่องทาง สาขานั้นจะไม่ขึ้นในหน้าร้าน', href: '#branches' },
         { id: 'products', need: true, ok: sellable.length > 0, title: 'เพิ่มสินค้าที่เปิดขาย', detail: 'ยังไม่มีสินค้าสถานะ เปิด ในหน้าร้าน', href: '#products' },
-        { id: 'window', need: true, ok: windowSet, title: 'กำหนดช่วงเวลารับจอง', detail: 'ยังไม่ได้ตั้งวันเริ่มและวันสิ้นสุดการจอง', href: '#bookingsettings' },
-        { id: 'windowEnded', need: true, ok: !windowSet || end.getTime() > Date.now(), title: 'ช่วงเวลารับจองสิ้นสุดแล้ว', detail: 'หน้าร้านปิดรับจองอยู่ ขยายวันสิ้นสุดเมื่อต้องการเปิดรับจองอีกครั้ง', href: '#bookingsettings' },
+        { id: 'window', need: true, ok: windowSet, title: 'กำหนดช่วงเวลารับจอง', detail: 'ยังไม่ได้ตั้งวันเริ่มและวันสิ้นสุดการจอง', href: '#rounds' },
+        { id: 'windowEnded', need: true, ok: !windowSet || end.getTime() > Date.now() || !!g.nextRound, title: 'ช่วงเวลารับจองสิ้นสุดแล้ว', detail: 'หน้าร้านปิดรับจองอยู่ ขยายวันสิ้นสุดเมื่อต้องการเปิดรับจองอีกครั้ง', href: '#rounds' },
         { id: 'price', need: true, ok: noPrice === 0, title: 'ใส่ราคาสินค้า', detail: 'มี ' + noPrice + ' รายการที่เปิดขายแต่ราคาเป็น 0', href: '#products' },
         { id: 'orphanChannel', need: true, ok: orphan.length === 0, title: 'ช่องทางในโปรโมชั่นไม่ตรงกับสาขา', detail: 'ไม่มีสาขาใช้ช่องทาง: ' + orphan.slice(0, 4).join(', ') + (orphan.length > 4 ? ' ...' : '') + ' ชุดของแถมหรือโปรโมชั่นที่ตั้งไว้จะไม่แสดง', href: '#giftmappings' },
         { id: 'image', need: false, ok: noImg === 0, title: 'ใส่รูปสินค้า', detail: 'มี ' + noImg + ' รายการที่เปิดขายแต่ยังไม่มีรูป', href: '#products' },

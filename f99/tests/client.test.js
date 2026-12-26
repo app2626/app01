@@ -1399,11 +1399,11 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("document.querySelector('#formModal [aria-label=\"ปิดฟอร์ม\"]').click();true"); await sleep(300);
   });
   const closeForm = async () => { await ev("(()=>{try{Swal.close()}catch(e){}const b=document.querySelector('#formModal [aria-label=\"ปิดฟอร์ม\"]');if(b)b.click();return true})()"); await sleep(300); };
-  await T('admin menu: six items; every old page is a tab inside one of them, ids and permissions unchanged', async () => {
+  await T('admin menu: seven items; every old page is a tab inside one of them, ids and permissions unchanged', async () => {
     const m = JSON.parse(await ev("(()=>{const a=[...document.querySelectorAll('#desk-sub-admin_settings a')],p=window.app.menuConfig.find(x=>x.isParent);return JSON.stringify({parent:document.querySelector('#nav-desk-admin_settings .nav-th').textContent.trim(),items:a.map(x=>x.querySelector('.nav-th').textContent),hrefs:a.map(x=>x.getAttribute('href')),mob:document.querySelectorAll('#sub-admin_settings a').length,tabs:p.groups.flatMap(g=>g.tabs),kids:p.children.map(x=>x.id)})})()"));
-    eq(m.parent, 'จัดการร้าน'); eq(m.items, ['สินค้า', 'สาขาและช่องทาง', 'ผู้ใช้งาน', 'โปรโมชั่น', 'เนื้อหาหน้าร้าน', 'ตั้งค่าระบบ']); eq(m.mob, 6);
-    eq(m.hrefs, ['#products', '#branches', '#members', '#giftmappings', '#banners', '#systemsettings']);
-    const all = ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'coupons', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'systemsettings'];
+    eq(m.parent, 'จัดการร้าน'); eq(m.items, ['รอบจอง', 'สินค้า', 'สาขาและช่องทาง', 'ผู้ใช้งาน', 'โปรโมชั่น', 'เนื้อหาหน้าร้าน', 'ตั้งค่าระบบ']); eq(m.mob, 7);
+    eq(m.hrefs, ['#rounds', '#products', '#branches', '#members', '#giftmappings', '#banners', '#systemsettings']);
+    const all = ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'coupons', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'rounds', 'systemsettings'];
     eq(m.tabs.slice().sort(), all, 'every page belongs to exactly one item'); eq(m.kids.slice().sort(), all);
   });
   section('TIDY SHEETS / PAGE TABS / SYSTEM TAB', 4);
@@ -1903,6 +1903,66 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await login('admin', ADMIN_PW); ok(await ev("window.app.user&&window.app.user.Role==='Admin'"));
   });
 
+  section('BOOKING ROUNDS', 6);
+  await T('rounds page: create ahead with own products / targets, refuse an overlap, switch now, look back at the old round in the reports', async () => {
+    const kv = () => Object.fromEntries(sheets.Settings.rows.map(r => [r[0], r[1]])), keepS = JSON.stringify(sheets.Settings.rows), keepP = JSON.stringify(sheets.Products.rows), keepG = JSON.stringify(sheets.GiftMappings.rows), keepT = JSON.stringify(sheets.Target.rows), keepO = JSON.stringify(sheets.Orders.rows);
+    const at = h => ctx.Utilities.formatDate(new Date(Date.now() + h * 3600000), 'GMT+7', "yyyy-MM-dd'T'HH:mm"), setKv = (k, v) => { const r = sheets.Settings.rows.find(x => x[0] === k); r[1] = v; };
+    const fill = o => ev(`(()=>{const o=${JSON.stringify(o)};for(const k in o){const e=document.getElementById(k);e.value=o[k];e.dispatchEvent(new Event('input',{bubbles:true}))}return true})()`);
+    const save = async () => { await ev("document.getElementById('rdSave').click();true"); await sleep(2500); }, closeSwal = () => ev("window.Swal&&Swal.close();true");
+    const states = () => ev("JSON.stringify([...document.querySelectorAll('.rd-item')].map(e=>e.dataset.state))");
+    try {
+      setKv('ReserveStart', at(-72)); setKv('ReserveEnd', at(48));
+      const oh = sheets.Orders.rows[0], add = (id, h, camp) => { const r = oh.map(() => ''); r[oh.indexOf('OrderID')] = id; r[oh.indexOf('Timestamp')] = at(h).replace('T', ' ') + ':00'; r[oh.indexOf('SKU')] = 'T3-0'; r[oh.indexOf('Qty')] = 4; r[oh.indexOf('Unit Price')] = 100; r[oh.indexOf('Row Total')] = 400; r[oh.indexOf('Order Status')] = 'Pending'; r[oh.indexOf('Branch Code')] = 'B01'; r[oh.indexOf('Campaign')] = camp; sheets.Orders.rows.push(r); };
+      sheets.Orders.rows.splice(1); add('RD-1', -24, '');
+      await ev("window.app.refreshGlobalData().then(()=>{window.location.hash='#rounds'});true"); await sleep(2200);
+      await ev("(()=>{const m=document.getElementById('popupBannerModal')||document.querySelector('.pp-frame');if(window.app.closePopupBanner)window.app.closePopupBanner();else{const b=document.querySelector('.pp-close');if(b)b.click()}return true})()"); await sleep(500);
+      eq(await states(), '["live"]'); ok(!sheets.Rounds, 'looking at the page writes nothing');
+      await ev("document.getElementById('rdAdd').click();true"); await sleep(1500);
+      await fill({ rdName: 'Galaxy S27', rdStart: at(24), rdEnd: at(200), rdTitle: 'จอง S27' }); await save();
+      ok(/ทับกับรอบ/.test(await ev("Swal.getHtmlContainer().textContent")), 'overlap message'); await closeSwal(); await sleep(300);
+      eq(await ev("document.getElementById('rdName').value"), 'Galaxy S27', 'a refused save keeps the form'); ok(!sheets.Rounds);
+      await fill({ rdStart: at(72) });
+      // เลือกสินค้าเอง: เหลือรุ่นเดียว, เป้าใหม่
+      await ev("document.querySelector('[name=rd_prod][value=own]').click();document.querySelector('[name=rd_tgt][value=own]').click();window.app.rounds.tickAll(false);window.app.rounds.search('Test3');true"); await sleep(200);
+      await ev("(()=>{const e=[...document.querySelectorAll('.rd-model:not(.hidden)')].find(x=>/Test3 /i.test(x.textContent));e.querySelector('input').click();window.app.rounds.search('');return true})()");
+      await fill({}); await ev("(()=>{const i=document.querySelectorAll('.rd-tr input')[1];i.value='55';i.dispatchEvent(new Event('input',{bubbles:true}));window.scrollTo(0,0);return true})()"); await sleep(200);
+      ok(/^เลือก [1-9]\d* จาก/.test(await ev("document.getElementById('rdProdCount').textContent"))); await shot('admin-round-form');
+      await ev("document.querySelector('.rd-pick').scrollIntoView();true"); await sleep(200); await shot('admin-round-form-products');
+      const mobile = on => send(on ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride', on ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : {}).then(() => sleep(400)), over = async n => ok(await ev('document.documentElement.scrollWidth-innerWidth') <= 1, n + ' overflows on a phone');
+      await mobile(true); await over('form'); await shot('admin-round-form-mobile'); await mobile(false);
+      await save(); await closeSwal(); await sleep(300);
+      eq(await states(), '["live","next"]'); eq(kv().CampaignName, 'รอบเดิม'); await shot('admin-rounds'); await mobile(true); await over('list'); await shot('admin-rounds-mobile'); await mobile(false);
+      // การ์ดตั้งค่าการจองชี้มาที่หน้านี้
+      await ev("window.location.hash='#bookingsettings';true"); await sleep(2000);
+      eq(await ev("JSON.stringify([!!document.getElementById('ssRoundBox'),!!document.getElementById('reserveStartInput'),document.getElementById('campaignNameInput').offsetParent===null])"), '[true,false,true]'); await shot('admin-settings-round');
+      await ev("document.getElementById('lowStockThresholdInput').value='7';window.app.settingsManager.saveBookingSettings();true"); await sleep(2200); eq(String(kv().LowStockThreshold), '7'); await closeSwal();
+      await ev("window.location.hash='#rounds';true"); await sleep(1500); await ev("document.querySelector('.rd-item[data-state=next] button').click();true"); await sleep(700); await shot('admin-round-start');
+      ok(/ปิดรับจองทันที/.test(await ev("Swal.getHtmlContainer().textContent"))); await ev("Swal.clickConfirm();true"); await sleep(2500); await closeSwal(); await sleep(300);
+      eq(await states(), '["waiting","past"]'); eq(kv().CampaignName, 'Galaxy S27');
+      const ph = sheets.Products.rows[0], open = sheets.Products.rows.slice(1).filter(r => r[ph.indexOf('Status')] === 'เปิด').map(r => r[ph.indexOf('SKU')]); ok(open.length && open.every(s => /^T3-/.test(s)), open.join());
+      // รายงานย้อนหลัง: ใบเก่าที่ไม่มีชื่อรอบ นับเข้ารอบเดิมตามเวลา และใช้เป้าของรอบนั้น
+      await ev("window.location.hash='#target';true"); await sleep(2200);
+      const rows = () => ev("[...document.querySelectorAll('#targetTableBody tr')][0].innerText.replace(/\\s+/g,' ')");
+      eq(await ev("[...document.getElementById('targetCampaign').options].map(o=>o.textContent).join('|')"), 'รอบปัจจุบัน: Galaxy S27|รอบเดิม'); ok(/ 55 0 /.test(await rows()), await rows());
+      await ev("(()=>{const s=document.getElementById('targetCampaign');s.value='รอบเดิม';s.onchange();return true})()"); await sleep(300);
+      ok(/1,000 4 /.test(await rows()), 'old round uses its own target and dates: ' + await rows()); ok(await ev("document.getElementById('targetAdminActions').classList.contains('hidden')&&!document.querySelector('#targetTableBody .cms-ico')"), 'an old round is read only'); eq(await ev("document.querySelectorAll('#target-content .table-export-btns').length"), 1, 'export buttons are not added twice'); await shot('admin-target-old-round');
+      await ev("window.location.hash='#analytics';true"); await sleep(2200); await ev("(()=>{const s=document.getElementById('anCampaign');s.value='รอบเดิม';s.onchange();return true})()"); await sleep(500);
+      ok(await ev("[...document.querySelectorAll('#analytics-content h3')].some(e=>e.textContent.trim()==='4')"), 'analytics counts the old round');
+      await ev("window.location.hash='#orders';true"); await sleep(2200); ok(await ev("[...document.getElementById('odCampaign').options].some(o=>o.value==='รอบเดิม')"));
+      // หน้าร้านที่เปิดค้างไว้: ถึงเวลารอบถัดไปแล้วโหลดใหม่เอง
+      const rd = sheets.Rounds.rows, H = rd[0], cell = (n, c, v) => { rd.find(r => r[H.indexOf('Round Name')] === n)[H.indexOf(c)] = v; };
+      cell('Galaxy S27', 'Start', at(-9)); cell('Galaxy S27', 'End', at(-1)); setKv('ReserveStart', at(-9)); setKv('ReserveEnd', at(-1));
+      eq(ctx.apiHandler('ROUND_SAVE', { name: 'Fold 9', start: at(5), end: at(90) }, AT).status, 'success');
+      await ev("window.app.refreshGlobalData().then(()=>{window.location.hash='#pos'});true"); await sleep(2500);
+      ok(/รอบถัดไป Fold 9 เปิดรับจอง/.test(await ev("document.getElementById('bookingBlockTitle').textContent")));
+      cell('Fold 9', 'Start', at(-0.5)); ctx.CacheService.getScriptCache().remove('ROUND_NEXT_V1');
+      await ev("window.app.globalData.nextRound.start=new Date(Date.now()-60000).toISOString();window.app.pos.roundTry_={id:window.app.globalData.nextRound.id,at:0};true"); await sleep(3000);
+      eq(await ev("window.app.globalData.settings.CampaignName+'|'+window.app.pos.isBookingBlocked"), 'Fold 9|false', 'the open page moved to the new round by itself');
+    } finally {
+      sheets.Settings.rows = JSON.parse(keepS); sheets.Products.rows = JSON.parse(keepP); sheets.GiftMappings.rows = JSON.parse(keepG); sheets.Target.rows = JSON.parse(keepT); sheets.Orders.rows = JSON.parse(keepO); delete sheets.Rounds; ctx.CacheService.getScriptCache().remove('ROUND_NEXT_V1');
+      await closeSwal(); await ev("window.app.refreshGlobalData().then(()=>{window.location.hash='#dashboard'});true"); await sleep(1500);
+    }
+  });
   section('SALES USER', 5);
   curPhase = 'sales';
   await ev("window.app.logout ? window.app.logout() : (window.app.user=null,true)"); await sleep(600);

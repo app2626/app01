@@ -37,6 +37,7 @@ window.app = {
         id: 'admin_settings', icon: 'fa-cogs', label: 'จัดการร้าน', sub: 'Store Admin', roles: ['Admin', 'Manager'],
         isParent: true,
         groups: [
+          { id: 'g_rounds', icon: 'fa-calendar-alt', label: 'รอบจอง', sub: 'Booking Rounds', tabs: ['rounds'] },
           { id: 'g_products', icon: 'fa-box-open', label: 'สินค้า', sub: 'Products', tabs: ['products', 'inventorylog'] },
           { id: 'g_branches', icon: 'fa-store-alt', label: 'สาขาและช่องทาง', sub: 'Branches & Channels', tabs: ['branches', 'channels'] },
           { id: 'g_members', icon: 'fa-users', label: 'ผู้ใช้งาน', sub: 'Members', tabs: ['members'] },
@@ -45,6 +46,7 @@ window.app = {
           { id: 'g_settings', icon: 'fa-sliders-h', label: 'ตั้งค่าระบบ', sub: 'System Settings', tabs: ['systemsettings', 'interests', 'auditlog'] }
         ],
         children: [
+          { id: 'rounds', icon: 'fa-calendar-alt', label: 'รอบจอง', sub: 'Booking Rounds', roles: ['Admin'] },
           { id: 'products', icon: 'fa-box-open', label: 'รายการสินค้า', sub: 'Products', roles: ['Admin'] },
           { id: 'inventorylog', icon: 'fa-boxes', label: 'ประวัติสต็อก', sub: 'Stock History', roles: ['Admin'] },
           { id: 'channels', icon: 'fa-network-wired', label: 'ช่องทางขาย', sub: 'Channels', roles: ['Admin'] },
@@ -351,6 +353,43 @@ window.app = {
     return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   },
 
+  // ===== รอบจองในรายงานและตัวกรอง (GET_ALL_DATA.rounds = รอบที่ใช้แล้ว ไม่มีรายการสินค้า/เป้า) =====
+  roundTime: function(v) {
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? String(v || '') : d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  },
+  currentRound: function() { return ((window.app.globalData || {}).rounds || []).find(r => r.state !== 'past') || null; },
+  // ชื่อรอบของใบจอง: ชื่อที่บันทึกไว้; ใบเก่าที่ไม่มีชื่อ ดูจากเวลาที่จอง
+  roundOf: function(name, time) {
+    name = String(name || '').trim(); if (name) return name;
+    const rs = (window.app.globalData || {}).rounds || []; if (!rs.length) return '';
+    const t = window.app.savedTime(time).getTime(), r = rs.find(x => t >= new Date(x.start).getTime() && t <= new Date(x.end).getTime());
+    return r ? r.name : '';
+  },
+  // ชื่อรอบที่มีใบจอง เรียงใหม่ไปเก่า
+  roundNames: function(rows) { return [...new Set((rows || []).map(o => window.app.roundOf(o.Campaign, o.Timestamp)).filter(Boolean))].reverse(); },
+  // ช่วงวันและใบจองที่หน้าเป้าหมาย/วิเคราะห์ต้องนับ: ALL = ช่วงจองปัจจุบัน; ชื่อรอบ = ช่วงของรอบนั้น (ชื่อเก่าที่ไม่มีรอบ = วันแรกถึงวันสุดท้ายที่มีใบจอง)
+  reportScope: function(sel, rows) {
+    const st = (window.app.globalData || {}).settings || {}, rs = (window.app.globalData || {}).rounds || [], cur = window.app.currentRound();
+    const known = n => rs.some(r => r.name === n), of = o => window.app.roundOf(o.Campaign, o.Timestamp);
+    if (sel === 'ALL' || (cur && sel === cur.name)) return { start: st.ReserveStart, end: st.ReserveEnd, current: true, round: cur, match: o => { if (!cur) return true; const n = of(o); return n === cur.name || !known(n); } };
+    const match = o => of(o) === sel, r = rs.find(x => x.name === sel);
+    if (r) return { start: r.start, end: r.end, current: false, round: r, match: match };
+    if (sel === String(st.CampaignName || '').trim()) return { start: st.ReserveStart, end: st.ReserveEnd, current: true, round: null, match: match };
+    const ts = (rows || []).filter(match).map(o => window.app.savedTime(o.Timestamp).getTime()).filter(t => !isNaN(t));
+    if (!ts.length) return { start: st.ReserveStart, end: st.ReserveEnd, current: true, round: null, match: match };
+    return { start: ts.reduce((a, b) => Math.min(a, b)), end: ts.reduce((a, b) => Math.max(a, b)), current: false, round: null, match: match };
+  },
+  // ตัวเลือกรอบของหน้าเป้าหมาย/วิเคราะห์ — คืนค่าที่เลือกได้จริง
+  fillRoundSelect: function(wrapId, selId, rows, value) {
+    const wrap = document.getElementById(wrapId), sel = document.getElementById(selId); if (!wrap || !sel) return value;
+    const cur = window.app.currentRound(), esc = window.app.esc, names = window.app.roundNames(rows).filter(n => !cur || n !== cur.name);
+    wrap.classList.toggle('hidden', !names.length);
+    sel.innerHTML = '<option value="ALL">' + (cur ? 'รอบปัจจุบัน: ' + esc(cur.name) : 'ช่วงจองปัจจุบัน') + '</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+    sel.value = names.indexOf(value) > -1 ? value : 'ALL';
+    return sel.value;
+  },
+
   formatPhone: function(el) {
     let val = el.value.replace(/\D/g, '');
     if (val.length > 3 && val.length <= 6) val = val.slice(0, 3) + '-' + val.slice(3);
@@ -524,7 +563,7 @@ window.app = {
   tableExportButtons: function(cardEl) {
     if (!cardEl) return;
     const headerBar = cardEl.firstElementChild;
-    if (!headerBar || headerBar.querySelector('.chart-export-btns')) return;
+    if (!headerBar || headerBar.querySelector('.table-export-btns')) return;
     headerBar.classList.add('flex', 'items-center', 'justify-between', 'gap-3');
     const box = document.createElement('div');
     box.className = 'table-export-btns no-print';
@@ -2108,6 +2147,9 @@ window.app = {
           break;
         case 'setupguide':
           window.app.setupGuide.init();
+          break;
+        case 'rounds':
+          window.app.rounds.init();
           break;
         case 'banners': case 'news': case 'newscats':
           window.app.cms.open(hash);

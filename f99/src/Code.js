@@ -81,7 +81,7 @@ function getPublicConfig() {
 
 // action ที่ "อ่านอย่างเดียว" — ไม่ต้องล้างแคช Dashboard; action อื่นทั้งหมด (บันทึก/ลบ/จอง/แก้/อัปโหลด/เคลียร์แคช) ล้างแคชก่อนและหลังทำงาน
 // (ล้างหลังด้วย กันผู้อ่านที่ยิงเข้ามาระหว่างเขียนแล้วเขียนค่าเก่ากลับลงแคช) — เพิ่ม action อ่านใหม่ต้องมาเพิ่มที่นี่ ไม่งั้นแค่ล้างแคชเกินจำเป็น (ปลอดภัย)
-var DASH_READ_ACTIONS_ = ['LOGIN', 'GET_ADVANCED_DASHBOARD', 'GET_TABLE', 'GET_ALL_DATA', 'GET_SETTINGS_LIST', 'NEWS_LIST', 'GET_CUSTOMER_BY_PHONE', 'GET_INVOICES', 'TRACK_ORDER', 'PUBLIC_TRACK_ORDER', 'VALIDATE_COUPON', 'EXPORT_BACKUP'];
+var DASH_READ_ACTIONS_ = ['LOGIN', 'GET_ADVANCED_DASHBOARD', 'GET_TABLE', 'GET_ALL_DATA', 'GET_SETTINGS_LIST', 'NEWS_LIST', 'GET_CUSTOMER_BY_PHONE', 'GET_INVOICES', 'TRACK_ORDER', 'PUBLIC_TRACK_ORDER', 'VALIDATE_COUPON', 'EXPORT_BACKUP', 'ROUND_LIST'];
 
 function apiHandler(action, payload, userToken) {
   const isWrite = DASH_READ_ACTIONS_.indexOf(action) === -1;
@@ -180,6 +180,10 @@ function apiHandlerInner_(action, payload, userToken) {
       case 'NEWS_SET_SEQ': return setNewsSeq_(payload, secureUser, ss);
       case 'NEWS_CAT_SAVE': return saveNewsCategory_(payload, secureUser, ss);
       case 'NEWS_CAT_DELETE': return deleteNewsCategories_(payload, secureUser, ss);
+      case 'ROUND_LIST': return roundList_(secureUser, ss);
+      case 'ROUND_SAVE': return saveRound_(payload, secureUser, ss);
+      case 'ROUND_START': return startRound_(payload, secureUser, ss);
+      case 'ROUND_DELETE': return deleteRound_(payload, secureUser, ss);
       case 'UPLOAD_IMAGE': return uploadImage_(payload, secureUser, ss);
       case 'CHANGE_PASSWORD': return changePassword_(payload, secureUser, ss);
       case 'GET_CUSTOMER_BY_PHONE': return getCustomerByPhone_(payload, secureUser, ss); // ทุก role ที่ login แล้ว — คืนเฉพาะฟิลด์เติมฟอร์ม

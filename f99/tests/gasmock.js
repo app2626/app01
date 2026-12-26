@@ -72,7 +72,7 @@ const ctx = {
     base64DecodeWebSafe: s => toBytes(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('binary')).map(b => b),
     newBlob: s => ({ getBytes: () => toBytes(s), getDataAsString: () => Buffer.from(s.map ? s.map(b => (b < 0 ? b + 256 : b)) : s).toString('utf8') }),
     getUuid: () => crypto.randomUUID(),
-    formatDate: (d, tz, f) => { const p = n => String(n).padStart(2, '0'); const y = d.getFullYear(); return f.replace('yyyy', y).replace('yy', String(y).slice(2)).replace('MM', p(d.getMonth() + 1)).replace('dd', p(d.getDate())).replace('HH', p(d.getHours())).replace('mm', p(d.getMinutes())).replace('ss', p(d.getSeconds())); },
+    formatDate: (d, tz, f) => { const p = n => String(n).padStart(2, '0'); const y = d.getFullYear(); return f.replace(/'([^']*)'/g, '$1').replace('yyyy', y).replace('yy', String(y).slice(2)).replace('MM', p(d.getMonth() + 1)).replace('dd', p(d.getDate())).replace('HH', p(d.getHours())).replace('mm', p(d.getMinutes())).replace('ss', p(d.getSeconds())); },
     sleep() {},
   },
   HtmlService: {

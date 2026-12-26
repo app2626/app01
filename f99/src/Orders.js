@@ -102,6 +102,7 @@ function checkoutLocked_(payload, secureUser, ss, after) {
 
     // ==== กติกาการจองต้องบังคับฝั่ง server เสมอ (UI เช็คแล้วแต่เชื่อ client ไม่ได้) ====
     if (!payload.cart || !Array.isArray(payload.cart) || payload.cart.length === 0) throw new Error("ตะกร้าว่างเปล่า");
+    applyDueRound_(ss, true); // ถึงเวลาเริ่มรอบใหม่พอดี: สลับก่อนอ่านวันจอง ชื่อรอบ และสถานะสินค้า
     const bookSettings = getKeyValueSettings_(ss);
     if (bookSettings.ReserveStart && bookSettings.ReserveEnd) {
       const rStart = new Date(bookSettings.ReserveStart);

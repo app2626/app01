@@ -394,7 +394,7 @@
             </div>
             <label class="dash-sel admin-filter"><i class="fas fa-store" aria-hidden="true"></i><select id="dashBranch" aria-label="สาขา" onchange="window.app.dashboard.applyFilters()"><option value="ALL">ทุกสาขา</option></select></label>
             <label class="dash-sel admin-filter"><i class="fas fa-user-tie" aria-hidden="true"></i><select id="dashSales" aria-label="พนักงาน" onchange="window.app.dashboard.applyFilters()"><option value="ALL">ทุกคน</option></select></label>
-            <label class="dash-sel hidden" id="dashCampWrap"><i class="fas fa-tag" aria-hidden="true"></i><select id="dashCampaign" aria-label="แคมเปญ" onchange="window.app.dashboard.applyFilters()"><option value="ALL">ทุกแคมเปญ</option></select></label>
+            <label class="dash-sel hidden" id="dashCampWrap"><i class="fas fa-tag" aria-hidden="true"></i><select id="dashCampaign" aria-label="แคมเปญ" onchange="window.app.dashboard.applyFilters()"><option value="ALL">ช่วงจองปัจจุบัน</option></select></label>
           </div>
           <div class="dash-bar-r">
             <span id="dashSyncStatus" class="dash-live"><span class="dash-live-dot"></span>Live</span>
@@ -1135,9 +1135,9 @@
            </div>
            <div id="anCampWrap" class="hidden flex items-center gap-2">
              <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
-               <i class="fas fa-tag text-indigo-500"></i> แคมเปญ:
+               <i class="fas fa-tag text-indigo-500"></i> รอบจอง:
                <select id="anCampaign" onchange="window.app.analytics.onCampaignChange(this.value)" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                 <option value="ALL">ทุกแคมเปญ</option>
+                 <option value="ALL">ช่วงจองปัจจุบัน</option>
                </select>
              </label>
            </div>
@@ -1193,9 +1193,9 @@
            <div class="flex flex-wrap items-center gap-2">
              <div id="targetCampWrap" class="hidden flex items-center gap-2">
                <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
-                 <i class="fas fa-tag text-indigo-500"></i> แคมเปญ:
+                 <i class="fas fa-tag text-indigo-500"></i> รอบจอง:
                  <select id="targetCampaign" onchange="window.app.target.onCampaignChange(this.value)" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                   <option value="ALL">ทุกแคมเปญ</option>
+                   <option value="ALL">ช่วงจองปัจจุบัน</option>
                  </select>
                </label>
              </div>
@@ -1810,6 +1810,7 @@
   <?!= include('JS_Orders'); ?>
   <?!= include('JS_Search'); ?>
   <?!= include('JS_Setup'); ?>
+  <?!= include('JS_Rounds'); ?>
   <?!= include('JS_Boot'); ?>
 </body>
 </html>

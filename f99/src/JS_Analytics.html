@@ -26,12 +26,7 @@ window.app.analytics = {
       }
     },
     populateCampaigns: function() {
-      const wrap = document.getElementById('anCampWrap'), sel = document.getElementById('anCampaign');
-      if (!wrap || !sel) return;
-      const camps = [...new Set((this.rawOrders || []).map(o => (o.Campaign || '').toString().trim()).filter(Boolean))];
-      wrap.classList.toggle('hidden', camps.length === 0);
-      sel.innerHTML = '<option value="ALL">ทุกแคมเปญ</option>' + camps.map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
-      sel.value = camps.includes(this.campaign) ? this.campaign : 'ALL';
+      this.campaign = window.app.fillRoundSelect('anCampWrap', 'anCampaign', this.rawOrders, this.campaign);
     },
     onCampaignChange: function(val) {
       this.campaign = val || 'ALL';
@@ -52,9 +47,9 @@ window.app.analytics = {
       // กัน async race: ผู้ใช้อาจสลับหน้าไปแล้วก่อนข้อมูลโหลดเสร็จ — element ปลายทางไม่อยู่ ห้ามเขียนทับ
       const analyticsEl = document.getElementById('analytics-content');
       if (!analyticsEl) return;
-      const settings = window.app.globalData.settings || {};
-      const startStr = settings.ReserveStart;
-      const endStr = settings.ReserveEnd;
+      const scope = window.app.reportScope(this.campaign, orders); // รอบเก่า = ใช้ช่วงวันของรอบนั้น
+      const startStr = scope.start;
+      const endStr = scope.end;
       if(!startStr || !endStr) {
          const canSetup = window.app.user && window.app.user.Role === 'Admin';
          analyticsEl.innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl shadow-sm">' + window.app.emptyState({
@@ -84,7 +79,7 @@ window.app.analytics = {
       if (now > endDate) currentDays = totalDays;
       
       const validOrders = orders.filter(o => !window.app.isOrderCancelled(o) && o.Timestamp
-        && (this.campaign === 'ALL' || (o.Campaign || '').toString().trim() === this.campaign));
+        && scope.match(o));
       let totalMobile = 0;
       let totalAcc = 0;
       
