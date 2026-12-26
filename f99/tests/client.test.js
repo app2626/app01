@@ -541,34 +541,17 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     eq(r.alias.join('|'), 'APPLE|SAMSUNG|||');
     ok(r.cards > 0 && r.allApple && r.on === 'Apple' && r.url === '["APPLE"]' && r.active && r.cleared && r.fromUrl === 'SAMSUNG', JSON.stringify(r));
   });
-  await T('NEW flag/shelf: Launch Date within 30 days (or still upcoming) is NEW; shelf needs >=2 in-stock models and hides while filtering; HOT follows popularModels', async () => {
+  await T('HOT flag follows popularModels; there is no NEW flag or shelf any more', async () => {
     const r = JSON.parse(await P(`(()=>{ const a=window.app,pos=a.pos,g=a.globalData,out={};
-      const saved=g.products.map(p=>p['Launch Date']), savedPop=g.popularModels;
-      const day=n=>new Date(Date.now()+7*3600e3-n*864e5).toISOString().slice(0,10);
+      const savedPop=g.popularModels, ch=document.getElementById('posChannelSelect').value;
       pos.clearStoreFilters(true);
-      const ch=document.getElementById('posChannelSelect').value;
       const okp=p=>p.Status==='เปิด'&&!(p.Category||'').includes('ของแถม')&&a.channelOk(p.Channel,ch)&&p.Model&&p.Model!=='-'&&pos.stockOf(p)>0;
-      const models=[...new Set(g.products.filter(okp).map(p=>p.Model))];
-      g.products.forEach(p=>{ p['Launch Date']=''; });
-      const setL=(m,d)=>g.products.filter(p=>p.Model===m).forEach(p=>{ p['Launch Date']=d; });
-      out.isNew=[pos.isNew({'Launch Date':day(2)}),pos.isNew({'Launch Date':day(31)}),pos.isNew({'Launch Date':''}),pos.isNew({'Launch Date':'2099-01-01'}),pos.isNew({}),pos.isNew({'Launch Date':'not-a-date'})];
-      setL(models[0],day(2)); setL(models[1],day(10)); setL(models[2],day(90));
-      pos.filter();
-      const shelf=document.getElementById('posNewArrivals'); out.shown=!shelf.classList.contains('hidden');
-      const cards=[...shelf.querySelectorAll('.sf-new-card')]; out.n=cards.length;
-      const sku0=g.products.filter(p=>p.Model===models[0]&&okp(p)).sort((x,y)=>(parseFloat(x.Price)||0)-(parseFloat(y.Price)||0))[0].SKU;
-      out.newestFirst=!!(cards[0]&&cards[0].getAttribute('onclick').includes(sku0));
-      const rep=m=>g.products.find(p=>p.Model===m&&okp(p));
-      out.flag=[pos.cardHtml(rep(models[0]),'').includes('pm-flag-new'),pos.cardHtml(rep(models[2]),'').includes('pm-flag-new')];
+      const models=[...new Set(g.products.filter(okp).map(p=>p.Model))], rep=m=>g.products.find(p=>p.Model===m&&okp(p));
       g.popularModels=[models[0]]; out.hot=[pos.cardHtml(rep(models[0]),'').includes('pm-flag-hot'),pos.cardHtml(rep(models[1]),'').includes('pm-flag-hot')];
-      pos.setBrand('APPLE'); out.hiddenWhileFiltering=shelf.classList.contains('hidden'); pos.clearStoreFilters(true); out.backAfterClear=!shelf.classList.contains('hidden');
-      setL(models[1],''); pos.filter(); out.oneHidden=shelf.classList.contains('hidden');
-      g.products.forEach((p,i)=>{ p['Launch Date']=saved[i]||''; }); g.popularModels=savedPop; pos.clearStoreFilters(true); pos.filter();
+      out.none=!document.getElementById('posNewArrivals')&&!pos.cardHtml(Object.assign({},rep(models[0]),{'Launch Date':'2099-01-01'}),'').includes('NEW');
+      g.popularModels=savedPop; pos.filter();
       return JSON.stringify(out); })()`));
-    eq(r.isNew.join(), 'true,false,false,true,false,false');
-    ok(r.shown && r.n === 2 && r.newestFirst, JSON.stringify(r));
-    ok(r.flag[0] === true && r.flag[1] === false && r.hot[0] === true && r.hot[1] === false, JSON.stringify(r));
-    ok(r.hiddenWhileFiltering && r.backAfterClear && r.oneHidden, JSON.stringify(r));
+    ok(r.hot[0] === true && r.hot[1] === false && r.none, JSON.stringify(r));
   });
   await T('promo hub: entry points (topbar, category menu, voucher "ดูทั้งหมด"); lists unique campaigns + coupons + bundle rules; campaign click closes and searches; Esc closes', async () => {
     const r = JSON.parse(await P(`(()=>{ const a=window.app,pos=a.pos,g=a.globalData,out={};
@@ -1763,13 +1746,12 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       await go('#invoice', 1000);
       eq(await ev("['2027-01-05 09:08:07','1/5/2027, 9:08:07 PM',''].map(v=>{window.app.invoice.renderStamp({Status:'อนุมัติแล้ว','Approved By':'x','Approved At':v});return document.getElementById('invStampDate').textContent}).join('|')"), '· 05/01/2027 09:08|· 05/01/2027 21:08|');
     });
-    await T('launch date typed in the sheet as day/month/year: the form shows it, saving keeps it, the NEW badge can read it', async () => {
-      setP('T6-0', { 'Launch Date': '10/11/2026' }); await go('#products', 1600);
+    await T('sale date typed in the sheet as day/month/year: the form shows it, saving keeps it', async () => {
+      setP('T6-0', { 'Sale Start': '10/11/2026' }); await go('#products', 1600);
       await ev("window.app.grid.editForm(window.app.grid.dataList.findIndex(x=>x.SKU==='T6-0'));true"); await sleep(700);
-      eq(await ev("document.getElementById('pgLaunchDate').value"), '2026-11-10');
+      eq(await ev("document.getElementById('pgSaleStart').value+'|'+!!document.getElementById('pgLaunchDate')"), '2026-11-10|false');
       await ev("window.app.productGroup.save();true"); await sleep(1800);
-      eq(String(prow('T6-0')[pcol('Launch Date')]), '2026-11-10', 'saved');
-      eq(await ev("(()=>{const p=window.app.pos,f=v=>{const a=p.launchAgeDays_({'Launch Date':v});return a===null?'null':a.toFixed(3)};return [f('10/11/2026')===f('2026-11-10'),f('10/11/2569')===f('2026-11-10'),f(''),f('เร็วๆ นี้')].join()})()"), 'true,true,null,null');
+      eq(String(prow('T6-0')[pcol('Sale Start')]), '2026-11-10', 'saved');
     });
     await T('product form: a booking made while the form is open is not undone by saving, and the admin is told', async () => {
       const s0 = Number(prow('T6-0')[pcol('Stock')]); await go('#products', 1600);

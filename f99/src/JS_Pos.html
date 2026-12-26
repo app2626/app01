@@ -1269,7 +1269,7 @@ window.app.pos = {
       this.renderProducts(list);
       this.syncUrl();
       this.renderPopularShelf();
-      this.renderBrandStrip(); this.renderNewShelf(); this.renderNewsShelf();
+      this.renderBrandStrip(); this.renderNewsShelf();
     },
     // 6B — มี filter storefront ตัวใดตัวหนึ่ง active อยู่ไหม (ใช้โชว์ปุ่มล้างตัวกรอง + เลือก empty state)
     storeFiltersActive: function() {
@@ -1533,12 +1533,11 @@ window.app.pos = {
       this.renderProducts(this.lastList);
       this.syncUrl();
       this.renderPopularShelf();
-      this.renderBrandStrip(); this.renderNewShelf(); this.renderNewsShelf();
+      this.renderBrandStrip(); this.renderNewsShelf();
       const row = document.getElementById('productGrid');
       if (row) { row.scrollTop = 0; if (row.scrollIntoView && window.innerWidth < 1024) row.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     },
-    // ===== แบรนด์ / สินค้าใหม่ / ขายดี (ไอเดียจาก jaymartstore.com) — ไม่ต้องมีคอลัมน์ Brand: ดึงแบรนด์จากคำแรกของ Marketing Model =====
-    NEW_DAYS_: 30,
+    // ===== แบรนด์ / ขายดี (ไอเดียจาก jaymartstore.com) — ไม่ต้องมีคอลัมน์ Brand: ดึงแบรนด์จากคำแรกของ Marketing Model =====
     BRAND_ALIAS_: { IPHONE: 'APPLE', IPAD: 'APPLE', AIRPODS: 'APPLE', MACBOOK: 'APPLE', IMAC: 'APPLE', GALAXY: 'SAMSUNG', REDMI: 'XIAOMI', POCO: 'XIAOMI', RENO: 'OPPO', PIXEL: 'GOOGLE' },
     BRAND_LABEL_: { SAMSUNG: 'Samsung', APPLE: 'Apple', OPPO: 'OPPO', VIVO: 'vivo', HUAWEI: 'Huawei', XIAOMI: 'Xiaomi', REALME: 'realme', HONOR: 'HONOR', TECNO: 'TECNO', INFINIX: 'Infinix', NOKIA: 'Nokia', GOOGLE: 'Google', ONEPLUS: 'OnePlus', ASUS: 'ASUS', JBL: 'JBL', SONY: 'Sony', ANKER: 'Anker' },
     // คำทั่วไปที่ขึ้นต้นชื่อสินค้า (ไม่ใช่ชื่อแบรนด์) — ไม่นับเป็นแบรนด์ เช่น "Case ..." "Cable ..."
@@ -1557,14 +1556,6 @@ window.app.pos = {
       const ch = (document.getElementById('posChannelSelect') || {}).value || '';
       return (window.app.globalData.products || []).filter(p => p.Status === 'เปิด' && !(p.Category || '').toString().includes('ของแถม') && window.app.channelOk(p.Channel, ch));
     },
-    // อายุสินค้าเป็นวันนับจาก Launch Date (yyyy-MM-dd เวลาไทย); null = ไม่มีวันที่ — ค่าติดลบ = ยังไม่ถึงวันวางขาย (ถือเป็นของใหม่ เหมาะกับ Pre Booking)
-    launchAgeDays_: function(p) {
-      const s = window.app.grid.isoDate(p && p['Launch Date']); // พิมพ์ในชีตเป็น วัน/เดือน/ปี ก็อ่านได้
-      if (!s) return null;
-      const t = Date.parse(s + 'T00:00:00+07:00');
-      return isNaN(t) ? null : (Date.now() - t) / 864e5;
-    },
-    isNew: function(p) { const a = this.launchAgeDays_(p); return a !== null && a <= this.NEW_DAYS_; },
     // รุ่นขายดี = 4 อันดับแรกของ globalData.popularModels (server คำนวณจากยอดจอง)
     isHot: function(p) {
       const m = p && p.Model;
@@ -1605,45 +1596,6 @@ window.app.pos = {
         html += '<button type="button" class="sf-brand-chip' + (on ? ' on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="window.app.pos.setBrand(\'' + escJs(it.key) + '\')">'
           + '<span class="sf-brand-ic" style="--h:' + hue(it.key) + '">' + esc(it.key.charAt(0)) + '</span>'
           + '<span class="sf-brand-nm">' + esc(this.brandLabel_(it.key)) + '</span><span class="sf-brand-n">' + it.n + '</span></button>';
-      });
-      html += '</div>';
-      el.classList.remove('hidden');
-      el.innerHTML = html;
-    },
-    // ชั้น "สินค้าใหม่": รุ่นที่ Launch Date อยู่ใน 30 วัน (หรือยังไม่ถึงวันวางขาย) เรียงใหม่สุดก่อน; หน้าแรกที่ไม่ค้น/ไม่กรองเท่านั้น; ต้องมี >= 2 รุ่นที่มีของ
-    renderNewShelf: function() {
-      const el = document.getElementById('posNewArrivals');
-      if (!el) return;
-      const searchEl = document.getElementById('searchProduct');
-      const idle = !(searchEl && searchEl.value.trim() !== '') && !this.storeFiltersActive() && (this.storePage || 1) === 1;
-      const priceOf = (p) => parseFloat(String(p.Price || '0').replace(/[^\d.\-]/g, '')) || 0;
-      const items = [];
-      if (idle) {
-        const byModel = {};
-        this.sellable_().forEach(p => {
-          if (!this.isNew(p) || this.stockOf(p) <= 0) return;
-          const k = (p.Model && p.Model !== '-') ? 'M:' + p.Model : 'S:' + p.SKU;
-          const cur = byModel[k];
-          if (!cur || priceOf(p) < priceOf(cur)) byModel[k] = p;
-        });
-        Object.keys(byModel).map(k => byModel[k])
-          .sort((a, b) => this.launchAgeDays_(a) - this.launchAgeDays_(b))
-          .slice(0, 8)
-          .forEach(rep => items.push({ sku: rep.SKU, name: String(rep['Product Name'] || rep['Marketing Model'] || rep.Model || '').replace(/\s*\([^)]*\)\s*$/, '').replace(/^SAMSUNG\s+/i, ''), img: rep['Image URL'], price: priceOf(rep) }));
-      }
-      const show = items.length >= 2;
-      const sig = show ? JSON.stringify(items.map(i => [i.sku, i.price])) : '';
-      if (el.dataset.sig === sig) return;
-      el.dataset.sig = sig;
-      if (!show) { el.classList.add('hidden'); el.innerHTML = ''; return; }
-      const esc = window.app.esc, escJs = window.app.escAttrJs;
-      let html = '<div class="pm-sec-head"><h2 class="pm-sec-title">สินค้าใหม่</h2><span class="pm-sec-sub">เปิดตัวล่าสุด จองได้เลย</span></div><div class="sf-pop-row custom-scrollbar">';
-      items.forEach(it => {
-        html += '<button type="button" class="sf-pop-card sf-new-card" onclick="window.app.pos.openAddToCartModal(\'' + escJs(it.sku) + '\')" aria-label="' + window.app.pn(it.name) + ' สินค้าใหม่">'
-          + '<span class="sf-new-tag">NEW</span>'
-          + '<img src="' + esc(window.app.formatImageUrl(it.img)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=window.app.NO_IMG;">'
-          + '<span class="sf-pop-name">' + window.app.pn(it.name) + '</span>'
-          + '<span class="sf-pop-price">฿' + it.price.toLocaleString('en-US', window.app.MONEY) + '</span></button>';
       });
       html += '</div>';
       el.classList.remove('hidden');
@@ -2177,10 +2129,9 @@ window.app.pos = {
 
       // ป้ายหมวดหมู่มุมขวาบน
       const topRightBadge = '';
-      // ป้าย NEW (Launch Date <= 30 วัน) / ขายดี (4 อันดับแรกของยอดจอง) มุมซ้ายล่างของรูป — ไม่ติดบนของแถมและสินค้าหมด
+      // ป้ายขายดี (4 อันดับแรกของยอดจอง) มุมซ้ายล่างของรูป — ไม่ติดบนของแถมและสินค้าหมด
       let flagsHtml = '';
       if (!isGift && !outOfStock) {
-        if (this.isNew(variant)) flagsHtml += '<span class="pm-flag pm-flag-new">NEW</span>';
         if (this.isHot(variant)) flagsHtml += '<span class="pm-flag pm-flag-hot"><i class="fas fa-fire"></i>ขายดี</span>';
       }
       if (flagsHtml) flagsHtml = '<div class="pm-flags">' + flagsHtml + '</div>';

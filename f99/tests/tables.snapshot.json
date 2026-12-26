@@ -26,7 +26,6 @@
    "OS",
    "Connectivity",
    "Warranty",
-   "Launch Date",
    "Sale Start",
    "Sale End"
   ],
@@ -344,7 +343,6 @@
   "Start Date",
   "End Date",
   "Expiry Date",
-  "Launch Date",
   "Sale Start",
   "Sale End",
   "Round ID",

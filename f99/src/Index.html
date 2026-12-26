@@ -646,14 +646,13 @@
                   </div>
               </div>
               
-              <!-- ลำดับหน้าแรก: แบนเนอร์ → ยอดนิยม → สินค้าใหม่ → แบรนด์ → รายการสินค้า → คูปอง → ข่าวสาร → ดูล่าสุด
+              <!-- ลำดับหน้าแรก: แบนเนอร์ → ยอดนิยม → แบรนด์ → รายการสินค้า → คูปอง → ข่าวสาร → ดูล่าสุด
                    (สินค้าต้องมาก่อน — บนมือถือเดิมต้องเลื่อนผ่านคูปอง/ดูล่าสุด/แบรนด์/ข่าว กว่าจะเห็นสินค้าใบแรก) -->
               <!-- ไทล์หมวดสินค้า (จอ < 1024px; pos.renderStoreHeader) — จอกว้างใช้เมนู #sfCatNav แทน -->
               <div id="posCatTiles" class="pos-storefront shrink-0"></div>
               <!-- ชั้น "ยอดนิยมตอนนี้" (รุ่นที่ถูกจองมากสุด — pos.renderPopularShelf; ซ่อนเมื่อมีคำค้น/ตัวกรอง/หน้า 2+) -->
               <div id="posPopular" class="hidden mb-3 shrink-0"></div>
-              <!-- ชั้น "สินค้าใหม่" (pos.renderNewShelf) และแถบแบรนด์ (pos.renderBrandStrip — กดเลือกแบรนด์ = ตัวกรอง) -->
-              <div id="posNewArrivals" class="hidden mb-3 shrink-0"></div>
+              <!-- แถบแบรนด์ (pos.renderBrandStrip — กดเลือกแบรนด์ = ตัวกรอง) -->
               <div id="posBrands" class="hidden mb-3 shrink-0"></div>
 
               <!-- 6B — category tiles + sub-chips รุ่น + filter chips (render โดย pos.renderStoreHeader) -->
@@ -1449,7 +1448,7 @@
               </div>
 
               <details id="pgMore" class="pg-more">
-                <summary>ข้อมูลเพิ่มเติม <span>ไม่กรอกก็ได้: สถานะ เปิด, ขายทุกช่องทาง, วันเปิดตัว วันนี้</span></summary>
+                <summary>ข้อมูลเพิ่มเติม <span>ไม่กรอกก็ได้: สถานะ เปิด, ขายทุกช่องทาง</span></summary>
                 <div class="pg-more-body space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">ชื่อที่แสดงหน้าร้าน (Marketing Model)</label><input type="text" id="pgMarketingModel" class="pg-input pgSharedField" placeholder="เว้นว่าง = ใช้ชื่อ Model"></div>
@@ -1463,7 +1462,6 @@
                     </select>
                   </div>
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">หน่วย</label><input type="text" id="pgUnit" class="pg-input pgSharedField" value="เครื่อง"></div>
-                  <div><label class="block text-xs font-bold text-slate-500 mb-1">วันเปิดตัว</label><input type="date" id="pgLaunchDate" class="pg-input pgSharedField"><p class="text-[11px] text-slate-500 mt-1">ติดป้าย NEW 30 วัน · ล้างค่า = ไม่ติดป้าย</p></div>
                   <div><label class="block text-xs font-bold text-slate-500 mb-1" for="pgSaleStart">เริ่มขายวันที่</label><input type="date" id="pgSaleStart" class="pg-input pgSharedField" onchange="window.app.productGroup.saleHint()"></div>
                   <div><label class="block text-xs font-bold text-slate-500 mb-1" for="pgSaleEnd">สิ้นสุดขายวันที่</label><input type="date" id="pgSaleEnd" class="pg-input pgSharedField" onchange="window.app.productGroup.saleHint()"><p class="text-[11px] text-slate-500 mt-1" id="pgSaleHint"></p></div>
                 </div>

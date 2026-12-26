@@ -75,14 +75,10 @@ function importProducts_(payload, secureUser, ss) {
         } else if (h === 'Status') {
           if (raw !== 'เปิด' && raw !== 'ปิด') return fail("สถานะต้องเป็น 'เปิด' หรือ 'ปิด'");
           differs = raw !== from;
-        } else if (h === PRODUCT_LAUNCH_COL_) {
-          v = importLaunchDate_(raw);
-          if (v === null) return fail('วันเปิดตัว (Launch Date) ไม่ถูกต้อง — ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01');
-          from = bannerDateStr_(cur(h)); differs = v !== from;
         } else if (PRODUCT_SALE_COLS_.indexOf(h) > -1) {
-          v = importLaunchDate_(raw);
+          v = importDate_(raw);
           if (v === null) return fail('วันขายไม่ถูกต้อง ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01');
-          from = storedLaunchDate_(cur(h)); differs = v !== from;
+          from = storedDate_(cur(h)); differs = v !== from;
         } else {
           differs = importTextDiffers_(v, from);
           // ปุ่ม Export CSV แปลง Marketing Model เป็นตัวใหญ่เฉพาะตัวแรกของคำ — ไฟล์ที่ส่งออกแล้วนำกลับมาต้องไม่ถูกนับว่าเปลี่ยน
@@ -90,7 +86,7 @@ function importProducts_(payload, secureUser, ss) {
         }
         if (differs) { vals[h] = v; diffs.push({ col: h, from: from, to: v.toString() }); }
       }
-      const saleNew = PRODUCT_SALE_COLS_.map(c => vals[c] !== undefined ? vals[c] : (headers.indexOf(c) === -1 ? '' : storedLaunchDate_(cur(c))));
+      const saleNew = PRODUCT_SALE_COLS_.map(c => vals[c] !== undefined ? vals[c] : (headers.indexOf(c) === -1 ? '' : storedDate_(cur(c))));
       if (saleNew[0] && saleNew[1] && saleNew[0] > saleNew[1]) return fail('วันสิ้นสุดขายต้องไม่ก่อนวันเริ่มขาย');
       const stockIn = get('Stock').replace(/[,\s]/g, '');
       if (stockIn !== '' && Number(stockIn) !== (num(cur('Stock')) || 0)) stockIgnored++;
@@ -131,9 +127,7 @@ function importProducts_(payload, secureUser, ss) {
       if (!/^\d{1,9}$/.test(stockStr)) return fail('สต๊อกต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป');
       const status = get('Status') || 'เปิด';
       if (status !== 'เปิด' && status !== 'ปิด') return fail("สถานะต้องเป็น 'เปิด' หรือ 'ปิด'");
-      const launch = importLaunchDate_(get('Launch Date'));
-      if (launch === null) return fail('วันเปิดตัว (Launch Date) ไม่ถูกต้อง — ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01 (ถ้าใช้ Excel ให้ตั้งคอลัมน์เป็นข้อความก่อนพิมพ์)');
-      const sale = PRODUCT_SALE_COLS_.map(c => importLaunchDate_(get(c)));
+      const sale = PRODUCT_SALE_COLS_.map(c => importDate_(get(c)));
       if (sale.indexOf(null) > -1) return fail('วันขายไม่ถูกต้อง ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-11-01');
       if (sale[0] && sale[1] && sale[0] > sale[1]) return fail('วันสิ้นสุดขายต้องไม่ก่อนวันเริ่มขาย');
 
@@ -141,7 +135,6 @@ function importProducts_(payload, secureUser, ss) {
       if (shared) {
         const filePrice = num(get('Price'));
         if (get('Price') !== '' && !isNaN(filePrice) && filePrice !== Number(shared['Price'])) { warningCount = note(warnings, warningCount, { line: line, sku: sku, reason: 'ราคาในไฟล์ต่างจากรุ่น ' + model + ' ที่มีอยู่ — ใช้ราคาของรุ่นเดิม' }); }
-        if (launch !== '' && launch !== storedLaunchDate_(shared['Launch Date'])) { warningCount = note(warnings, warningCount, { line: line, sku: sku, reason: 'วันเปิดตัวในไฟล์ต่างจากรุ่นเดิม — ใช้ค่าของรุ่นเดิม (' + (bannerDateStr_(shared['Launch Date']) || 'ไม่ระบุ') + ')' }); }
         const fileCap = get('Capacity');
         if (fileCap !== '' && fileCap !== (shared['Capacity'] || '').toString().trim()) { warningCount = note(warnings, warningCount, { line: line, sku: sku, reason: 'ความจุในไฟล์ต่างจากรุ่น ' + model + ' ที่มีอยู่ — ใช้ความจุของรุ่นเดิม' }); }
       } else {
@@ -151,7 +144,7 @@ function importProducts_(payload, secureUser, ss) {
         if (!get('Category')) return fail('รุ่นใหม่ต้องระบุหมวด (Category)');
         let origPrice = '';
         if (get('Original Price') !== '') { origPrice = num(get('Original Price')); if (isNaN(origPrice) || origPrice < 0) return fail('ราคาก่อนลด (Original Price) ไม่ถูกต้อง'); }
-        shared = { 'Model': model, 'Price': price, 'Original Price': origPrice, 'Launch Date': launch };
+        shared = { 'Model': model, 'Price': price, 'Original Price': origPrice };
         PRODUCT_IMPORT_SHARED_FIELDS_.forEach(f => { if (f !== 'Price' && f !== 'Original Price') shared[f] = sanitizeSheetText_(get(f)); });
         if (!shared['Channel']) shared['Channel'] = 'ALL';
         if (!shared['Marketing Model']) shared['Marketing Model'] = sanitizeSheetText_(model); // ว่าง = ใช้ Model (ไม่บังคับแล้ว 2026-12-15)
@@ -159,7 +152,7 @@ function importProducts_(payload, secureUser, ss) {
       }
 
       const color = sanitizeSheetText_(get('Color'));
-      const saleRow = sale[0] || sale[1] ? sale : PRODUCT_SALE_COLS_.map(c => storedLaunchDate_(shared[c])); // ไม่ระบุ = ตามรุ่นเดิม
+      const saleRow = sale[0] || sale[1] ? sale : PRODUCT_SALE_COLS_.map(c => storedDate_(shared[c])); // ไม่ระบุ = ตามรุ่นเดิม
       const rowObj = Object.assign({}, shared, { 'SKU': sku, 'Model': model, 'Color': color, 'Stock': Number(stockStr), 'Status': status, [PRODUCT_SALE_COLS_[0]]: saleRow[0], [PRODUCT_SALE_COLS_[1]]: saleRow[1], 'Product Name': sanitizeSheetText_(buildAutoProductName_(model, color)) });
       const ownImage = sanitizeSheetText_(get('Image URL'));
       if (ownImage) rowObj['Image URL'] = ownImage; // รูปเฉพาะ SKU เหมือนฟอร์มเพิ่มสินค้า
@@ -181,14 +174,14 @@ function importProducts_(payload, secureUser, ss) {
     }));
 
     if (!dryRun && edits.length > 0) {
-      writeImportEdits_(sheet, headers, edits, [PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_));
+      writeImportEdits_(sheet, headers, edits, PRODUCT_SALE_COLS_);
       clearTableCache_("Products");
       logAudit_(secureUser.Username, "IMPORT_PRODUCTS", "Updated " + edits.length + " SKU(s) from import: " + edits.slice(0, 10).map(e => cellText_(data[e.row - 1][skuIdx])).join(','));
     }
     if (!dryRun && outRows.length > 0) {
       const startRow = sheet.getLastRow() + 1;
       // SKU/Model เป็นข้อความเสมอ — ไม่ให้ Sheets ตีความรหัสตัวเลขยาวเป็นตัวเลข (ปัดเป็น 8.65E+13 / เสียความแม่นยำเกิน 15 หลัก)
-      [skuIdx, modelIdx].concat([PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_).map(c => headers.indexOf(c))).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
+      [skuIdx, modelIdx].concat(PRODUCT_SALE_COLS_.map(c => headers.indexOf(c))).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
       skuAsText_(sheet, outRows, startRow, headers.indexOf('SKU'));
       sheet.getRange(startRow, 1, outRows.length, headers.length).setValues(outRows);
       clearTableCache_("Products");
@@ -406,8 +399,8 @@ function importRecords_(payload, secureUser, ss) {
   }
 }
 
-// นำเข้า CSV: แปลงวันเปิดตัวจากไฟล์ — '' = ไม่ระบุ; รับ ปี-เดือน-วัน / ปี/เดือน/วัน (ปี พ.ศ. >= 2400 แปลงเป็น ค.ศ. ให้); รูปแบบอื่น (เช่น 1/11/2026 ที่ Excel แปลงเอง) = null เพราะวัน/เดือนกำกวม
-function importLaunchDate_(raw) {
+// นำเข้า CSV: แปลงวันที่จากไฟล์ — '' = ไม่ระบุ; รับ ปี-เดือน-วัน / ปี/เดือน/วัน (ปี พ.ศ. >= 2400 แปลงเป็น ค.ศ. ให้); รูปแบบอื่น (เช่น 1/11/2026 ที่ Excel แปลงเอง) = null เพราะวัน/เดือนกำกวม
+function importDate_(raw) {
   const t = (raw === null || raw === undefined ? '' : raw).toString().trim();
   if (!t) return '';
   const m = /^([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})$/.exec(t);

@@ -21,8 +21,6 @@ window.app.productGroup = {
       document.getElementById('pgStatus').value = 'เปิด';
       document.getElementById('pgPrice').value = '';
       document.getElementById('pgOriginalPrice').value = '';
-      // สินค้าใหม่: วันเปิดตัวเริ่มต้น = วันนี้ (เวลาไทย) → ขึ้นป้าย NEW 30 วันบนหน้าร้าน; ล้างวันที่ได้ถ้าไม่ต้องการป้าย
-      { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); }
       this.setSale({});
       document.getElementById('pgImageUrl').value = '';
       ['pgDisplay', 'pgProcessor', 'pgRam', 'pgRearCamera', 'pgFrontCamera', 'pgBattery', 'pgOs', 'pgConnectivity', 'pgWarranty'].forEach(id => {
@@ -236,7 +234,6 @@ window.app.productGroup = {
       document.getElementById('pgStatus').value = first['Status'] || 'เปิด';
       document.getElementById('pgPrice').value = (first['Price'] || '').toString().replace(/,/g, '');
       document.getElementById('pgOriginalPrice').value = (first['Original Price'] || '').toString().replace(/,/g, '');
-      { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = window.app.grid.isoDate(first['Launch Date']); }
       this.setSale(first);
       const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
       setVal('pgDisplay', first['Display']);
@@ -311,7 +308,6 @@ window.app.productGroup = {
           document.getElementById('pgStatus').value = existingRow['Status'] || 'เปิด';
           document.getElementById('pgPrice').value = (existingRow['Price'] || '').toString().replace(/,/g, '');
           document.getElementById('pgOriginalPrice').value = (existingRow['Original Price'] || '').toString().replace(/,/g, '');
-          { const ldEl = document.getElementById('pgLaunchDate'); if (ldEl) ldEl.value = window.app.grid.isoDate(existingRow['Launch Date']); }
           this.setSale(existingRow);
           this.setImages('main', this.splitImages(existingRow['Image URL']));
           const setValAp = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
@@ -400,8 +396,6 @@ window.app.productGroup = {
 
       const origPriceRaw = document.getElementById('pgOriginalPrice').value.trim();
       shared['Original Price'] = origPriceRaw === '' ? '' : Number(origPriceRaw);
-      const ldSend = document.getElementById('pgLaunchDate');
-      shared['Launch Date'] = ldSend ? String(ldSend.value || '').trim() : '';
 
       shared['Sale Start'] = getVal('pgSaleStart'); shared['Sale End'] = getVal('pgSaleEnd');
       if (shared['Sale Start'] && shared['Sale End'] && shared['Sale Start'] > shared['Sale End']) return Swal.fire('ผิดพลาด', 'วันสิ้นสุดขายต้องไม่ก่อนวันเริ่มขาย', 'error');

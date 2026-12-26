@@ -1,19 +1,7 @@
-// ===== สินค้า: กลุ่ม SKU, สเปค, วันเปิดตัว, แก้ราคา/สต็อกเร็ว, ยอดนิยม =====
+// ===== สินค้า: กลุ่ม SKU, สเปค, วันขาย, แก้ราคา/สต็อกเร็ว, ยอดนิยม =====
 
-// วันเปิดตัวสินค้า: คืน yyyy-MM-dd หรือ '' (ว่าง); ค่าที่ไม่ใช่วันที่จริงให้ error (ฟอร์มส่งมาจาก input type=date เสมอ)
-function launchDateClean_(v) {
-  const raw = (v === null || v === undefined) ? '' : v;
-  const s = bannerDateStr_(raw);
-  if (!s) {
-    if (Object.prototype.toString.call(raw) !== '[object Date]' && raw.toString().trim() !== '') throw new Error("วันที่เปิดตัวไม่ถูกต้อง (ต้องเป็น ปี-เดือน-วัน เช่น 2026-11-01)");
-    return '';
-  }
-  if (!bannerDateValid_(s)) throw new Error("วันที่เปิดตัวไม่ถูกต้อง: " + s);
-  return s;
-}
-
-// วันเปิดตัวที่เก็บอยู่ในเซลล์ → yyyy-MM-dd; พิมพ์ในชีตเป็น วัน/เดือน/ปี (ค.ศ. หรือ พ.ศ.) ก็อ่านได้ (กติกาเดียวกับ grid.isoDate ฝั่ง client)
-function storedLaunchDate_(cell) {
+// วันที่ที่เก็บอยู่ในเซลล์ → yyyy-MM-dd; พิมพ์ในชีตเป็น วัน/เดือน/ปี (ค.ศ. หรือ พ.ศ.) ก็อ่านได้ (กติกาเดียวกับ grid.isoDate ฝั่ง client)
+function storedDate_(cell) {
   const iso = bannerDateStr_(cell);
   if (iso) return iso;
   const m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(cellText_(cell));
@@ -25,7 +13,7 @@ function storedLaunchDate_(cell) {
 // ===== ช่วงวันที่ขาย: เปิด/ปิดสินค้าเองตามวัน =====
 // คอลัมน์ Status ในชีตไม่ถูกแก้ตามวัน — คำนวณตอนอ่าน จึงไม่ต้องมีตัวตั้งเวลา และตรงเวลาเสมอ
 // p = object ที่มีคีย์ตามหัวคอลัมน์; 'live' = ขายได้, 'upcoming' = ยังไม่ถึงวันเริ่ม, 'expired' = เลยวันสิ้นสุด
-function productSaleState_(p) { return bannerScheduleState_(storedLaunchDate_(p[PRODUCT_SALE_COLS_[0]]), storedLaunchDate_(p[PRODUCT_SALE_COLS_[1]])); }
+function productSaleState_(p) { return bannerScheduleState_(storedDate_(p[PRODUCT_SALE_COLS_[0]]), storedDate_(p[PRODUCT_SALE_COLS_[1]])); }
 
 // สินค้าสำหรับหน้าร้านและรายงาน: นอกช่วงขาย = Status 'ปิด' + 'Sale State' บอกเหตุผล (GET_TABLE Products ยังส่งค่าจริงให้หน้าจัดการสินค้า)
 function productsOnSale_(list) {
@@ -39,7 +27,7 @@ function productsOnSale_(list) {
 // ตรวจวันเริ่ม/สิ้นสุดที่ส่งมา → [start, end]
 function saleDatesClean_(start, end) {
   const out = [[start, 'วันเริ่มขาย'], [end, 'วันสิ้นสุดขาย']].map(x => {
-    const s = storedLaunchDate_(x[0]);
+    const s = storedDate_(x[0]);
     if ((!s && cellText_(x[0])) || (s && !bannerDateValid_(s))) throw new Error(x[1] + 'ไม่ถูกต้อง (ต้องเป็น ปี-เดือน-วัน)');
     return s;
   });
@@ -83,15 +71,15 @@ function setSaleDates_(payload, secureUser, ss) {
   }
 }
 
-// เขียนแถวสินค้าใหม่ต่อท้ายชีต Products — บังคับคอลัมน์ Launch Date เป็นข้อความก่อน (กัน Sheets แปลงเป็น Date)
+// เขียนแถวสินค้าใหม่ต่อท้ายชีต Products — บังคับคอลัมน์วันขายเป็นข้อความก่อน (กัน Sheets แปลงเป็น Date)
 function writeProductRows_(sheet, headers, newRows) {
   const startRow = sheet.getLastRow() + 1;
-  [PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_).map(c => headers.indexOf(c)).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, newRows.length, 1).setNumberFormat('@'); });
+  PRODUCT_SALE_COLS_.map(c => headers.indexOf(c)).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, newRows.length, 1).setNumberFormat('@'); });
   skuAsText_(sheet, newRows, startRow, headers.indexOf('SKU'));
   sheet.getRange(startRow, 1, newRows.length, headers.length).setValues(newRows);
 }
 
-// เติมคอลัมน์สเปค/วันเปิดตัวที่ยังไม่มีในชีต Products (เพิ่มแค่หัวคอลัมน์ ไม่แตะข้อมูล)
+// เติมคอลัมน์สเปค/วันขายที่ยังไม่มีในชีต Products (เพิ่มแค่หัวคอลัมน์ ไม่แตะข้อมูล)
 // สเปคที่ว่างต้องคงว่าง: เดิมเดาจากชื่อรุ่นแล้วเขียนลงชีต ทำให้รุ่นใหม่ได้สเปคของรุ่นปีก่อน (เอาออก 2026-12-24)
 function ensureProductSpecColumns_(ss) {
   try {
@@ -100,7 +88,7 @@ function ensureProductSpecColumns_(ss) {
     const lastCol = sheet.getLastColumn();
     if (lastCol < 1) return;
     let headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => h.toString().trim());
-    const missingCols = PRODUCT_SPEC_COLS_.concat([PRODUCT_LAUNCH_COL_], PRODUCT_SALE_COLS_).filter(col => headers.indexOf(col) === -1);
+    const missingCols = PRODUCT_SPEC_COLS_.concat(PRODUCT_SALE_COLS_).filter(col => headers.indexOf(col) === -1);
     if (missingCols.length > 0) {
       const startCol = lastCol + 1;
       sheet.getRange(1, startCol, 1, missingCols.length)
@@ -110,8 +98,8 @@ function ensureProductSpecColumns_(ss) {
         .setFontColor("#FFFFFF");
       headers = headers.concat(missingCols);
       clearTableCache_("Products");
-      // คอลัมน์ Launch Date เป็นข้อความ yyyy-MM-dd: ตั้ง format @ ทั้งคอลัมน์ กัน Sheets แปลงเป็น Date เอง
-      [PRODUCT_LAUNCH_COL_].concat(PRODUCT_SALE_COLS_).forEach(c => {
+      // คอลัมน์วันขายเป็นข้อความ yyyy-MM-dd: ตั้ง format @ ทั้งคอลัมน์ กัน Sheets แปลงเป็น Date เอง
+      PRODUCT_SALE_COLS_.forEach(c => {
         if (missingCols.indexOf(c) !== -1 && sheet.getMaxRows() >= 2) sheet.getRange(2, headers.indexOf(c) + 1, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
       });
     }
@@ -165,10 +153,7 @@ function saveProductGroup_(payload, secureUser, ss) {
       PRODUCT_GROUP_FREE_TEXT_FIELDS_.forEach(f => { sharedForRows[f] = sanitizeSheetText_((sharedForRows[f] || '').toString().trim()); });
     }
 
-    // วันเปิดตัว: append เข้า Model เดิมคงค่าของแถวเดิม; สินค้าใหม่ใช้ค่าจากฟอร์ม ว่างให้ = วันนี้ (ขึ้นป้าย NEW อัตโนมัติ)
-    if (isAppend) sharedForRows[PRODUCT_LAUNCH_COL_] = storedLaunchDate_(sharedForRows[PRODUCT_LAUNCH_COL_]);
-    else sharedForRows[PRODUCT_LAUNCH_COL_] = launchDateClean_(sharedForRows[PRODUCT_LAUNCH_COL_]) || todayThai_();
-    if (isAppend) PRODUCT_SALE_COLS_.forEach(c => { sharedForRows[c] = storedLaunchDate_(sharedForRows[c]); });
+    if (isAppend) PRODUCT_SALE_COLS_.forEach(c => { sharedForRows[c] = storedDate_(sharedForRows[c]); });
     else saleDatesClean_(sharedForRows[PRODUCT_SALE_COLS_[0]], sharedForRows[PRODUCT_SALE_COLS_[1]]).forEach((v, k) => { sharedForRows[PRODUCT_SALE_COLS_[k]] = v; });
 
     // ราคาเป็นฟิลด์ร่วมของสินค้า (ทุก SKU ของสินค้าเดียวกันใช้ราคาเดียวกัน) — ตรวจครั้งเดียวจากค่าที่จะใช้จริง
@@ -274,19 +259,10 @@ function updateProductGroup_(payload, secureUser, ss) {
     const hasExisting = data.some((row, i) => i > 0 && (row[modelIdx] || '').toString().trim() === originalModel);
     if (!hasExisting) throw new Error("ไม่พบสินค้า Model \"" + originalModel + "\" ในระบบ (อาจถูกลบไปแล้ว กรุณารีเฟรชหน้า)");
 
-    // วันเปิดตัว: ฟอร์มส่งมา = ใช้ค่านั้น (ว่างได้ = ไม่ใช่สินค้าใหม่); ไม่ได้ส่งคีย์นี้มา (client เก่า) = คงค่าเดิมของสินค้า ไม่ให้ถูกล้าง
-    if (Object.prototype.hasOwnProperty.call(shared, PRODUCT_LAUNCH_COL_)) {
-      shared[PRODUCT_LAUNCH_COL_] = launchDateClean_(shared[PRODUCT_LAUNCH_COL_]);
-    } else {
-      const ldIdx0 = headers.indexOf(PRODUCT_LAUNCH_COL_);
-      const firstRow0 = data.find((row, i) => i > 0 && (row[modelIdx] || '').toString().trim() === originalModel);
-      shared[PRODUCT_LAUNCH_COL_] = (ldIdx0 !== -1 && firstRow0) ? storedLaunchDate_(firstRow0[ldIdx0]) : '';
-    }
-
     // วันขาย: ไม่ได้ส่งคีย์มา = คงค่าเดิมของรุ่น
     const saleRow = data.find((row, i) => i > 0 && cellText_(row[modelIdx]) === originalModel), saleIn = c => {
       if (Object.prototype.hasOwnProperty.call(shared, c)) return shared[c];
-      const ci = headers.indexOf(c); return ci === -1 || !saleRow ? '' : storedLaunchDate_(saleRow[ci]);
+      const ci = headers.indexOf(c); return ci === -1 || !saleRow ? '' : storedDate_(saleRow[ci]);
     };
     saleDatesClean_(saleIn(PRODUCT_SALE_COLS_[0]), saleIn(PRODUCT_SALE_COLS_[1])).forEach((v, k) => { shared[PRODUCT_SALE_COLS_[k]] = v; });
 
