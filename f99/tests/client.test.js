@@ -1265,15 +1265,15 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
 
   section('POPUP CAROUSEL / BULK DELETE / GRID LOOK', 4);
   await T('popup banners: several popups slide sideways (translateX track, dots, wrap-around, auto-advance, closes cleanly); one popup shows no controls', async () => {
-    await P("window.app.globalData.__popBak=window.app.globalData.popupBanners;window.app.globalData.popupBanners=[{url:'https://x.test/1.png',title:'A',details:'a'},{url:'https://x.test/2.png'},{url:'https://x.test/3.png',title:'C'}];sessionStorage.removeItem('tg_popup_shown');window.app.showPopupBanner();true");
-    await sleep(200);
-    const st = () => P("JSON.stringify({vis:!document.getElementById('popupBannerModal').classList.contains('hidden'),slides:document.querySelectorAll('#popupBannerContent .popup-slide').length,multi:document.getElementById('popupBannerModal').classList.contains('popup-multi'),dots:document.querySelectorAll('#popupBannerDots .popup-dot').length,on:[...document.querySelectorAll('#popupBannerDots .popup-dot')].findIndex(d=>d.classList.contains('active')),tf:document.getElementById('popupBannerContent').style.transform,timer:!!window.app.popupTimer,navShown:getComputedStyle(document.getElementById('popupNext')).display})").then(JSON.parse);
-    let m = await st();
+    await P("window.app.globalData.__popBak=window.app.globalData.popupBanners;window.app.globalData.popupBanners=[{url:'https://x.test/1.png',title:'A',details:'a'},{url:'https://x.test/2.png'},{url:'https://x.test/3.png',title:'C'}];sessionStorage.removeItem('tg_popup_shown');true");
+    // act and look in one call: on a busy machine the 5 second auto-advance could step in between
+    const st = js => P((js ? js + ';' : '') + "JSON.stringify({vis:!document.getElementById('popupBannerModal').classList.contains('hidden'),slides:document.querySelectorAll('#popupBannerContent .popup-slide').length,multi:document.getElementById('popupBannerModal').classList.contains('popup-multi'),dots:document.querySelectorAll('#popupBannerDots .popup-dot').length,on:[...document.querySelectorAll('#popupBannerDots .popup-dot')].findIndex(d=>d.classList.contains('active')),tf:document.getElementById('popupBannerContent').style.transform,timer:!!window.app.popupTimer,navShown:getComputedStyle(document.getElementById('popupNext')).display})").then(JSON.parse);
+    let m = await st('window.app.showPopupBanner()');
     ok(m.vis && m.slides === 3 && m.multi && m.dots === 3 && m.on === 0 && m.timer && m.navShown !== 'none', JSON.stringify(m));
-    await P("window.app.popupSlide(1);true"); m = await st(); eq([m.on, m.tf], [1, 'translateX(-100%)']);
-    await P("window.app.popupGo(2);window.app.popupSlide(1);true"); m = await st(); eq([m.on, m.tf], [0, 'translateX(0%)'], 'wraps to first');
-    await P("window.app.popupSlide(-1);true"); m = await st(); eq(m.on, 2, 'wraps to last on previous');
-    await P("document.querySelectorAll('#popupBannerDots .popup-dot')[1].click();true"); m = await st(); eq(m.on, 1, 'dot jumps');
+    m = await st('window.app.popupGo(0);window.app.popupSlide(1)'); eq([m.on, m.tf], [1, 'translateX(-100%)']);
+    m = await st('window.app.popupGo(2);window.app.popupSlide(1)'); eq([m.on, m.tf], [0, 'translateX(0%)'], 'wraps to first');
+    m = await st('window.app.popupGo(0);window.app.popupSlide(-1)'); eq(m.on, 2, 'wraps to last on previous');
+    m = await st("document.querySelectorAll('#popupBannerDots .popup-dot')[1].click()"); eq(m.on, 1, 'dot jumps');
     await P("window.app.closePopupBanner();true"); m = await st(); ok(!m.vis && !m.timer, 'closed + timer stopped: ' + JSON.stringify(m));
     await P("window.app.globalData.popupBanners=[{url:'https://x.test/1.png'}];sessionStorage.removeItem('tg_popup_shown');window.app.showPopupBanner();true"); await sleep(150);
     m = await st(); ok(m.vis && m.slides === 1 && !m.multi && !m.timer && m.navShown === 'none', 'single popup has no controls/timer: ' + JSON.stringify(m));
@@ -1530,33 +1530,30 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     ok(await ev("!!document.getElementById('nav-desk-setupguide')"), 'menu item missing');
   });
   await T('setup guide: add one record and paste a table from Excel (Thai headers) without leaving the page; update shows old -> new', async () => {
-    const swal = "(Swal.getTitle()||{}).textContent+' | '+((Swal.getHtmlContainer()||{}).textContent||'')", vis = id => ev(`!!document.getElementById('${id}')&&!document.getElementById('${id}').classList.contains('hidden')`);
+    const swal = "(Swal.getTitle()||{}).textContent+' | '+((Swal.getHtmlContainer()||{}).textContent||'')", opens = id => waitFor(`!!document.getElementById('${id}')&&!document.getElementById('${id}').classList.contains('hidden')`), told = re => waitFor(`Swal.isVisible()&&!Swal.isLoading()&&${re}.test(${swal})`);
     const drop = (t, v) => { const i = sheets[t].rows.findIndex(r => r.includes(v)); if (i > 0) sheets[t].rows.splice(i, 1); };
     const brow = code => { const h = sheets.Branches.rows[0], r = sheets.Branches.rows.find(x => x[h.indexOf('Branch Code')] === code); return r && Object.fromEntries(h.map((k, i) => [k, r[i]])); };
     const close = () => ev("window.Swal&&Swal.isVisible()&&Swal.close();true");
     try {
-      await ev("window.location.hash='#dashboard';true"); await sleep(900); await ev("window.location.hash='#setupguide';true"); await sleep(1500);
+      await ev("window.location.hash='#dashboard';true"); await sleep(900); await ev("window.location.hash='#setupguide';true"); await waitFor("window.app.currentRoute==='setupguide'&&document.querySelectorAll('.sg-step').length===7");
       eq(await ev("[...document.querySelectorAll('.sg-step')].filter(e=>e.querySelectorAll('.sg-acts button').length===2).map(e=>e.dataset.step).join()"), 'branches,members,products,promos');
-      await ev("document.querySelector('.sg-step[data-step=branches] .sg-acts button').click();true"); await sleep(1100);
-      ok(await vis('formModal'), 'branch form opens over the setup page');
-      await ev("(()=>{const v={'Channel':'Retail','Branch Code':'SG-1','Branch Name':'สาขาหน้าเริ่มต้น'};for(const k in v)document.getElementById('field_'+k).value=v[k];window.app.grid.saveForm();return true})()"); await sleep(2300);
+      await ev("document.querySelector('.sg-step[data-step=branches] .sg-acts button').click();true"); await opens('formModal'); // over the setup page
+      await ev("(()=>{const v={'Channel':'Retail','Branch Code':'SG-1','Branch Name':'สาขาหน้าเริ่มต้น'};for(const k in v)document.getElementById('field_'+k).value=v[k];window.app.grid.saveForm();return true})()"); await told(/^เพิ่ม.*แล้ว/);
       ok(brow('SG-1'), 'saved: ' + await ev(swal)); eq(await ev("window.app.currentRoute+'|'+document.querySelectorAll('.sg-step').length"), 'setupguide|7', 'still on the setup page');
       await close(); await sleep(300);
-      await ev("document.querySelectorAll('.sg-step[data-step=products] .sg-acts button')[0].click();true"); await sleep(1100);
-      ok(await vis('productGroupModal'), 'product form opens');
+      await ev("document.querySelectorAll('.sg-step[data-step=products] .sg-acts button')[0].click();true"); await opens('productGroupModal');
       const f = JSON.parse(await ev("JSON.stringify({more:pgMore.open,specs:pgSpecs.open,req:['pgModel','pgCapacity','pgCategory','pgPrice','pgImageUrl','pgVariantRows'].every(i=>document.getElementById(i).offsetHeight>0),opt:['pgUnit','pgStatus','pgDisplay','pgMarketingModel'].every(i=>!!document.getElementById(i)&&!document.getElementById(i).checkVisibility()),ch:document.querySelectorAll('.pgChannelChk').length})"));
       ok(!f.more && !f.specs && f.req && f.opt && f.ch > 0, JSON.stringify(f)); await shot('setup-product-form');
       await ev("window.app.hideModal('productGroupModal');true");
       // paste
-      const paste = async (text, upd) => { await ev("document.querySelectorAll('.sg-step[data-step=branches] .sg-acts button')[1].click();true"); await sleep(700); await ev(`(()=>{document.getElementById('impPaste').value=${JSON.stringify(text)};document.getElementById('impUpdate').checked=${!!upd};return true})()`); if (!upd) await shot('setup-paste'); await ev("Swal.clickConfirm();true"); await sleep(1200); return ev(swal); };
+      const paste = async (text, upd) => { await ev("document.querySelectorAll('.sg-step[data-step=branches] .sg-acts button')[1].click();true"); await waitFor("!!document.getElementById('impPaste')"); await ev(`(()=>{document.getElementById('impPaste').value=${JSON.stringify(text)};document.getElementById('impUpdate').checked=${!!upd};return true})()`); if (!upd) await shot('setup-paste'); await ev("Swal.clickConfirm();true"); await waitFor("!document.getElementById('impPaste')&&Swal.isVisible()&&!Swal.isLoading()"); return ev(swal); };
       const tsv = 'รหัสสาขา\tชื่อสาขา\tช่องทางขาย\tจังหวัด\tผู้จัดการ\r\nSG-1\tชื่อใหม่\t\tเชียงใหม่\tเอ\r\n00099\t"สาขา\nสองบรรทัด"\tRetail\t\tบี\r\n';
       const p1 = await paste(tsv, false);
       ok(/เพิ่มสาขาใหม่ 1 รายการ/.test(p1) && /รหัสสาขา → Branch Code/.test(p1) && /ไม่ได้นำเข้าคอลัมน์: ผู้จัดการ/.test(p1) && /ข้าม/.test(p1) && !/แก้ไข 1/.test(p1), p1);
       await close(); await sleep(300); ok(!brow('00099'), 'preview writes nothing');
       const p2 = await paste(tsv, true); await shot('setup-paste-preview');
       ok(/แก้ไข 1 รายการ/.test(p2) && /ชื่อสาขา: สาขาหน้าเริ่มต้น → ชื่อใหม่/.test(p2) && !/ช่องทางขาย: Retail/.test(p2), p2);
-      await ev("Swal.clickConfirm();true"); await sleep(1900);
-      ok(/นำเข้าสำเร็จ/.test(await ev(swal)), await ev(swal)); eq([brow('SG-1')['Branch Name'], brow('SG-1').Channel, brow('SG-1').Province], ['ชื่อใหม่', 'Retail', 'เชียงใหม่']); eq(brow('00099')['Branch Name'], 'สาขา\nสองบรรทัด');
+      await ev("Swal.clickConfirm();true"); await told(/นำเข้าสำเร็จ/); eq([brow('SG-1')['Branch Name'], brow('SG-1').Channel, brow('SG-1').Province], ['ชื่อใหม่', 'Retail', 'เชียงใหม่']); eq(brow('00099')['Branch Name'], 'สาขา\nสองบรรทัด');
       eq(await ev("window.app.currentRoute"), 'setupguide'); await close(); await sleep(300);
       ok(/ไม่พบหัวคอลัมน์/.test(await paste('B1\tx\r\nB2\ty', false)), 'header row missing'); await close(); await sleep(300);
       // Excel copies 6.8" as it is; exact column names win over look-alike names
@@ -1962,6 +1959,8 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       eq(await ev("document.querySelector('.rd-item[data-state=past] button').textContent.trim()"), 'กลับไปใช้รอบนี้'); await ev("document.querySelector('.rd-item[data-state=past] button').click();true"); await sleep(700);
       eq(await ev("document.getElementById('rdReEnd').value"), await ev("window.app.rounds.list.find(r=>r.state==='waiting').start.slice(0,16)")); ok(/กลับไปรอที่รอบถัดไป/.test(await ev("Swal.getHtmlContainer().textContent"))); await shot('admin-round-reopen');
       await ev("document.getElementById('rdReEnd').value='';Swal.clickConfirm();true"); await sleep(400); ok(/อนาคต/.test(await ev("Swal.getValidationMessage().textContent")));
+      await ev("(()=>{const a=window.app,o=a.api;a.api=function(c){if(c!=='ROUND_START')return o.apply(a,arguments);a.api=o;return Promise.resolve({status:'error',message:'มีคนบันทึกอยู่'})};document.getElementById('rdReEnd').value='" + at(48) + "';Swal.clickConfirm();return true})()"); await sleep(500);
+      eq(await ev("(Swal.getValidationMessage()||{}).textContent+'|'+(document.getElementById('rdReEnd')||{}).value"), 'มีคนบันทึกอยู่|' + at(48), 'refused by the server: the popup and the chosen date stay');
       await ev("document.getElementById('rdReEnd').value='" + at(48) + "';Swal.clickConfirm();true"); await sleep(2500); await closeSwal(); await sleep(300);
       eq(await states(), '["live","next"]'); eq([kv().CampaignName, kv().ReserveEnd], ['รอบเดิม', at(48)]);
       await ev("document.querySelector('.rd-item[data-state=next] button').click();true"); await sleep(700); await ev("Swal.clickConfirm();true"); await sleep(2500); await closeSwal(); await sleep(300); eq(await states(), '["waiting","past"]');
@@ -2293,9 +2292,237 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       } finally { await ev('window.Swal&&Swal.close();true'); O.rows = JSON.parse(keep); await restoreProducts(keepP); }
     });
 
+    // ===== ฟอร์มที่บันทึกไม่ผ่าน: ต้องยังเปิดอยู่และค่าที่พิมพ์ครบ =====
+    const setF = o => ev(`(()=>{const o=${JSON.stringify(o)};for(const k in o){const e=document.getElementById(k);e.value=o[k];e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}return true})()`);
+    const val = async (...ids) => JSON.parse(await ev(`JSON.stringify(${JSON.stringify(ids)}.map(i=>(document.getElementById(i)||{value:'(no field)'}).value))`));
+    const says = async re => { try { await waitFor(`${re}.test((window.Swal&&Swal.isVisible())?document.querySelector('.swal2-popup').textContent:'')`); } catch (e) { throw new Error('no message ' + re + ', on screen: ' + (await swal() || '(nothing)')); } };
+    const closeSay = async () => { await ev('Swal.clickConfirm();true'); await waitFor("!document.querySelector('.swal2-container')"); };
+    const press = () => ev('Swal.clickConfirm();true');
+    const gridAdd = async (hash, table) => { await go(hash, `window.app.grid.tableName==='${table}'&&(window.app.grid.dataList||[]).length>0&&!!document.getElementById('formModal')`); await waitFor("!document.querySelector('.swal2-container')"); await ev('window.app.grid.handleAddClick();true'); };
+    const gridSave = () => ev('window.app.grid.saveForm();true');
+    const formOpen = () => ev("!!document.getElementById('formModal')&&!document.getElementById('formModal').classList.contains('hidden')");
+    const cells = (table, text) => (sheets[table] ? sheets[table].rows : []).filter(r => r.map(String).indexOf(text) > -1);
+    const drop = (table, ...texts) => { sheets[table].rows = sheets[table].rows.filter((r, i) => i === 0 || !texts.some(t => r.map(String).indexOf(t) > -1)); ctx.clearTableCache_(table); };
+    // คำสั่ง action ตอบตาม js: (p, real, n) => คำตอบ ; คำสั่งอื่นไป server จำลองตามปกติ (window.__calls = จำนวนครั้งที่เรียก)
+    const withApi = async (action, js, fn) => { await ev(`(()=>{const a=window.app,real=window.__realApi=a.api;window.__calls=0;a.api=function(act,p){return act==='${action}'?(${js})(p,()=>real.call(a,act,p),++window.__calls):real.apply(a,arguments)};return true})()`); try { await fn(); } finally { await ev('window.app.api=window.__realApi;true'); } };
+    const PNG = "new Promise(r=>{const c=document.createElement('canvas');c.width=c.height=40;c.getContext('2d').fillRect(0,0,40,40);c.toBlob(b=>r(new File([b],'n.png',{type:'image/png'})))})";
+    const choose = id => ev(`(async()=>{const f=await ${PNG},d=new DataTransfer(),i=document.getElementById('${id}');d.items.add(f);i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    const escKey = async () => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type: type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await waitFor("!document.querySelector('.swal2-container')"); };
+
+    await T('generic form: a save the server refuses leaves the form open with everything typed; once corrected it is saved and closes', async () => {
+      try {
+        await gridAdd('#members', 'Members'); await setF({ field_Username: 'ui.keep', field_Name: 'พนักงานใหม่', field_Role: 'Sales', 'field_Branch Code': 'B01', field_Password: '123' });
+        await gridSave(); await says(/8 ตัวอักษร/); ok(await formOpen(), 'the form was closed'); await shot('form-refused');
+        eq(await val('field_Username', 'field_Name', 'field_Branch Code', 'field_Password'), ['ui.keep', 'พนักงานใหม่', 'B01', '123']); eq(cells('Members', 'ui.keep').length, 0);
+        await escKey(); ok(await formOpen(), 'Escape closes the message only'); eq(await ev("(()=>{const b=document.querySelector('#formModal [onclick=\"window.app.grid.saveForm()\"]');return b.disabled+'|'+b.textContent.trim()})()"), 'false|บันทึกข้อมูล', 'the button works again');
+        await setF({ field_Password: 'Pass1234!' }); await gridSave(); await says(/เพิ่มผู้ใช้งานแล้ว/); eq([await formOpen(), cells('Members', 'ui.keep').length], [false, 1], 'closed, one row');
+      } finally { drop('Members', 'ui.keep'); await ev("window.Swal&&Swal.close();window.app.hideModal('formModal');true"); }
+    });
+    await T('generic form: while it is being saved it cannot be closed, typed in or sent twice', async () => {
+      try {
+        await gridAdd('#channels', 'Channels'); await setF({ 'field_Channel Name': 'ช่องทางรอผล' });
+        await withApi('SAVE_RECORD', '(p,real)=>new Promise(r=>{window.__go=()=>r(real())})', async () => {
+          await gridSave(); await waitFor('window.__calls===1'); ok(await formOpen(), 'the form is closed before the answer');
+          await ev("document.querySelector('#formModal [aria-label=\"ปิดฟอร์ม\"]').click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.app.grid.saveForm();true"); await sleep(150);
+          eq([await formOpen(), await ev('window.__calls'), await ev("(()=>{const e=document.getElementById('field_Channel Name');e.focus();return document.activeElement===e})()")], [true, 1, false], 'open, sent once, no typing');
+          await ev('window.__go();true'); await says(/เพิ่มช่องทางขายแล้ว/); eq([await formOpen(), cells('Channels', 'ช่องทางรอผล').length], [false, 1]);
+        });
+        await gridAdd('#channels', 'Channels'); eq(await ev("(()=>{const e=document.getElementById('field_Channel Name');e.focus();return document.activeElement===e})()"), true, 'the next form can be typed in'); await ev("document.querySelector('#formModal [aria-label=\"ปิดฟอร์ม\"]').click();true"); ok(!(await formOpen()), 'and closed');
+      } finally { drop('Channels', 'ช่องทางรอผล'); await ev("window.Swal&&Swal.close();window.app.hideModal('formModal');true"); }
+    });
+    await T('generic form: no answer in time keeps the form and says that the record may be saved already', async () => {
+      try {
+        await gridAdd('#channels', 'Channels'); await setF({ 'field_Channel Name': 'ช่องทางเน็ตช้า' });
+        await withApi('SAVE_RECORD', "()=>Promise.reject(Object.assign(new Error('ช้า'),{isTimeout:true}))", async () => { await gridSave(); await says(/อาจบันทึกไปแล้ว/); });
+        eq([await formOpen(), await val('field_Channel Name')], [true, ['ช่องทางเน็ตช้า']]); await closeSay();
+        await withApi('SAVE_RECORD', "()=>Promise.reject(new Error('เน็ตหลุด <b>x</b>'))", async () => { await gridSave(); await says(/เน็ตหลุด <b>x<\/b>/); }); ok(await formOpen(), 'an error of the connection');
+      } finally { await ev("window.Swal&&Swal.close();window.app.hideModal('formModal');true"); }
+    });
+    await T('generic form: an automatic number somebody else took meanwhile is replaced, so what is typed can still be saved', async () => {
+      try {
+        await gridAdd('#channels', 'Channels'); const id = (await val('field_Channel ID'))[0], next = 'CH-' + String(+id.slice(3) + 1).padStart(2, '0');
+        eq(ctx.apiHandler('SAVE_RECORD', { tableName: 'Channels', idField: 'Channel ID', data: { 'Channel ID': id, 'Channel Name': 'คนอื่นเพิ่มก่อน' } }, AT).status, 'success');
+        await setF({ 'field_Channel Name': 'ช่องทางของฉัน' }); await gridSave(); await says(new RegExp(next));
+        eq([await formOpen(), await val('field_Channel ID', 'field_Channel Name')], [true, [next, 'ช่องทางของฉัน']]); ok(await ev("/คนอื่นเพิ่มก่อน/.test(document.getElementById('dataGridBody').textContent)"), 'the table behind shows the other one');
+        await closeSay(); await gridSave(); await says(/เพิ่มช่องทางขายแล้ว/); eq([cells('Channels', id)[0][1], cells('Channels', next)[0][1]], ['คนอื่นเพิ่มก่อน', 'ช่องทางของฉัน']);
+      } finally { drop('Channels', 'คนอื่นเพิ่มก่อน', 'ช่องทางของฉัน'); await ev("window.Swal&&Swal.close();window.app.hideModal('formModal');true"); }
+    });
+
+    // ป๊อปอัปที่มีช่องกรอก: ข้อความขึ้นในป๊อปอัปเดิม
+    const refused = async re => { try { await waitFor(`!!Swal.getValidationMessage()&&Swal.getValidationMessage().offsetParent!==null&&${re}.test(Swal.getValidationMessage().textContent)`); } catch (e) { throw new Error('the popup does not show ' + re + ', on screen: ' + (await swal() || '(nothing)')); } };
+    await T('news form: refused because its category was deleted meanwhile - the text and the picture stay, the picture is uploaded once', async () => {
+      const cat = () => eq(ctx.apiHandler('NEWS_CAT_SAVE', { name: 'หมวดทดสอบ', status: 'เปิด' }, AT).status, 'success');
+      try {
+        ctx.apiHandler('NEWS_LIST', {}, AT); cat(); await go('#news', "!!window.app.cms.S.news&&(window.app.cms.S.news.cats||[]).some(c=>c.name==='หมวดทดสอบ')"); await waitFor("!document.querySelector('.swal2-container')");
+        await ev("window.app.cms.edit();true"); await setF({ cmsCat: 'หมวดทดสอบ', cmsTitle: 'หัวข้อที่พิมพ์ไว้', cmsDetail: 'รายละเอียดยาว', cmsSeq: '7' }); await choose('cmsFile');
+        eq(ctx.apiHandler('NEWS_CAT_DELETE', { ids: [cells('NewsCategories', 'หมวดทดสอบ')[0][0]] }, AT).status, 'success');
+        await withApi('UPLOAD_IMAGE', "()=>Promise.resolve({status:'success',url:'https://img.test/n.png'})", async () => {
+          await press(); await refused(/ไม่พบหมวดหมู่นี้/); await shot('news-refused'); eq(await val('cmsTitle', 'cmsDetail', 'cmsSeq'), ['หัวข้อที่พิมพ์ไว้', 'รายละเอียดยาว', '7']);
+          cat(); await press(); await says(/เพิ่มข่าวสารแล้ว/); eq(await ev('window.__calls'), 1, 'uploads');
+        });
+        const r = cells('News', 'หัวข้อที่พิมพ์ไว้'); eq([r.length, r[0].indexOf('https://img.test/n.png') > -1], [1, true], 'one row, with its picture');
+      } finally { await ev('window.Swal&&Swal.close();true'); if (sheets.News) sheets.News.rows.length = 1; if (sheets.NewsCategories) drop('NewsCategories', 'หมวดทดสอบ'); }
+    });
+    await T('banner form: the reason of a refusal is shown in the form as plain text; it cannot be closed while it is being saved, and can be afterwards', async () => {
+      const n = sheets.UI_Banners.rows.length;
+      try {
+        await go('#banners', "!!window.app.cms.S.banners&&window.app.cms.S.banners.rows.length>0"); await waitFor("!document.querySelector('.swal2-container')");
+        await ev("window.app.cms.edit();true"); await setF({ cmsUrl: 'https://img.test/b.png', cmsTitle: 'แบนเนอร์ใหม่', cmsLink: 'www.shop.com' }); await press(); await refused(/ลิงก์ปลายทาง/); await ev("document.querySelector('.swal2-container').click();true"); await sleep(400); eq(await val('cmsTitle', 'cmsLink', 'cmsUrl'), ['แบนเนอร์ใหม่', 'www.shop.com', 'https://img.test/b.png'], 'a click beside the popup does not close it either');
+        await withApi('SAVE_SETTINGS_ITEM', "()=>new Promise(r=>{window.__go=()=>r({status:'error',message:'<b id=bad>ไม่ว่าง</b>'})})", async () => {
+          await press(); await waitFor('window.__calls===1');
+          await ev("document.querySelector('.swal2-container').click();document.querySelector('.swal2-popup').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));Swal.clickCancel();true"); await sleep(400);
+          eq([await val('cmsTitle'), await ev("(()=>{const e=document.getElementById('cmsTitle');e.focus();return document.activeElement===e})()")], [['แบนเนอร์ใหม่'], false], 'still there while saving, no typing');
+          await ev('window.__go();true'); await refused(/<b id=bad>ไม่ว่าง<\/b>/); eq(await ev("!!document.getElementById('bad')"), false, 'plain text');
+        });
+        await setF({ cmsLink: '#pos' }); await press(); await says(/เพิ่มแบนเนอร์แล้ว/); eq(sheets.UI_Banners.rows.length, n + 1);
+        await ev("window.app.cms.edit();true"); await setF({ cmsUrl: 'https://img.test/c.png', cmsTitle: 'ไม่เอาแล้ว', cmsLink: 'x' }); await press(); await refused(/ลิงก์ปลายทาง/); await ev('Swal.clickCancel();true'); await waitFor("!document.querySelector('.swal2-container')"); eq(sheets.UI_Banners.rows.length, n + 1, 'cancel saves nothing');
+      } finally { await ev('window.Swal&&Swal.close();true'); sheets.UI_Banners.rows.length = n; }
+    });
+    await T('goal form: a refused goal stays in the form, and the message after saving is seen', async () => {
+      const keep = JSON.stringify(sheets.Target.rows);
+      try {
+        await go('#target', "!!document.querySelector('#targetTableBody tr')"); await waitFor("!document.querySelector('.swal2-container')");
+        await ev("window.app.target.openForm();true"); await setF({ swalTargetArea: 'ALL BRANCHES', swalTargetGoal: '77' }); await press(); await refused(/อยู่แล้ว/); eq(await val('swalTargetArea', 'swalTargetGoal'), ['ALL BRANCHES', '77']);
+        await setF({ swalTargetArea: 'B01' }); await press(); await waitFor("/ B01 .*77/.test(document.getElementById('targetTableBody').textContent.replace(/\\s+/g,' '))||document.getElementById('targetTableBody').textContent.includes('B01')"); await says(/เพิ่มเป้าหมายแล้ว/); eq(cells('Target', 'B01').length, 1);
+        await ev("window.app.target.deleteRow('B01');true"); await says(/ยืนยันลบเป้าหมาย/); await press(); await says(/ลบเป้าหมายแล้ว/); eq(cells('Target', 'B01').length, 0);
+      } finally { await ev('window.Swal&&Swal.close();true'); sheets.Target.rows = JSON.parse(keep); ctx.clearTableCache_('Target'); }
+    });
+    await T('sale dates and change password: a refusal keeps the popup and what is typed', async () => {
+      const keep = JSON.stringify(sheets.Products.rows);
+      try {
+        await goProducts(); await waitFor("!document.querySelector('.swal2-container')"); await ev("window.app.grid.selected={'T3-0':true};window.app.grid.setSelectedSale();true"); await setF({ saleStart: '2099-01-02', saleEnd: '2099-02-03' });
+        await withApi('SET_SALE_DATES', "(p,real,n)=>n===1?Promise.resolve({status:'error',message:'มีคนบันทึกอยู่'}):real()", async () => { await press(); await refused(/มีคนบันทึกอยู่/); eq(await val('saleStart', 'saleEnd'), ['2099-01-02', '2099-02-03']); await press(); await says(/ตั้งวันขายแล้ว 1 รายการ/); }); eq(got('T3-0', 'Sale Start', 'Sale End'), ['2099-01-02', '2099-02-03']);
+        await ev('Swal.close();true'); await waitFor("!document.querySelector('.swal2-container')"); await ev('window.app.openChangePassword();true'); await setF({ 'cp-old': 'ผิดแน่นอน', 'cp-new': 'NewPass99!', 'cp-confirm': 'NewPass99!' }); await press(); await refused(/รหัสผ่านเดิมไม่ถูกต้อง/); eq(await val('cp-old', 'cp-new', 'cp-confirm'), ['ผิดแน่นอน', 'NewPass99!', 'NewPass99!']);
+      } finally { await ev('window.Swal&&Swal.close();true'); await restoreProducts(keep); }
+    });
+
+    await T('product form and quick edit: while they are being saved they cannot be closed, typed in or sent twice (a double click must not add the stock twice)', async () => {
+      const keep = JSON.stringify(sheets.Products.rows), open = id => ev(`!document.getElementById('${id}').classList.contains('hidden')`), locked = (m, sel) => ev(`(()=>{const m=document.getElementById('${m}');[...m.querySelectorAll('button')].filter(b=>/hideModal/.test(b.getAttribute('onclick')||'')).forEach(b=>b.click());const e=m.querySelector('${sel}');e.focus();return m.classList.contains('hidden')+'|'+(document.activeElement===e)})()`);
+      const hold = '(p,real)=>new Promise(r=>{window.__go=x=>r(x||real())})', refuse = "window.__go({status:'error',message:'มีคนบันทึกอยู่'});true";
+      try {
+        await goProducts(); await editModel('T3-0'); await setF({ pgPrice: '15555' });
+        await withApi('UPDATE_PRODUCT_GROUP', hold, async () => {
+          await ev('window.app.productGroup.save();true'); await waitFor('window.__calls===1'); eq(await locked('productGroupModal', '#pgPrice'), 'false|false', 'product form: open, no typing');
+          await ev(refuse); await says(/มีคนบันทึกอยู่/); eq([await open('productGroupModal'), await val('pgPrice')], [true, ['15555']]); await closeSay();
+          await ev('window.app.productGroup.save();true'); await waitFor('window.__calls===2'); await ev('window.__go();true'); await says(/บันทึกการแก้ไขสินค้า/); eq([await open('productGroupModal'), got('T3-0', 'Price')], [false, [15555]]);
+        });
+        const s0 = Number(got('T3-0', 'Stock')[0]); await waitFor("!document.querySelector('.swal2-container')"); await ev("window.app.productGroup.openBulkQuickEdit();true"); await waitFor("document.querySelectorAll('#bulkQuickTableBody .bulk-quick-row').length>50"); await ev("document.querySelector('#bulkQuickTableBody tr[data-sku=\"T3-0\"] .bulk-inp-add').value='5';true");
+        await withApi('BULK_UPDATE_PRODUCTS', hold, async () => {
+          await ev('window.app.productGroup.saveBulkQuickEdit();true'); await waitFor('window.__calls===1'); eq(await locked('bulkQuickEditModal', '.bulk-inp-add'), 'false|false', 'quick edit: open, no typing');
+          await ev(refuse); await says(/มีคนบันทึกอยู่/); ok(await open('bulkQuickEditModal'), 'still open'); await closeSay();
+          await ev('window.app.productGroup.saveBulkQuickEdit();window.app.productGroup.saveBulkQuickEdit();true'); await waitFor('window.__calls>=2'); await sleep(200); eq(await ev('window.__calls'), 2, 'sent once'); await ev('window.__go();true'); await says(/อัปเดตราคาและสต๊อกสำเร็จ/); eq([await open('bulkQuickEditModal'), Number(got('T3-0', 'Stock')[0])], [false, s0 + 5]);
+        });
+      } finally { await ev("window.Swal&&Swal.close();['productGroupModal','bulkQuickEditModal'].forEach(i=>window.app.hideModal(i));true"); await restoreProducts(keep); }
+    });
+
+    // ===== หน้าตั้งค่า =====
+    await T('settings: saving one card keeps what is typed and the picture chosen in the other cards; leaving the tab without saving still drops them', async () => {
+      const keep = JSON.stringify(st.rows), ready = "!!document.getElementById('contactPhoneInput')";
+      try {
+        await go('#ss_shop', ready); await setF({ contactPhoneInput: ' 02-111-2222 ' });
+        await choose('loginBgFile'); await ev("document.querySelector('input[name=menuModeInput][value=basic]').click();document.getElementById('faviconUrlInput').closest('details').open=true;true"); await setF({ faviconUrlInput: 'https://img.test/i.png' });
+        await withApi('SAVE_SETTINGS_ITEM', '(p,real)=>new Promise(r=>{window.__go=()=>r(real())})', async () => {
+          await ev("document.querySelector('[onclick*=\"saveContactInfo\"]').click();true"); await waitFor('window.__calls===1');
+          eq(await ev("['contactPhoneInput','webAppNameInput'].map(i=>{const e=document.getElementById(i);e.focus();return document.activeElement===e}).join()"), 'false,true', 'the card being saved is locked, the others are not');
+          await setF({ webAppNameInput: 'ชื่อที่ยังไม่บันทึก' }); await ev('window.__go();true'); await says(/บันทึกข้อมูลติดต่อแล้ว/); eq(kv('ContactPhone'), '02-111-2222');
+        });
+        eq(await val('webAppNameInput', 'faviconUrlInput', 'contactPhoneInput'), ['ชื่อที่ยังไม่บันทึก', 'https://img.test/i.png', '02-111-2222'], 'the other card keeps its text, the saved one shows what is stored'); ok(await ev("document.getElementById('faviconUrlInput').offsetParent!==null"), 'a folded field that holds unsaved text is open');
+        eq(await ev("[!!window.app.pendingImageUploads.loginBg,/^blob:/.test(document.getElementById('loginBgPreview').src),document.querySelector('input[name=menuModeInput]:checked').value,window.app.systemSettings.dirty].join()"), 'true,true,basic,true', 'chosen picture, choice, and the page still asks before leaving');
+        await ev('Swal.close();true'); await waitFor("!document.querySelector('.swal2-container')"); await ev("window.app.systemSettings.openTab('ss_docs');true"); await says(/ยังไม่ได้บันทึก/); await press(); await waitFor("window.app.systemSettings.activeTab==='ss_docs'&&!!document.getElementById('policyBookingInput')&&document.getElementById('policyBookingInput').offsetParent!==null");
+        await ev("window.app.systemSettings.openTab('ss_shop');true"); await waitFor("window.app.systemSettings.activeTab==='ss_shop'&&document.getElementById('webAppNameInput').offsetParent!==null"); await sleep(300); eq([await val('webAppNameInput'), await ev('!!window.app.pendingImageUploads.loginBg+"|"+window.app.systemSettings.dirty')], [[kv('SystemName')], 'false|false'], 'dropped as told');
+      } finally { await ev('window.Swal&&Swal.close();window.app.systemSettings.dirty=false;true'); st.rows = JSON.parse(keep); await ev('window.app.refreshGlobalData().then(()=>true)'); }
+    });
+    await T('settings: when the values cannot be loaded again after a save, what is typed in the other cards comes back with the retry', async () => {
+      const keep = JSON.stringify(st.rows);
+      try {
+        await go('#ss_shop', "!!document.getElementById('contactPhoneInput')&&document.getElementById('contactPhoneInput').offsetParent!==null"); const link = await ev(`(async()=>URL.createObjectURL(await ${PNG}))()`); await setF({ loginBgUrlInput: link, contactLineInput: '@shop' });
+        await withApi('GET_SETTINGS_LIST', "()=>Promise.reject(new Error('เน็ตหลุด'))", async () => { await ev('window.app.settingsManager.saveContactInfo();true'); await waitFor("!!document.getElementById('ssLoadError')"); });
+        eq([kv('ContactLine'), await ev('window.app.systemSettings.dirty')], ['@shop', true], 'saved, and leaving the tab still asks');
+        await waitFor("!document.querySelector('.swal2-container')"); await ev("document.querySelector('#ssLoadError button').click();true"); await waitFor("!!document.getElementById('loginBgUrlInput')");
+        eq([await val('loginBgUrlInput', 'contactLineInput'), await ev("document.getElementById('loginBgPreview').getAttribute('src')+'|'+window.app.systemSettings.dirty")], [[link, '@shop'], link + '|true']);
+      } finally { await ev('window.Swal&&Swal.close();window.app.systemSettings.dirty=false;true'); st.rows = JSON.parse(keep); await ev('window.app.refreshGlobalData().then(()=>true)'); }
+    });
+    await T('settings: a picture that is already uploaded is still used when the first save is refused, and is not uploaded again', async () => {
+      const keep = JSON.stringify(st.rows);
+      try {
+        await go('#ss_docs', "!!document.getElementById('invCompanyTaxIdInput')&&document.getElementById('invCompanyTaxIdInput').offsetParent!==null"); await choose('invCompanyLogoFile'); await setF({ invCompanyNameInput: 'บริษัท ทดสอบ', invCompanyTaxIdInput: '123' });
+        await withApi('UPLOAD_IMAGE', "()=>Promise.resolve({status:'success',url:'https://img.test/logo-new.png'})", async () => {
+          await ev('window.app.settingsManager.saveCompanyInfo();true'); await says(/13 หลัก/); await closeSay(); eq(await val('invCompanyNameInput'), ['บริษัท ทดสอบ']);
+          await setF({ invCompanyTaxIdInput: '0105556123456' }); await ev('window.app.settingsManager.saveCompanyInfo();true'); await says(/บันทึกข้อมูลบริษัทสำเร็จ/); eq([kv('InvoiceLogoUrl'), await ev("window.__calls+'|'+!!window.app.pendingImageUploads.invoiceLogo+'|'+window.app.systemSettings.dirty")], ['https://img.test/logo-new.png', '1|false|false'], 'nothing is left waiting');
+        });
+      } finally { await ev('window.Swal&&Swal.close();window.app.systemSettings.dirty=false;true'); st.rows = JSON.parse(keep); await ev('window.app.refreshGlobalData().then(()=>true)'); }
+    });
+
+    // ===== ระบบให้เข้าสู่ระบบใหม่เอง (token ใช้ไม่ได้แล้ว): งานค้างเป็นของคนเดิมเท่านั้น =====
+    const CO = { coCustomer: 'คุณลูกค้า', coPhone: '081-234-5678', coEmail: 'a@b.co', coIdCard: 'AB123456', coReceiptNo: 'RC-9', coDeposit: '500', bkStaffName: 'พนักงานคนแรก', bkPhone: '089-999-9999', coRemark: 'มารับเย็น' };
+    const loggedIn = async () => { if (await ev('!!window.app.user')) return; await ev('window.Swal&&Swal.close();true'); await login('admin', ADMIN_PW); await waitFor("!!window.app.currentRoute&&!!document.querySelector('#page-content > *')&&!document.querySelector('.swal2-container')"); };
+    const booking = async () => {
+      await loggedIn(); await goShop(); await tradeIn('T3-0');
+      await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();sessionStorage.setItem('tg_bk_staff','พนักงานคนแรก');sessionStorage.setItem('tg_bk_phone','089-999-9999');p._companionPrompted={'T3-0':true};p.cartData=[{...window.app.globalData.products.find(x=>x.SKU==='T3-0'),qty:1,brandGifts:[],channelGifts:[]}];p.saveAndRender();p.appliedCoupons=[{code:'OLD50',type:'Fixed',value:50,minSpend:0}];p.renderCouponChips();p.openCheckoutModal();document.getElementById('radResT').checked=true;document.getElementById('coConsent').checked=true;const i=document.querySelector('#dynamicInterests input');if(i)i.checked=true;return true})()`);
+      await setF(CO); await waitFor("!document.getElementById('checkoutModal').classList.contains('hidden')");
+    };
+    const kicked = async () => { await waitFor("!!document.getElementById('loginUsername')&&window.app.user===null"); await says(/เข้าสู่ระบบใหม่/); };
+    const kick = async () => { await ev("window.app.user=Object.assign({},window.app.user,{Token:'bad.token'});window.app.api('GET_TABLE',{tableName:'Products'}).catch(()=>{});true"); await kicked(); };
+    const work = async () => JSON.parse(await ev("(()=>{const p=window.app.pos,s=k=>sessionStorage.getItem(k);return JSON.stringify({cart:p.cartData.length,stored:JSON.parse(localStorage.getItem('tg_cart')||'[]').length,coupons:(p.appliedCoupons||[]).length,trade:!!p.activeTradeIn,req:!!p.pendingRequestId,staff:s('tg_bk_staff'),phone:s('tg_bk_phone')})})()"));
+    const NOTHING = { cart: 0, stored: 0, coupons: 0, trade: false, req: false, staff: null, phone: null };
+    const relogin = async (u, p, page) => { await ev('window.Swal&&Swal.close();true'); await login(u, p); await waitFor(page ? "window.app.currentRoute==='" + page + "'" : "window.app.currentRoute==='pos'&&!!document.getElementById('checkoutModal')"); await waitFor("!document.querySelector('.swal2-container')"); };
+
+    await T('forced login: another person gets nothing of the one before (cart, coupon, trade-in, staff name, customer), and the page scrolls', async () => {
+      book('คนก่อน'); // the search by phone number finds a customer; its answer arrives when the next person is already at work
+      await withApi('GET_CUSTOMER_BY_PHONE', '(p,real)=>{const r=real();return new Promise(ok=>{window.__go=()=>ok(r)})}', async () => {
+        await booking(); await waitFor('window.__calls===1'); await ev("window.app.pos.pendingRequestId='REQ-OLD';true"); await kick();
+        await ev("(()=>{const p=window.app.pos,f=window.__init=p.init;window.__seen=[];p.init=function(){const r=f.apply(this,arguments);window.__seen.push(document.getElementById('coCustomer').value);return r};return true})()");
+        try { await relogin('sale1', 'Pass1234!'); } finally { await ev('window.app.pos.init=window.__init;true'); }
+        await ev('window.__go();true'); await sleep(300);
+      });
+      ok(await ev("window.__seen.length>0&&window.__seen.every(x=>x==='')"), 'the customer of the one before is never shown, not even for a moment: ' + await ev('JSON.stringify(window.__seen)'));
+      eq(await work(), NOTHING); eq(await val('coCustomer', 'coPhone', 'coIdCard', 'bkStaffName', 'coRemark'), ['', '', '', '', '']); eq(await ev("document.body.style.overflow+'|'+document.getElementById('cartCouponChips').textContent"), '|');
+    });
+    await T('forced login: the same person goes on with the same cart, coupon, trade-in and typed customer; only the consent is asked again', async () => {
+      await ev('window.app.logout();true'); await waitFor("!!document.getElementById('loginUsername')"); await login('admin', ADMIN_PW); await booking(); const note = (await val('coRemark'))[0];
+      await kick(); ok(/ตะกร้า/.test(await swal()), 'the message says the cart is kept: ' + await swal()); await relogin('admin', ADMIN_PW);
+      eq(await work(), { cart: 1, stored: 1, coupons: 1, trade: true, req: false, staff: 'พนักงานคนแรก', phone: '089-999-9999' }); eq(await val(...Object.keys(CO)), Object.keys(CO).map(k => k === 'coRemark' ? note : CO[k]));
+      eq(await ev("[document.getElementById('radResT').checked,document.getElementById('coConsent').checked,(document.querySelector('#dynamicInterests input')||{checked:true}).checked,/OLD50/.test(document.getElementById('cartCouponChips').textContent),document.body.style.overflow].join('|')"), 'true|false|true|true|');
+      await go('#orders', "window.app.currentRoute==='orders'"); await goShop(); eq(await val('coCustomer'), [''], 'put back once only'); ok(await ev("/OLD50/.test(document.getElementById('cartCouponChips').textContent)"), 'a coupon still in use is always shown');
+    });
+    await T('forced login when a booking is confirmed: nothing is booked, the login page says why, and the same person books the same thing after logging in', async () => {
+      const orders = () => sheets.Orders.rows.length, before = orders(), shown = id => "!document.getElementById('" + id + "').classList.contains('hidden')";
+      const confirm = async () => {
+        await ev("(()=>{const p=window.app.pos,g=i=>document.getElementById(i);g('posChannelSelect').value='Retail';p.onChannelChange();g('posBranchSelect').value='B01';p.checkCriteria();p.openCheckoutModal();return true})()"); await waitFor(shown('checkoutModal'));
+        await ev("document.getElementById('coConsent').checked=true;window.app.pos.submitCheckout();true"); await says(/ยืนยันการบันทึกใบจอง/); await ev('Swal.clickConfirm();true');
+      };
+      await booking(); await ev("window.app.pos.appliedCoupons=[];window.app.pos.renderCouponChips();window.app.user=Object.assign({},window.app.user,{Token:'bad.token'});true"); await confirm(); await kicked(); await sleep(300);
+      ok(/ตะกร้าและข้อมูลที่พิมพ์ไว้/.test(await swal()), await swal()); eq(orders(), before, 'nothing booked');
+      await relogin('admin', ADMIN_PW); await confirm(); await waitFor(shown('orderDoneModal')); ok(orders() > before, 'booked now');
+      const row = sheets.Orders.rows.slice(before)[0].map(String), pick = c => row[sheets.Orders.rows[0].indexOf(c)]; eq([pick('Customer Name'), pick('Receipt No'), pick('Branch Code')], ['คุณลูกค้า', 'RC-9', 'B01']);
+      eq([(await work()).cart, (await val('coCustomer'))[0]], [0, ''], 'nothing is left for the next customer'); await ev("window.app.hideModal('orderDoneModal');true");
+    });
+    await T('forced login: the login page has no search window of the one before and stops asking the server', async () => {
+      await loggedIn(); await goShop(); await ev("window.app.search.open();window.__n=0;clearInterval(window.app.dashboard.refreshTimer);window.app.dashboard.refreshTimer=setInterval(()=>window.__n++,40);true"); await kick(); const n = await ev('window.__n'); await sleep(300);
+      eq([await ev('window.__n') - n, await ev('window.app.search.isOpen()')], [0, false]); await relogin('admin', ADMIN_PW);
+    });
+    await T('forced login on a page of the back office: another person starts on their own first page, the same person goes back to that page', async () => {
+      const first = async (u, p, page) => { await loggedIn(); await go('#members', "window.app.currentRoute==='members'"); await kick(); await ev('window.Swal&&Swal.close();true'); await login(u, p); await waitFor(`window.app.currentRoute==='${page}'&&!!document.querySelector('#page-content > *')`); await sleep(400); const m = await swal(); await ev("window.Swal&&Swal.close();true"); return /ปฏิเสธ/.test(m) ? m : 'ok'; };
+      eq(await first('admin', ADMIN_PW, 'members'), 'ok'); eq(await first('sale1', 'Pass1234!', 'pos'), 'ok', 'no "no access" message'); await ev('window.app.logout();true'); await waitFor("!!document.getElementById('loginUsername')");
+    });
+    await T('forced login while a form is being saved: only the login page and the reason, no other message', async () => {
+      await loggedIn(); await gridAdd('#channels', 'Channels'); await setF({ 'field_Channel Name': 'ช่องทางค้าง' });
+      await withApi('GET_TABLE', '(p,real)=>new Promise(r=>setTimeout(()=>r(real()),900))', async () => { await ev("window.app.user=Object.assign({},window.app.user,{Token:'bad.token'});window.app.grid.saveForm();true"); await kicked(); await sleep(1300); }); // the sheet answers slowly, as on the real site
+      ok(/เข้าสู่ระบบใหม่/.test(await swal()), 'on screen: ' + await swal()); eq(cells('Channels', 'ช่องทางค้าง').length, 0);
+      // the save itself is accepted, but another request has ended the session before its answer arrives
+      await relogin('admin', ADMIN_PW, 'channels'); await gridAdd('#channels', 'Channels'); await setF({ 'field_Channel Name': 'ช่องทางค้าง' });
+      await withApi('SAVE_RECORD', '(p,real)=>{const r=real();return new Promise(ok=>{window.__go=()=>ok(r)})}', async () => { await ev('window.app.grid.saveForm();true'); await waitFor('window.__calls===1'); await kick(); await ev('window.__go();true'); await sleep(600); });
+      ok(/เข้าสู่ระบบใหม่/.test(await swal()), 'still the login page and its reason: ' + await swal());
+    });
+    await T('forced login when the page is opened again: the same person keeps the cart, another one does not', async () => {
+      const reopen = async () => { await ev("(()=>{const u=JSON.parse(localStorage.getItem('tg_pos_user'));u.Token='bad.token';localStorage.setItem('tg_pos_user',JSON.stringify(u));window.__old=1;return true})()"); await send('Page.reload'); await waitFor("!window.__old&&!!window.app&&!!document.getElementById('loginUsername')"); await kicked(); };
+      await booking(); await reopen(); await relogin('admin', ADMIN_PW); eq((await work()).cart, 1, 'same person');
+      await reopen(); await relogin('sale1', 'Pass1234!'); const w = await work(); eq([w.cart, w.stored, w.staff], [0, 0, null], 'another person');
+    });
+
     // keep last: it ends the session
-    await T('logging out drops the trade-in of the customer before', async () => {
-      await goShop(); await tradeIn('T3-0'); await ev("window.app.logout();true"); await waitFor("!!document.getElementById('loginUsername')"); eq(await ev("String(window.app.pos.activeTradeIn)+'|'+window.app.pos.cartData.length"), 'null|0');
+    await T('logging out drops everything of the customer before (cart, coupon, trade-in, staff name)', async () => {
+      await booking(); await ev("window.app.pos.pendingRequestId='REQ-OLD';window.app.logout();true"); await waitFor("!!document.getElementById('loginUsername')"); eq(await work(), NOTHING);
     });
   }
 

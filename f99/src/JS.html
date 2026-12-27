@@ -268,19 +268,22 @@ window.app = {
     const bad = window.app.imageFileProblem(file);
     if (bad) return Swal.fire('ผิดพลาด', bad, 'error');
     window.app.pendingImageUploads[stateKey] = file;
-    if (onLocalPreview) onLocalPreview(URL.createObjectURL(file));
+    file.localUrl = URL.createObjectURL(file);
+    if (onLocalPreview) onLocalPreview(file.localUrl);
   },
 
   // เรียกตอนกด "บันทึกข้อมูล" — ถ้ามีไฟล์ค้างสำหรับ stateKey นี้ ย่อ+อัปโหลดขึ้น Drive จริง แล้วคืน URL (null ถ้าไม่มีไฟล์ค้าง)
+  // ลิงก์ที่ได้จำไว้กับไฟล์ และไฟล์ยังค้างอยู่จนกว่าผู้เรียกจะลบหลังบันทึกผ่าน: ถ้าบันทึกไม่ผ่านแล้วกดใหม่ ต้องได้รูปเดิมโดยไม่อัปโหลดซ้ำ
   flushImageUpload: function(stateKey) {
     const file = window.app.pendingImageUploads[stateKey];
     if (!file) return Promise.resolve(null);
+    if (file.driveUrl) return Promise.resolve(file.driveUrl);
     return new Promise((resolve, reject) => {
       window.app.resizeImageFile(file, function(dataUrl, mimeType, fileName) {
         const base64Data = dataUrl.split(',')[1];
         window.app.api('UPLOAD_IMAGE', { fileName: fileName, mimeType: mimeType, base64Data: base64Data }).then(function(res) {
           if (res && res.status === 'success') {
-            delete window.app.pendingImageUploads[stateKey];
+            file.driveUrl = res.url;
             resolve(res.url);
           } else {
             reject(new Error(res ? res.message : 'อัปโหลดรูปไม่สำเร็จ'));
@@ -929,8 +932,18 @@ window.app = {
     }
   },
   
+  // ฟอร์มที่กำลังบันทึก: ปิดไม่ได้และพิมพ์ต่อไม่ได้จนกว่าจะรู้ผล (สิ่งที่พิมพ์หลังกดบันทึกไม่ได้ถูกส่งไปด้วย)
+  // คืนฟังก์ชันปลดล็อก — ผู้เรียกต้องเรียกใน finally เสมอ ; inert ใส่ที่กล่องฟอร์มเท่านั้น ถ้าใส่ทั้ง modal คลิกจะทะลุไปโดนปุ่มของหน้าด้านหลัง
+  lockForm: function(modalId) {
+    const el = document.getElementById(modalId), box = el && el.querySelector('[data-panel]');
+    if (!box) return function() {};
+    el.dataset.saving = '1'; box.inert = true;
+    return function() { delete el.dataset.saving; box.inert = false; };
+  },
+
   hideModal: function(modalId) {
     const el = document.getElementById(modalId);
+    if (el && el.dataset.saving) return;
     if(el) {
         el.classList.add('hidden');
         document.body.style.overflow = '';
@@ -1770,6 +1783,7 @@ window.app = {
 
   renderLogin: function() {
     document.documentElement.classList.remove('sf-site');
+    document.body.style.overflow = ''; // ระบบให้เข้าสู่ระบบใหม่ระหว่างที่หน้าเต็มจอเปิดอยู่ (showModal ล็อกการเลื่อนไว้) — หน้าถัดไปต้องเลื่อนได้
     const el = document.getElementById('app');
     const tmpl = document.getElementById('tmpl-login');
     if(el && tmpl) {
@@ -1807,7 +1821,7 @@ window.app = {
       await new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).setupDatabase(null, { shopName: name, adminPassword: pw, demo: demo }));
       const res = await this.api('LOGIN', { username: 'admin', password: pw });
       if (!res || res.status !== 'success') { this.renderLogin(); window.app.alertError('เปิดร้านแล้ว', 'เข้าสู่ระบบด้วยชื่อผู้ใช้ admin และรหัสผ่านที่ตั้งไว้', 'success'); return; }
-      window.app.user = res.user; localStorage.setItem('tg_pos_user', JSON.stringify(res.user));
+      window.app.startSession_(res.user);
       window.location.hash = '#setupguide';
       await window.app.renderLayout();
       window.app.alertError('เปิดร้านแล้ว', 'ครั้งต่อไปเข้าสู่ระบบด้วยชื่อผู้ใช้ admin และรหัสผ่านที่ตั้งไว้ ทำตามขั้นตอนในหน้านี้เพื่อเริ่มรับจอง', 'success');
@@ -1877,6 +1891,7 @@ window.app = {
     try {
       const res = await window.app.api('GET_ALL_DATA', {});
       Swal.close();
+      if (!window.app.user) return; // token ใช้ไม่ได้แล้ว: checkSession_ พากลับหน้า login และบอกเหตุผลแล้ว (หรือกดออกจากระบบระหว่างรอ)
       if(res && res.status === 'success') {
          window.app.globalData = res;
          window.app.applyAppLogos();
@@ -1892,27 +1907,17 @@ window.app = {
          setTimeout(() => { window.app.showPopupBanner(); }, 500);
          
       } else {
-         // logout เฉพาะเมื่อ token ใช้ไม่ได้จริง — error อื่น (ชีตพัง ฯลฯ) ให้ลองใหม่ได้โดยไม่เสีย session (กันหลุดระบบ 2026-07-10)
+         // error อื่นที่ไม่ใช่เรื่อง token (ชีตพัง ฯลฯ) ให้ลองใหม่ได้โดยไม่เสีย session (กันหลุดระบบ 2026-07-10)
          const msg = (res && res.message) || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้';
-         if (/token|login/i.test(msg)) {
-            Swal.fire('Session หมดอายุ', 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง', 'error');
-            window.app.logout();
-         } else {
-            const r = await Swal.fire({ icon: 'error', title: 'โหลดข้อมูลไม่สำเร็จ', text: msg, confirmButtonText: 'ลองใหม่', showCancelButton: true, cancelButtonText: 'ออกจากระบบ' });
-            if (r.isConfirmed) window.app.renderLayout(); else window.app.logout();
-         }
+         const r = await Swal.fire({ icon: 'error', title: 'โหลดข้อมูลไม่สำเร็จ', text: msg, confirmButtonText: 'ลองใหม่', showCancelButton: true, cancelButtonText: 'ออกจากระบบ' });
+         if (r.isConfirmed) window.app.renderLayout(); else window.app.logout();
       }
     } catch(err) {
       Swal.close();
-      // เดิม: error อะไรก็ตาม (รวมเน็ตช้าเกิน 45 วิ) ถูกตีความว่า "Session หมดอายุ" แล้วเตะออกทั้งที่ token ยังดี —
-      // ตอนนี้ logout เฉพาะ token ผิด/หมดอายุจริง นอกนั้นให้ปุ่มลองใหม่ (กันหลุดระบบ 2026-07-10)
-      if (/token|login/i.test(err.message || '')) {
-        Swal.fire('Session หมดอายุ', 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง', 'error');
-        window.app.logout();
-      } else {
-        const r = await Swal.fire({ icon: 'error', title: 'เชื่อมต่อไม่สำเร็จ', text: err.isTimeout ? 'การเชื่อมต่อใช้เวลานานเกินไป กรุณาลองใหม่' : (err.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้'), confirmButtonText: 'ลองใหม่', showCancelButton: true, cancelButtonText: 'ออกจากระบบ' });
-        if (r.isConfirmed) window.app.renderLayout(); else window.app.logout();
-      }
+      if (!window.app.user) return;
+      // เดิม: error อะไรก็ตาม (รวมเน็ตช้าเกิน 45 วิ) ถูกตีความว่า "Session หมดอายุ" แล้วเตะออกทั้งที่ token ยังดี — ตอนนี้ให้ปุ่มลองใหม่ (กันหลุดระบบ 2026-07-10)
+      const r = await Swal.fire({ icon: 'error', title: 'เชื่อมต่อไม่สำเร็จ', text: err.isTimeout ? 'การเชื่อมต่อใช้เวลานานเกินไป กรุณาลองใหม่' : (err.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้'), confirmButtonText: 'ลองใหม่', showCancelButton: true, cancelButtonText: 'ออกจากระบบ' });
+      if (r.isConfirmed) window.app.renderLayout(); else window.app.logout();
     }
   },
 
@@ -2325,6 +2330,35 @@ window.app = {
     return Swal.fire({ title: title, text: (msg === null || msg === undefined) ? '' : String(msg), icon: icon || 'error' });
   },
 
+  // บันทึกไม่สำเร็จเพราะอะไร — หมดเวลารอ (api) ไม่ได้แปลว่าไม่ได้บันทึก ต้องให้ตรวจก่อนกดซ้ำ
+  saveErrText: function(e) {
+    if (e && e.isTimeout) return 'ระบบยังไม่ตอบกลับ ข้อมูลอาจบันทึกไปแล้ว กรุณาตรวจในรายการก่อนกดบันทึกอีกครั้ง';
+    return String((e && e.message) || 'บันทึกไม่สำเร็จ');
+  },
+  // ส่งคำสั่งบันทึก: คืนคำตอบเมื่อสำเร็จ ไม่สำเร็จ = throw พร้อมข้อความจาก server
+  saveApi: async function(action, payload) {
+    const res = await window.app.api(action, payload);
+    if (!res || res.status !== 'success') throw new Error((res && res.message) || 'บันทึกไม่สำเร็จ');
+    return res;
+  },
+  // ป๊อปอัปที่มีช่องให้กรอก ต้องเปิดผ่านตัวนี้เสมอ: กดบันทึกแล้วรอผลอยู่ในป๊อปอัปเดิม ไม่ผ่าน = บอกเหตุผลใต้ช่อง ค่าที่พิมพ์ยังอยู่ครบ แก้แล้วกดใหม่ได้
+  // opt = ตัวเลือกของ Swal โดย preConfirm อ่านค่าจากช่อง (ไม่ครบ = showValidationMessage แล้วคืน false) ; save(ค่า) บันทึก ไม่สำเร็จต้อง throw
+  // คืน { value, res } เมื่อบันทึกแล้ว หรือ null เมื่อกดยกเลิก ; คลิกนอกป๊อปอัปไม่ปิด (ค่าที่พิมพ์จะหายเพราะคลิกพลาด)
+  // ห้ามเรียก showLoading / toast / alertError ใน save — เป็น Swal ตัวเดียวกัน ป๊อปอัปนี้จะถูกแทนที่
+  askForm: async function(opt, save) {
+    const r = await Swal.fire(Object.assign({ showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', focusConfirm: false }, opt, {
+      showLoaderOnConfirm: true, allowOutsideClick: false, allowEscapeKey: () => !Swal.isLoading(),
+      preConfirm: async () => {
+        const value = opt.preConfirm(), box = Swal.getHtmlContainer();
+        if (value === false) return false;
+        box.inert = true; // สิ่งที่พิมพ์หลังกดบันทึกไม่ได้ถูกส่งไปด้วย จึงให้พิมพ์ต่อได้เมื่อรู้ผลแล้ว
+        try { return { value: value, res: await save(value) }; }
+        catch (e) { box.inert = false; Swal.showValidationMessage(window.app.esc(window.app.saveErrText(e))); return false; }
+      }
+    }));
+    return r.isConfirmed ? r.value : null;
+  },
+
   // token ใช้ไม่ได้แล้ว (หมดอายุ 30 วัน, เปลี่ยนหรือรีเซ็ตรหัสผ่าน, หมุนคีย์ลับ, บัญชีถูกลบ) = พากลับหน้า login พร้อมบอกเหตุผล
   // เดิมไม่มีจุดนี้ ผู้ใช้จะเห็นแต่ข้อความ error ทุกหน้าจนกว่าจะกดออกจากระบบเอง — หน้าที่เปิดค้างไว้ (saved route) ยังจำไว้ให้หลัง login ใหม่
   SESSION_ERR_RE: /Invalid or Expired Token|Invalid User Session|Unauthorized Access: No Token/,
@@ -2332,10 +2366,47 @@ window.app = {
     if (!res || res.status !== 'error' || action === 'LOGIN' || action === 'PUBLIC_TRACK_ORDER') return;
     if (!window.app.SESSION_ERR_RE.test(String(res.message || ''))) return;
     if (!sentUser || window.app.user !== sentUser) return; // ออกจากระบบไปแล้ว หรือ login ใหม่แล้วระหว่างรอคำตอบ
+    const kept = window.app.holdWork_(sentUser);
+    window.app.endSession_();
+    window.app.renderLogin();
+    setTimeout(() => { Swal.fire({ icon: 'info', title: 'กรุณาเข้าสู่ระบบใหม่', text: 'การเข้าสู่ระบบครั้งก่อนใช้ไม่ได้แล้ว (หมดอายุ หรือมีการเปลี่ยนรหัสผ่าน)' + kept, confirmButtonText: 'ตกลง' }); }, 300);
+  },
+
+  // ===== งานค้างของผู้ใช้: ตะกร้า คูปอง ผลเก่าแลกใหม่ ช่องที่พิมพ์ในหน้าสั่งจอง ชื่อและเบอร์พนักงาน =====
+  // เครื่องหน้าร้านใช้ร่วมกันหลายคน — กดออกจากระบบเอง = ล้างทันที ; ระบบให้เข้าสู่ระบบใหม่เอง = เก็บไว้ให้คนเดิมทำต่อ (tg_work_user = ชื่อผู้ใช้เจ้าของงาน)
+  // คนอื่นเข้าสู่ระบบ หรือไม่รู้ว่าเป็นของใคร = ล้างก่อนเริ่ม (startSession_) ; งานค้างอย่างใหม่ต้องเพิ่มใน clearWork_ ด้วย
+  holdWork_: function(user) {
+    const pos = window.app.pos, left = [];
+    try {
+      localStorage.setItem('tg_work_user', String(user.Username || ''));
+      if ((JSON.parse(localStorage.getItem('tg_cart') || '[]') || []).length) left.push('ตะกร้า');
+    } catch (e) {}
+    if (pos && pos.holdCheckout_()) left.push('ข้อมูลที่พิมพ์ไว้ในหน้าสั่งจอง');
+    return left.length ? ' ' + left.join('และ') + 'ยังอยู่ เข้าสู่ระบบด้วยบัญชีเดิมเพื่อทำต่อ' : '';
+  },
+  clearWork_: function() {
+    try {
+      localStorage.removeItem('tg_cart'); localStorage.removeItem('tg_work_user');
+      sessionStorage.removeItem('tg_bk_staff'); sessionStorage.removeItem('tg_bk_phone');
+    } catch (e) {}
+    if (window.app.pos) Object.assign(window.app.pos, { cartData: [], appliedCoupons: [], activeTradeIn: null, coDraft: null, pendingRequestId: null });
+  },
+  startSession_: function(user) {
+    let owner = null; try { owner = localStorage.getItem('tg_work_user'); localStorage.removeItem('tg_work_user'); } catch (e) {}
+    if (owner !== String(user.Username)) {
+      window.app.clearWork_();
+      // คนก่อนหลุดจากหน้าหลังร้าน: คนใหม่เริ่มที่หน้าแรกของตัวเอง ไม่ใช่หน้านั้น (อาจไม่มีสิทธิ์เข้า) ; replaceState ไม่ปลุก hashchange ซึ่งจะวาดหน้าก่อนข้อมูลมา
+      if (owner) { window.app.clearSavedRoute_(); history.replaceState(null, '', '#'); }
+    }
+    window.app.user = user; localStorage.setItem('tg_pos_user', JSON.stringify(user));
+  },
+  // จบการเข้าสู่ระบบ (กดออกเอง หรือระบบให้เข้าใหม่): หยุดตัวโหลดอัตโนมัติ ทิ้งผลค้นหาลูกค้าที่ยังมาไม่ถึง และปิดหน้าต่างค้นหา (อยู่นอก #app และมีผลค้นหาของคนก่อนค้างอยู่)
+  endSession_: function() {
+    if (window.app.dashboard) clearInterval(window.app.dashboard.refreshTimer);
+    if (window.app.pos) { clearInterval(window.app.pos.countdownInterval); window.app.pos.dropLookup_(); }
+    if (window.app.search && window.app.search.isOpen()) window.app.search.close();
     window.app.user = null;
     try { localStorage.removeItem('tg_pos_user'); sessionStorage.removeItem('tg_pos_user'); } catch (e) {}
-    window.app.renderLogin();
-    setTimeout(() => { Swal.fire({ icon: 'info', title: 'กรุณาเข้าสู่ระบบใหม่', text: 'การเข้าสู่ระบบครั้งก่อนใช้ไม่ได้แล้ว (หมดอายุ หรือมีการเปลี่ยนรหัสผ่าน)', confirmButtonText: 'ตกลง' }); }, 300);
   },
 
   api: function(action, payload) {
@@ -2385,7 +2456,7 @@ window.app = {
         const remember = document.getElementById('loginRemember');
         if (remember && remember.checked) localStorage.setItem('tg_pos_remember', JSON.stringify({ u: uVal, p: pVal }));
         else localStorage.removeItem('tg_pos_remember');
-        window.app.user = res.user; localStorage.setItem('tg_pos_user', JSON.stringify(window.app.user));
+        window.app.startSession_(res.user);
         Swal.fire({icon: 'success', title: 'Welcome', text: res.user.Name, timer: 1500, showConfirmButton: false});
         window.app.renderLayout();
       } else {
@@ -2399,19 +2470,13 @@ window.app = {
   },
 
   logout: function() {
-    if(window.app.dashboard.refreshTimer) clearInterval(window.app.dashboard.refreshTimer);
-    if(window.app.pos && window.app.pos.countdownInterval) clearInterval(window.app.pos.countdownInterval);
-    window.app.user = null; window.app.clearSavedRoute_(); localStorage.removeItem('tg_pos_user'); sessionStorage.removeItem('tg_pos_user'); window.location.hash = ''; window.app.renderLogin();
+    window.app.endSession_(); window.app.clearSavedRoute_(); window.location.hash = ''; window.app.renderLogin();
     sessionStorage.removeItem('tg_popup_shown');
-    // เครื่องหน้าร้านใช้ร่วมกันหลายคน — ตะกร้าและชื่อ/เบอร์พนักงานที่จำไว้ต้องไม่ติดไปถึงผู้ใช้คนถัดไป
-    localStorage.removeItem('tg_cart');
-    sessionStorage.removeItem('tg_bk_staff');
-    sessionStorage.removeItem('tg_bk_phone');
-    if (window.app.pos) { window.app.pos.cartData = []; window.app.pos.activeTradeIn = null; }
+    window.app.clearWork_();
   },
 
-  openChangePassword: function() {
-    Swal.fire({
+  openChangePassword: async function() {
+    const done = await window.app.askForm({
       title: 'เปลี่ยนรหัสผ่าน',
       html: `
         <div class="space-y-4 text-left px-2">
@@ -2429,9 +2494,6 @@ window.app = {
           </div>
         </div>
       `,
-      showCancelButton: true,
-      confirmButtonText: 'บันทึก',
-      cancelButtonText: 'ยกเลิก',
       confirmButtonColor: '#254d71',
       preConfirm: () => {
         const oldPassword = document.getElementById('cp-old').value;
@@ -2451,32 +2513,19 @@ window.app = {
         }
         return { oldPassword, newPassword };
       }
-    }).then(async (result) => {
-      if (!result.isConfirmed) return;
-      window.app.showLoading('กำลังบันทึกข้อมูล...');
+    }, v => window.app.saveApi('CHANGE_PASSWORD', v));
+    if (!done) return;
+    // token เดิมหมดสภาพทันทีที่เปลี่ยนรหัส — server ส่งใบใหม่มาให้หน้านี้ใช้ต่อ (เครื่องอื่นของผู้ใช้นี้ต้อง login ใหม่)
+    if (done.res.token && window.app.user) {
+      window.app.user = Object.assign({}, window.app.user, { Token: done.res.token });
+      try { localStorage.setItem('tg_pos_user', JSON.stringify(window.app.user)); } catch (e) {}
+      // รหัสที่ "จำไว้" ในเครื่องนี้ต้องตามรหัสใหม่ ไม่งั้นครั้งหน้าช่องรหัสผ่านจะเติมรหัสเก่า
       try {
-        const res = await window.app.api('CHANGE_PASSWORD', { oldPassword: result.value.oldPassword, newPassword: result.value.newPassword });
-        Swal.close();
-        if (res && res.status === 'success') {
-          // token เดิมหมดสภาพทันทีที่เปลี่ยนรหัส — server ส่งใบใหม่มาให้หน้านี้ใช้ต่อ (เครื่องอื่นของผู้ใช้นี้ต้อง login ใหม่)
-          if (res.token && window.app.user) {
-            window.app.user = Object.assign({}, window.app.user, { Token: res.token });
-            try { localStorage.setItem('tg_pos_user', JSON.stringify(window.app.user)); } catch (e) {}
-            // รหัสที่ "จำไว้" ในเครื่องนี้ต้องตามรหัสใหม่ ไม่งั้นครั้งหน้าช่องรหัสผ่านจะเติมรหัสเก่า
-            try {
-              const rem = JSON.parse(localStorage.getItem('tg_pos_remember') || 'null');
-              if (rem && rem.u === window.app.user.Username) localStorage.setItem('tg_pos_remember', JSON.stringify({ u: rem.u, p: result.value.newPassword }));
-            } catch (e) {}
-          }
-          Swal.fire({ icon: 'success', title: 'เปลี่ยนรหัสผ่านสำเร็จ', showConfirmButton: false, timer: 1500 });
-        } else {
-          window.app.alertError('ผิดพลาด', res ? res.message : 'Error');
-        }
-      } catch (e) {
-        Swal.close();
-        window.app.alertError('ผิดพลาด', e.message || 'Error');
-      }
-    });
+        const rem = JSON.parse(localStorage.getItem('tg_pos_remember') || 'null');
+        if (rem && rem.u === window.app.user.Username) localStorage.setItem('tg_pos_remember', JSON.stringify({ u: rem.u, p: done.value.newPassword }));
+      } catch (e) {}
+    }
+    Swal.fire({ icon: 'success', title: 'เปลี่ยนรหัสผ่านสำเร็จ', showConfirmButton: false, timer: 1500 });
   },
 };
 </script>

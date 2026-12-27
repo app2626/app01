@@ -445,6 +445,7 @@ window.app.productGroup = {
       }
 
       this.saving = true;
+      const unlock = window.app.lockForm('productGroupModal');
       window.app.showLoading();
       try {
         await this.uploadImages_(['main'].concat(variants.map(v => 'v' + v._rowId)));
@@ -460,7 +461,7 @@ window.app.productGroup = {
         // ติ๊ก "ตั้งทุกสีให้เหมือนกัน" = ไม่ส่งค่าเดิมไปเทียบ เซิร์ฟเวอร์จะใช้ค่าในฟอร์มกับทุกสี
         if (isEditing && !(document.getElementById('pgSameAll') || {}).checked) apiPayload.sharedWas = this.sharedWas;
         const res = await window.app.api(action, apiPayload);
-        window.app.hideLoading();
+        window.app.hideLoading(); unlock();
         if (res && res.status === 'success') {
           window.app.hideModal('productGroupModal');
           await window.app.refreshGlobalData();
@@ -481,7 +482,7 @@ window.app.productGroup = {
         window.app.hideLoading();
         window.app.alertError('ผิดพลาด', e.message);
       } finally {
-        this.saving = false;
+        unlock(); this.saving = false;
       }
     },
 
@@ -563,6 +564,7 @@ window.app.productGroup = {
     },
 
     saveBulkQuickEdit: async function() {
+      if (document.getElementById('bulkQuickEditModal').dataset.saving) return; // กดซ้ำระหว่างรอ = ส่งซ้ำ สต๊อกที่ "เพิ่ม" จะถูกบวกสองรอบ
       const updates = [];
       document.querySelectorAll('#bulkQuickTableBody .bulk-quick-row').forEach(tr => {
         const sku = tr.getAttribute('data-sku');
@@ -591,10 +593,11 @@ window.app.productGroup = {
         return;
       }
 
+      const unlock = window.app.lockForm('bulkQuickEditModal');
       window.app.showLoading('กำลังบันทึกการแก้ไขด่วน ' + updates.length + ' SKU...');
       try {
         const res = await window.app.api('BULK_UPDATE_PRODUCTS', { updates: updates });
-        window.app.hideLoading();
+        window.app.hideLoading(); unlock();
         if (res && res.status === 'success') {
           window.app.hideModal('bulkQuickEditModal');
           await window.app.refreshGlobalData();
@@ -608,7 +611,7 @@ window.app.productGroup = {
       } catch (e) {
         window.app.hideLoading();
         window.app.alertError('ผิดพลาด', e.message || 'Error');
-      }
+      } finally { unlock(); }
     },
     // CSV แบบ RFC4180 (เครื่องหมายคำพูดครอบฟิลด์, "" = เครื่องหมายคำพูดในข้อความ, ขึ้นบรรทัดใหม่ในฟิลด์ได้, BOM นำหน้าได้) — คืน null ถ้าเครื่องหมายคำพูดไม่ปิด
     // delim = แท็บ คือข้อมูลที่คัดลอกจาก Excel / Google Sheet: เครื่องหมายคำพูดครอบเฉพาะช่องที่มีหลายบรรทัด

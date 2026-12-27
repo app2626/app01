@@ -239,6 +239,8 @@ window.app.pos = {
       catch(e) { this.recentSkus = []; localStorage.removeItem('bnn_recent_skus'); }
       const repriced = this.syncCart();
       this.initWishlist(); this.populateSelects(); this.renderPosHeroAndVouchers(); this.renderStoreHeader(); this.renderRecentlyViewed(); this.renderCompareBar(); this.filter(); this.renderCart(); this.renderCompanions(); this.checkCriteria();
+      this.renderCouponChips(); // คูปองที่ใช้อยู่ยังหักจากยอด จึงต้องเห็นและเอาออกได้เสมอเมื่อกลับเข้าหน้านี้
+      this.restoreCheckout_();
       this.startCountdown();
       this.initStickyHeader();
       window.app.renderSiteHeader();
@@ -3153,6 +3155,11 @@ window.app.pos = {
       if (digits.length !== 10) return;
       this.custLookupTimer = setTimeout(() => this.lookupCustomerByPhone(digits), 400);
     },
+    // ทิ้งผลค้นหาที่ยังมาไม่ถึง (8A.2): จองสำเร็จแล้ว หรือจบการเข้าสู่ระบบ — ชื่อและเลขบัตรของลูกค้ารายก่อนต้องไม่ไปเติมในฟอร์มถัดไป
+    dropLookup_: function() {
+      clearTimeout(this.custLookupTimer); this.custLookupSeq++;
+      const spin = document.getElementById('coPhoneSpin'); if (spin) spin.classList.add('hidden');
+    },
     lookupCustomerByPhone: async function(phone) {
       const seq = ++this.custLookupSeq; // แก้เบอร์ระหว่างรอผล = ผลเก่า stale ทิ้งไป ห้ามเอามาเติม
       const spin = document.getElementById('coPhoneSpin');
@@ -3291,6 +3298,26 @@ window.app.pos = {
       const list = el.name === 'resStatus' ? ['coRadios', 'coReceiptNo', 'coDeposit'].map(id => document.getElementById(id)) : [el];
       list.forEach(x => { if (x && x.classList.contains('co-bad')) this.dropCoErr_(x); });
     },
+    // ช่องที่พิมพ์ได้ในหน้าสั่งจอง — ล้างหลังจองสำเร็จ และเก็บไว้ให้คนเดิมเมื่อระบบให้เข้าสู่ระบบใหม่
+    CO_FIELDS: ['coCustomer', 'coPhone', 'coEmail', 'coIdCard', 'coPreOrderNo', 'coPickupDate', 'coCodeHandraiser', 'bkStaffName', 'bkPhone', 'coRemark', 'coReceiptNo', 'coDeposit'],
+    // เก็บในหน่วยความจำเท่านั้น (ข้อมูลลูกค้า ห้ามลง localStorage) ; ช่องยืนยันนโยบายไม่เก็บ ต้องติ๊กใหม่ ; คืน true เมื่อมีข้อมูลค้าง
+    coDraft: null,
+    holdCheckout_: function() {
+      const v = {}, el = id => document.getElementById(id);
+      this.CO_FIELDS.forEach(id => { if (el(id) && el(id).value.trim()) v[id] = el(id).value; });
+      const type = ['radResT', 'radResF'].find(id => el(id) && el(id).checked) || '';
+      const interests = Array.from(document.querySelectorAll('#dynamicInterests input[type="checkbox"]:checked')).map(c => c.value);
+      this.coDraft = Object.keys(v).length || type || interests.length ? { v: v, type: type, interests: interests } : null;
+      return !!this.coDraft;
+    },
+    restoreCheckout_: function() {
+      const d = this.coDraft; this.coDraft = null;
+      if (!d) return;
+      const el = id => document.getElementById(id);
+      Object.keys(d.v).forEach(id => { if (el(id)) el(id).value = d.v[id]; });
+      if (d.type && el(d.type)) el(d.type).checked = true;
+      document.querySelectorAll('#dynamicInterests input[type="checkbox"]').forEach(c => { c.checked = d.interests.indexOf(c.value) > -1; });
+    },
     submitCheckout: async function() {
       if (this.isSubmitting) return; // กันกดยืนยันซ้ำระหว่างรอผล CHECKOUT — ออเดอร์ซ้ำ
       const custName = document.getElementById('coCustomer').value;
@@ -3376,11 +3403,8 @@ window.app.pos = {
                   }
                   localStorage.removeItem('tg_cart'); window.app.pos.cartData=[];
                   window.app.pos.saveAndRender(); 
-                  // 8A.2 — ยกเลิก lookup ลูกค้าที่ค้างอยู่ ไม่งั้นผลเก่ามาเติมฟอร์มที่เพิ่งล้างสำหรับออเดอร์ถัดไป
-                  clearTimeout(window.app.pos.custLookupTimer);
-                  window.app.pos.custLookupSeq++;
-                  const lkSpin = document.getElementById('coPhoneSpin'); if (lkSpin) lkSpin.classList.add('hidden');
-                  ['coCustomer','coPhone','coEmail','coIdCard','coPreOrderNo','coPickupDate','coCodeHandraiser','bkStaffName','bkPhone','coRemark','coReceiptNo','coDeposit'].forEach(id => { if(document.getElementById(id)) document.getElementById(id).value = ''; });
+                  window.app.pos.dropLookup_();
+                  window.app.pos.CO_FIELDS.forEach(id => { if(document.getElementById(id)) document.getElementById(id).value = ''; });
                   if (document.getElementById('coConsent')) document.getElementById('coConsent').checked = false; // ลูกค้ารายถัดไปต้องยืนยันใหม่
                   window.app.pos.setTradeIn_(null); // ผลประเมินเครื่องเก่าเป็นของลูกค้ารายนี้
                   document.getElementsByName('resStatus').forEach(r => r.checked = false);

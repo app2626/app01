@@ -334,8 +334,8 @@ window.app.grid = {
       if (cur) rounds.push(cur); else if (st.ReserveStart && st.ReserveEnd) rounds.push({ name: 'ปัจจุบัน', start: st.ReserveStart, end: st.ReserveEnd });
       if (g.nextRound) rounds.push(g.nextRound);
       const closed = rows.filter(r => !window.app.statusOn(r.Status)).length;
-      const r = await Swal.fire({
-        title: 'ตั้งวันขาย ' + ids.length + ' รายการ', showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
+      const done = await window.app.askForm({
+        title: 'ตั้งวันขาย ' + ids.length + ' รายการ',
         html: '<div class="sale-dlg"><p>ระบบเปิดขายตั้งแต่วันเริ่ม และปิดหลังจบวันสิ้นสุด เว้นว่าง = ไม่จำกัด</p>'
           + (rounds.length ? '<div class="sale-rounds">' + rounds.map((x, i) => '<button type="button" class="cms-btn cms-btn-line" data-r="' + i + '">ใช้วันของรอบ ' + esc(x.name) + '</button>').join('') + '</div>' : '')
           + '<div class="sale-two"><label>เริ่มขาย<input type="date" id="saleStart" class="cms-in" value="' + esc(same('Sale Start')) + '"></label><label>สิ้นสุดขาย<input type="date" id="saleEnd" class="cms-in" value="' + esc(same('Sale End')) + '"></label></div>'
@@ -349,18 +349,13 @@ window.app.grid = {
           if (v.start && v.end && v.start > v.end) { Swal.showValidationMessage('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม'); return false; }
           return v;
         }
-      });
-      if (!r.isConfirmed) return;
-      window.app.showLoading('กำลังบันทึกวันขาย...');
-      try {
-        const res = await window.app.api('SET_SALE_DATES', Object.assign({ skus: ids }, r.value));
-        window.app.hideLoading();
-        if (!res || res.status !== 'success') return window.app.alertError('บันทึกไม่สำเร็จ', res ? res.message : 'Error');
-        this.selected = {};
-        await window.app.refreshGlobalData();
-        await this.loadData();
-        Swal.fire({ icon: 'success', title: (r.value.start || r.value.end ? 'ตั้งวันขายแล้ว ' : 'ล้างวันขายแล้ว ') + res.updated + ' รายการ', showConfirmButton: false, timer: 1800 });
-      } catch (e) { window.app.hideLoading(); window.app.alertError('บันทึกไม่สำเร็จ', e.message || 'Error'); }
+      }, v => window.app.saveApi('SET_SALE_DATES', Object.assign({ skus: ids }, v)));
+      if (!done) return;
+      this.selected = {};
+      window.app.showLoading();
+      await window.app.refreshGlobalData();
+      await this.loadData();
+      Swal.fire({ icon: 'success', title: (done.value.start || done.value.end ? 'ตั้งวันขายแล้ว ' : 'ล้างวันขายแล้ว ') + done.res.updated + ' รายการ', showConfirmButton: false, timer: 1800 });
     },
     // เปิด/ปิดหลายรายการที่เลือก (เฉพาะตารางใน STATUS_TABLES; server ตรวจสิทธิ์ Admin ซ้ำ)
     setSelectedStatus: async function(status) {
@@ -550,6 +545,16 @@ window.app.grid = {
       html += '</div></div></div>';
       return html;
     },
+    // ตารางที่ระบบออกรหัสให้ (ช่องรหัสพิมพ์เองไม่ได้): [คำนำหน้า, จำนวนหลัก] ; เลขถัดไป = เลขสูงสุดที่มีอยู่จริงในตาราง + 1
+    AUTO_ID: { GiftMappings: ['GM-', 3], Channels: ['CH-', 2], Promotions: ['P-', 3], AutoPromotions: ['AP-', 3] },
+    nextAutoId_: function() {
+      const pre = this.AUTO_ID[this.tableName][0], pad = this.AUTO_ID[this.tableName][1];
+      const max = (this.dataList || []).reduce((n, r) => {
+        const id = String(r[this.idField] || ''), num = id.slice(pre.length);
+        return id.indexOf(pre) === 0 && /^\d+$/.test(num) ? Math.max(n, parseInt(num, 10)) : n;
+      }, 0);
+      return pre + String(max + 1).padStart(pad, '0');
+    },
     openForm: function(data = null) {
       const f = document.getElementById('dynamicForm'); if(!f) return;
       this.editingData = data; // จำไว้ให้ saveForm รู้ว่ากำลังแก้ไขของเดิมหรือสร้างใหม่ (ใช้กันสร้างรหัสซ้ำทับของเดิม)
@@ -714,21 +719,9 @@ window.app.grid = {
           inp='<input type="number" class="'+inputClass + ' ' + numDis +'" id="field_' + c.key + '" value="' + window.app.esc(numVal) + '" onkeyup="' + (c.onchange||'') + '" onchange="' + (c.onchange||'') + '" ' + (numDis?'readonly':'') + ' ' + dis + '>';
         }
         else if(this.tableName === 'GiftMappings' && c.key === 'Target Mobile (SKU or Group)') inp=`<div class="relative"><input type="text" class="${inputClass} pr-8" id="field_${c.key}" value="${escVal}" list="targetList" autocomplete="off" placeholder="เลือกจากรายการ หรือพิมพ์ * = ทุกรุ่น" oninput="window.app.grid.targetHint(this.value)" ${dis}><button type="button" aria-label="ล้างค่า" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none" onclick="document.getElementById('field_${c.key}').value=''; window.app.grid.targetHint('')"><i class="fas fa-times"></i></button></div><p id="giftTargetHint" class="text-[11px] mt-1 text-slate-500" aria-live="polite"></p>`;
-        else if((this.tableName === 'GiftMappings' && c.key === 'Mapping ID') || (this.tableName === 'Channels' && c.key === 'Channel ID') || (this.tableName === 'Promotions' && c.key === 'Promo ID') || (this.tableName === 'AutoPromotions' && c.key === 'Rule ID')) {
-          // สร้างรหัสอัตโนมัติเฉพาะตอนเพิ่มแถวใหม่ (ไล่จากรหัสสูงสุดที่มีอยู่จริงในตาราง) — ล็อกไม่ให้พิมพ์เอง กันรหัสชนกัน/พิมพ์ผิดรูปแบบ
-          const autoIdFormats = { 'Mapping ID': { prefix: 'GM-', pad: 3 }, 'Channel ID': { prefix: 'CH-', pad: 2 }, 'Promo ID': { prefix: 'P-', pad: 3 }, 'Rule ID': { prefix: 'AP-', pad: 3 } };
-          const fmt = autoIdFormats[c.key];
-          let idVal = val;
-          if (!data) {
-            let maxNum = 0;
-            const re = new RegExp('^' + fmt.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)$');
-            (this.dataList || []).forEach(r => {
-              const mMatch = String(r[c.key] || '').match(re);
-              if (mMatch) maxNum = Math.max(maxNum, parseInt(mMatch[1], 10));
-            });
-            idVal = fmt.prefix + String(maxNum + 1).padStart(fmt.pad, '0');
-          }
-          inp = '<input type="text" class="' + inputClass + ' bg-slate-100" id="field_' + c.key + '" value="' + window.app.esc(idVal) + '" readonly>';
+        else if(this.AUTO_ID[this.tableName] && c.key === this.idField) {
+          // สร้างรหัสอัตโนมัติเฉพาะตอนเพิ่มแถวใหม่ — ล็อกไม่ให้พิมพ์เอง กันรหัสชนกัน/พิมพ์ผิดรูปแบบ
+          inp = '<input type="text" class="' + inputClass + ' bg-slate-100" id="field_' + c.key + '" value="' + window.app.esc(data ? val : this.nextAutoId_()) + '" readonly>';
         }
         else if(c.key === 'Image URL' && window.app.user.Role === 'Admin' && !dis) {
             // ช่อง Image URL แบบมีรูปพรีวิวใต้ช่อง (อัปเดตสดตาม URL ที่พิมพ์/วาง)
@@ -856,10 +849,11 @@ window.app.grid = {
       window.app.printReceipt(orderId, pay);
     },
     saveForm: async function() {
-      // 5B.5 — disabled + spinner ระหว่างรอ API (กัน double-click ก่อน modal ปิด)
+      // 5B.5 — disabled + spinner ระหว่างรอ API (กัน double-click)
       const btnSave = document.querySelector('#formModal [onclick="window.app.grid.saveForm()"]');
       if (btnSave && btnSave.disabled) return;
       const restoreBtn = window.app.buttonBusy(btnSave) || function(){};
+      const table = this.tableName, idField = this.idField, editing = this.editingData, subject = this.subject(); // กดย้อนกลับไปหน้าอื่นระหว่างรอได้ ค่าใน this จะเปลี่ยน
 
       const pay = {};
 
@@ -896,7 +890,7 @@ window.app.grid = {
         }
       }
 
-      // ผู้ใช้งานที่ไม่ใช่ Admin ต้องมีสาขา (หรือ ALL) — ตรวจก่อนปิดฟอร์ม ไม่งั้นข้อความ error จาก server มาหลังฟอร์มปิดและค่าที่กรอกหาย (server ตรวจซ้ำใน saveRecord)
+      // ผู้ใช้งานที่ไม่ใช่ Admin ต้องมีสาขา (หรือ ALL) — server ตรวจซ้ำ
       if (this.tableName === 'Members' && pay.Role !== 'Admin' && !String(pay['Branch Code'] || '').trim()) {
         restoreBtn();
         Swal.fire('ยังไม่ได้เลือกสาขา', 'Manager และ Sales ต้องเลือกสาขา หรือเลือก "ทุกสาขา (ALL)" ถ้าให้เห็นทุกสาขา', 'warning');
@@ -914,40 +908,46 @@ window.app.grid = {
         }
       }
 
-      if (window.app.pendingImageUploads.gridImage) {
+      // ฟอร์มยังเปิดค้างไว้จนรู้ผล (ล็อกไว้ระหว่างรอ): ปิดเมื่อบันทึกผ่านแล้วเท่านั้น ไม่ผ่าน = ค่าที่พิมพ์อยู่ครบ แก้แล้วกดใหม่ได้
+      const unlock = window.app.lockForm('formModal');
+      let res, failed = '', title = 'บันทึกไม่สำเร็จ';
+      try {
         try {
           const uploadedUrl = await window.app.flushImageUpload('gridImage');
           if (uploadedUrl) pay['Image URL'] = uploadedUrl;
-        } catch (e) {
-          restoreBtn();
-          window.app.alertError('ผิดพลาด', e.message || 'อัปโหลดรูปไม่สำเร็จ');
-          return;
-        }
-      }
-
+          if (table === 'Orders') res = await window.app.api('UPDATE_FULL_ORDER', { data: pay });
+          else res = await this.confirmApi('SAVE_RECORD', { tableName: table, idField: idField, data: pay }, { title: 'ยืนยันเปลี่ยนรหัสสาขา?', btn: 'เปลี่ยนรหัส', busy: 'กำลังบันทึกข้อมูล...' });
+          if (res !== null && (!res || res.status !== 'success')) failed = window.app.saveErrText(res);
+        } catch (e) { failed = window.app.saveErrText(e); if (e.isTimeout) title = 'ยังไม่รู้ผลการบันทึก'; }
+        if (!window.app.user) return; // ระบบให้เข้าสู่ระบบใหม่ระหว่างบันทึก: หน้า login ขึ้นพร้อมเหตุผลแล้ว ข้อความจากตรงนี้ต้องไม่ไปทับ
+        if (failed && res && !editing && this.AUTO_ID[table]) failed = await this.renewAutoId_(pay[idField]) || failed;
+      } finally { unlock(); restoreBtn(); }
+      if (res === null) return; // ยกเลิกคำถามยืนยัน = กลับมาที่ฟอร์ม
+      if (failed) return window.app.alertError(title, failed);
+      delete window.app.pendingImageUploads.gridImage;
       window.app.hideModal('formModal');
-      setTimeout(async () => {
-         window.app.showLoading('กำลังบันทึกข้อมูล...');
-         try {
-           let res;
-           if(this.tableName==='Orders') res = await window.app.api('UPDATE_FULL_ORDER', { data: pay });
-           else res = await this.confirmApi('SAVE_RECORD', { tableName: this.tableName, idField: this.idField, data: pay }, { title: 'ยืนยันเปลี่ยนรหัสสาขา?', btn: 'เปลี่ยนรหัส', busy: 'กำลังบันทึกข้อมูล...' });
-           if (res === null) { window.app.showModal('formModal'); return; } // ยกเลิก = กลับไปที่ฟอร์มเดิม ค่าที่พิมพ์ยังอยู่
-           if(res && res.status==='success'){
-             await window.app.refreshGlobalData();
-             // โหลดตารางใหม่ให้เสร็จก่อนแล้วค่อยแจ้งผล — loadData เปิด/ปิดแถบ "กำลังโหลด" ด้วย Swal ซึ่งจะทับ/ปิดข้อความแจ้งผลที่ขึ้นก่อนหน้า
-             await this.loadData();
-             if (res.generatedPassword) {
-               // สมาชิกใหม่เว้นรหัสผ่านว่าง — server สุ่มรหัสผ่านให้ ต้องโชว์ครั้งเดียวตอนนี้เพราะจะไม่ถูกส่งกลับมาอีก (rule 5)
-               Swal.fire({ icon: 'success', title: 'สร้างสมาชิกสำเร็จ', html: 'รหัสผ่านที่สุ่มให้: <b>' + window.app.esc(res.generatedPassword) + '</b><br><span class="text-xs text-slate-500">กรุณาบันทึกไว้และแจ้งพนักงาน — จะไม่แสดงซ้ำอีก</span>' });
-             } else {
-               const savedId = String(pay[this.idField] === undefined || pay[this.idField] === null ? '' : pay[this.idField]).trim();
-               Swal.fire({ icon: 'success', title: (this.editingData ? 'บันทึกการแก้ไข' : 'เพิ่ม') + this.subject() + 'แล้ว', text: savedId, showConfirmButton: false, timer: 1600 });
-             }
-           } else window.app.alertError('ผิดพลาด', res ? res.message : 'Error');
-         } catch(e) { window.app.alertError('ผิดพลาด', e.message || 'Error'); }
-         finally { restoreBtn(); }
-      }, 350);
+      window.app.showLoading();
+      await window.app.refreshGlobalData();
+      // โหลดตารางใหม่ให้เสร็จก่อนแล้วค่อยแจ้งผล — loadData เปิด/ปิดแถบ "กำลังโหลด" ด้วย Swal ซึ่งจะทับ/ปิดข้อความแจ้งผลที่ขึ้นก่อนหน้า
+      await this.loadData();
+      if (res.generatedPassword) {
+        // สมาชิกใหม่เว้นรหัสผ่านว่าง — server สุ่มรหัสผ่านให้ ต้องโชว์ครั้งเดียวตอนนี้เพราะจะไม่ถูกส่งกลับมาอีก (rule 5)
+        Swal.fire({ icon: 'success', title: 'สร้างสมาชิกสำเร็จ', html: 'รหัสผ่านที่สุ่มให้: <b>' + window.app.esc(res.generatedPassword) + '</b><br><span class="text-xs text-slate-500">กรุณาบันทึกไว้และแจ้งพนักงาน — จะไม่แสดงซ้ำอีก</span>' });
+      } else {
+        Swal.fire({ icon: 'success', title: (editing ? 'บันทึกการแก้ไข' : 'เพิ่ม') + subject + 'แล้ว', text: String(pay[idField] === undefined || pay[idField] === null ? '' : pay[idField]).trim(), showConfirmButton: false, timer: 1600 });
+      }
+    },
+    // เพิ่มรายการไม่ผ่านในตารางที่ระบบออกรหัสให้: ถ้ารหัสนั้นมีคนใช้ไปแล้วระหว่างเปิดฟอร์ม ออกรหัสใหม่ให้ (ช่องนี้พิมพ์เองไม่ได้ ไม่งั้นฟอร์มนี้บันทึกไม่ได้อีกเลย)
+    // บอกชื่อรายการที่ใช้รหัสนั้นอยู่ด้วย เพราะอาจเป็นของตัวเองที่บันทึกไปแล้วแต่คำตอบมาไม่ถึง ; คืนข้อความ หรือ '' เมื่อรหัสยังว่าง
+    renewAutoId_: async function(sentId) {
+      const el = document.getElementById('field_' + this.idField);
+      if (!el) return ''; // เปลี่ยนไปหน้าอื่นระหว่างรอ
+      await this.loadData();
+      const has = (this.dataList || []).find(r => String(r[this.idField] || '').trim() === String(sentId).trim());
+      if (!has) return '';
+      el.value = this.nextAutoId_();
+      const col = this.columns.find(c => c.key !== this.idField && String(has[c.key] || '').trim());
+      return 'รหัส ' + sentId + ' มีรายการ' + (col ? ' "' + has[col.key] + '"' : 'อื่น') + ' ใช้อยู่แล้ว ฟอร์มนี้จึงเปลี่ยนเป็น ' + el.value + ' ให้ ถ้าเป็นคนละรายการ กดบันทึกอีกครั้งได้เลย ถ้าเป็นรายการเดียวกัน แปลว่าบันทึกไปแล้ว ให้กดยกเลิก';
     },
     // ตารางละเอียดแสดงหนึ่งแถวต่อรายการ แต่กดลบแถวเดียว = ลบทั้งใบจอง (deleteOrder_ ที่ server) — บอกให้ครบก่อนกด: ใบไหน ของใคร กี่แถว สต๊อกเป็นอย่างไร
     askDeleteOrder: function(id) {

@@ -281,7 +281,7 @@ window.app.target = {
       });
       const datalistHtml = '<datalist id="targetAreaSuggestions">' + [...suggestions].map(s => '<option value="' + esc(s) + '">').join('') + '</datalist>';
 
-      const res = await Swal.fire({
+      const done = await window.app.askForm({
         title: existing ? 'แก้ไขเป้าหมาย' : 'เพิ่มเป้าหมายใหม่',
         html: datalistHtml +
           '<div class="text-left space-y-3 mt-2">' +
@@ -294,10 +294,6 @@ window.app.target = {
               '<input id="swalTargetGoal" type="number" min="0" step="1" class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm" value="' + esc(initGoal) + '" placeholder="เช่น 50">' +
             '</div>' +
           '</div>',
-        showCancelButton: true,
-        confirmButtonText: 'บันทึก',
-        cancelButtonText: 'ยกเลิก',
-        focusConfirm: false,
         preConfirm: () => {
           const areaVal = (document.getElementById('swalTargetArea').value || '').trim();
           const goalRaw = (document.getElementById('swalTargetGoal').value || '').trim();
@@ -306,24 +302,16 @@ window.app.target = {
           if (goalRaw === '' || isNaN(goalNum) || goalNum < 0) { Swal.showValidationMessage(targetKey + ' ต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป'); return false; }
           return { areaVal, goalNum };
         }
+      }, v => {
+        const dataObj = {};
+        if (existing && existing._rowIndex) { dataObj._rowIndex = existing._rowIndex; dataObj._orig = { id: existing[nameKey] }; }
+        dataObj[nameKey] = v.areaVal;
+        dataObj[targetKey] = v.goalNum;
+        return window.app.saveApi('SAVE_RECORD', { tableName: 'Target', idField: nameKey, data: dataObj });
       });
-      if (!res.isConfirmed || !res.value) return;
-
-      const dataObj = {};
-      if (existing && existing._rowIndex) { dataObj._rowIndex = existing._rowIndex; dataObj._orig = { id: existing[nameKey] }; }
-      dataObj[nameKey] = res.value.areaVal;
-      dataObj[targetKey] = res.value.goalNum;
-
-      window.app.showLoading('กำลังบันทึกเป้าหมาย...');
-      try {
-        const apiRes = await window.app.api('SAVE_RECORD', { tableName: 'Target', idField: nameKey, data: dataObj });
-        if (!apiRes || apiRes.status !== 'success') throw new Error(apiRes && apiRes.message ? apiRes.message : 'บันทึกไม่สำเร็จ');
-        window.app.toast(existing ? 'แก้ไขเป้าหมายแล้ว' : 'เพิ่มเป้าหมายแล้ว', 'success');
-        await this.init();
-      } catch (e) {
-        window.app.hideLoading();
-        window.app.alertError('บันทึกเป้าหมายไม่สำเร็จ', e.message || String(e));
-      }
+      if (!done) return;
+      await this.init(); // init เปิด/ปิดแถบ "กำลังโหลด" ด้วย Swal — ข้อความแจ้งผลต้องมาทีหลัง ไม่งั้นถูกปิดทันที
+      window.app.toast(existing ? 'แก้ไขเป้าหมายแล้ว' : 'เพิ่มเป้าหมายแล้ว', 'success');
     },
     deleteRow: async function(name) {
       if (!(window.app.user && window.app.user.Role === 'Admin') || !name) return;
@@ -342,8 +330,8 @@ window.app.target = {
       try {
         const res = await window.app.api('DELETE_RECORD', { tableName: 'Target', idField: nameKey, idValue: name });
         if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'ลบไม่สำเร็จ');
-        window.app.toast('ลบเป้าหมายแล้ว', 'success');
         await this.init();
+        window.app.toast('ลบเป้าหมายแล้ว', 'success');
       } catch (e) {
         window.app.hideLoading();
         window.app.alertError('ลบเป้าหมายไม่สำเร็จ', e.message || String(e));

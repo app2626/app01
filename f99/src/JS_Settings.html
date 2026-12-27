@@ -66,9 +66,11 @@ window.app.settingsManager = {
     // save/delete เรียกซ้ำด้วย this.init(this.currentType) โดยไม่ส่ง container
     init: async function(type, containerId) {
       this.currentType = type;
-      if (containerId) this.containerId = containerId;
-      // เข้า/รีเฟรช tab ใหม่ทุกครั้ง — ล้างไฟล์รูปที่เลือกค้างจากการดูครั้งก่อน (banner-*, loginBg, newBanner) กัน URL เก่าเผลอทับของใหม่ตอนบันทึก
-      Object.keys(window.app.pendingImageUploads).forEach(k => { if (k !== 'gridImage') delete window.app.pendingImageUploads[k]; });
+      if (containerId) {
+        // เปิดแท็บ = เริ่มจากค่าในชีต ทิ้งค่าที่พิมพ์และรูปที่เลือกค้างจากแท็บก่อน ; โหลดซ้ำในแท็บเดิม (หลังบันทึกการ์ดหนึ่ง / กดลองใหม่) = ของการ์ดอื่นต้องยังอยู่
+        this.containerId = containerId; this.fresh = true;
+        Object.keys(window.app.pendingImageUploads).forEach(k => { if (k !== 'gridImage') delete window.app.pendingImageUploads[k]; });
+      }
       const content = document.getElementById(this.containerId);
       if(!content) return;
       
@@ -95,10 +97,49 @@ window.app.settingsManager = {
         + '<button type="button" class="cms-btn cms-btn-line" onclick="window.app.settingsManager.init(window.app.settingsManager.currentType)"><i class="fas fa-rotate-right"></i> ลองใหม่</button></div>';
     },
 
+    // แต่ละการ์ดบันทึกแยกกัน แต่บันทึกแล้วทั้งแท็บถูกวาดใหม่ — ช่องที่ต่างจากตอนวาด (shown) จึงเก็บไว้ใน typed ก่อนวาด แล้วใส่คืนหลังวาด
+    // ใส่คืนเฉพาะช่องที่ค่าในชีตยังเท่าเดิม: ช่องของการ์ดที่เพิ่งบันทึกต้องแสดงค่าที่บันทึกจริง ; โหลดไม่สำเร็จ = typed รอไว้จนกดลองใหม่ผ่าน
+    shown: {}, typed: {}, fresh: true,
+    PICS: { webAppLogo: 'webAppLogoPreview', loginBg: 'loginBgPreview', invoiceLogo: 'invCompanyLogoPreview', approverSign: 'approverSignPreview' }, // รูปที่เลือกรอบันทึก (pendingImageUploads) : รูปตัวอย่างในการ์ด
+    fields_: function(content) {
+      return Array.from(content.querySelectorAll('input:not([type=file]), select, textarea')).map(el => ({ el: el, key: el.id || el.name + '|' + el.value, at: /^(radio|checkbox)$/.test(el.type) ? 'checked' : 'value' }));
+    },
+    keepTyped_: function(content) {
+      if (this.fresh) { this.fresh = false; this.typed = {}; return; }
+      this.fields_(content).forEach(f => { if (f.key in this.shown && f.el[f.at] !== this.shown[f.key]) this.typed[f.key] = { was: this.shown[f.key], now: f.el[f.at] }; });
+    },
+    // คืน true เมื่อแท็บนี้ยังมีค่าหรือรูปที่ไม่ได้บันทึก
+    putTyped_: function(content, err) {
+      const list = this.fields_(content), typed = this.typed;
+      let left = 0;
+      this.shown = {}; list.forEach(f => { this.shown[f.key] = f.el[f.at]; });
+      if (err) return Object.keys(typed).length > 0;
+      this.typed = {};
+      list.filter(f => typed[f.key] && typed[f.key].was === this.shown[f.key]).forEach(f => {
+        left++;
+        f.el[f.at] = typed[f.key].now;
+        content.querySelectorAll('details').forEach(d => { if (d.contains(f.el)) d.open = true; });
+        f.el.dispatchEvent(new Event('input', { bubbles: true })); // ช่องลิงก์รูปวาดรูปตัวอย่างใหม่จาก oninput
+      });
+      Object.keys(this.PICS).forEach(k => {
+        const file = window.app.pendingImageUploads[k], img = document.getElementById(this.PICS[k]);
+        if (file && img) { left++; img.src = file.localUrl; img.style.display = ''; }
+      });
+      return left > 0;
+    },
+
+    // ปุ่มบันทึกหมุนรอ พร้อมล็อกการ์ดนั้น: บันทึกแล้วการ์ดแสดงค่าที่บันทึกจริง สิ่งที่พิมพ์เพิ่มระหว่างรอจึงจะหาย
+    busyCard_: function(btn) {
+      const b = btn || document.activeElement, restore = window.app.buttonBusy(b) || function(){}, card = b && b.closest('.ss-card');
+      if (card) card.inert = true;
+      return function() { restore(); if (card) card.inert = false; };
+    },
+
     render: function(err) {
       const content = document.getElementById(this.containerId);
       if (err && !this.data) this.data = {};
       if(!content || !this.data) return;
+      this.keepTyped_(content);
       
       let html = '';
       
@@ -134,7 +175,7 @@ window.app.settingsManager = {
                 <p class="text-[11px] text-slate-400">ใส่ลิงก์รูป .png หรือ .ico ที่ขึ้นต้นด้วย https (แนะนำรูปสี่เหลี่ยมจัตุรัส) หรือเว้นว่างเพื่อใช้โลโก้เว็บแอป — เห็นผลหลังรีเฟรชหน้าเว็บ</p>
               </div></div></details>
               <div class="flex justify-end pt-2 border-t border-slate-100">
-                <button onclick="window.app.settingsManager.saveAppName()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกชื่อเว็บแอป</button>
+                <button onclick="window.app.settingsManager.saveAppName(this)" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกชื่อเว็บแอป</button>
               </div>
             </div>
           </div>
@@ -185,7 +226,7 @@ window.app.settingsManager = {
               
               <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
                 <button onclick="window.app.settingsManager.testImage('loginBgUrlInput')" class="px-5 py-2.5 bg-white border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm"><i class="fas fa-eye mr-2"></i> พรีวิวภาพ</button>
-                <button onclick="window.app.settingsManager.saveLoginBg()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md transition-colors flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูล</button>
+                <button onclick="window.app.settingsManager.saveLoginBg(this)" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md transition-colors flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูล</button>
               </div>
             </div>
           </div>
@@ -322,7 +363,7 @@ window.app.settingsManager = {
                 <p class="text-[11px] text-slate-400 leading-relaxed">เปิดโฟลเดอร์ใน Google Drive แล้วคัดลอกลิงก์มาวางได้เลย ระบบจะดึง ID ให้อัตโนมัติ — เว้นว่างเพื่อใช้โฟลเดอร์อัตโนมัติ (MPOS Product Images)</p>
               </div>
               <div class="flex justify-end pt-2 border-t border-slate-100">
-                <button onclick="window.app.settingsManager.saveDriveFolderId()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกโฟลเดอร์</button>
+                <button onclick="window.app.settingsManager.saveDriveFolderId(this)" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกโฟลเดอร์</button>
               </div>
             </div>
           </div>
@@ -391,7 +432,7 @@ window.app.settingsManager = {
               </div>
               </div></details>
               <div class="flex justify-end pt-2 border-t border-slate-100">
-                <button onclick="window.app.settingsManager.saveCompanyInfo()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูลบริษัท</button>
+                <button onclick="window.app.settingsManager.saveCompanyInfo(this)" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูลบริษัท</button>
               </div>
             </div>
           </div>
@@ -465,7 +506,7 @@ window.app.settingsManager = {
               </div>
               
               <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
-                <button onclick="window.app.settingsManager.saveBookingSettings()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูลตั้งค่า</button>
+                <button onclick="window.app.settingsManager.saveBookingSettings(this)" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center"><i class="fas fa-save mr-2"></i> บันทึกข้อมูลตั้งค่า</button>
               </div>
             </div>
           </div>
@@ -486,7 +527,8 @@ window.app.settingsManager = {
       // หน้า "ตั้งค่าระบบ": ชนิด autosetup มีหลายการ์ด แบ่งไปอยู่ 3 แท็บ — แสดงเฉพาะการ์ดของแท็บที่เปิดอยู่
       const ss = window.app.systemSettings, secs = (this.containerId === 'ssTabContent' && ss) ? ss.activeSecs() : null;
       if (secs) content.querySelectorAll('[data-sec]').forEach(el => { el.classList.toggle('hidden', secs.indexOf(el.getAttribute('data-sec')) === -1); });
-      if (ss) ss.dirty = false;
+      const unsaved = this.putTyped_(content, err);
+      if (ss) ss.dirty = unsaved;
       const focus = secs && ss.focusSec ? content.querySelector('[data-sec="' + ss.focusSec + '"]') : null;
       if (focus) { ss.focusSec = ''; focus.scrollIntoView({ block: 'center' }); }
     },
@@ -506,16 +548,15 @@ window.app.settingsManager = {
       });
     },
     
-    saveLoginBg: async function() {
+    saveLoginBg: async function(btn) {
       let url = document.getElementById('loginBgUrlInput').value.trim();
-      const hasPendingImage = !!window.app.pendingImageUploads.loginBg;
-      // 5B.5 — ปุ่มที่เพิ่งถูกกดคือ activeElement; disabled + spinner ระหว่างรอ API
-      const restoreBtn = window.app.buttonBusy(document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
-        if (hasPendingImage) url = await window.app.flushImageUpload('loginBg');
+        url = await window.app.flushImageUpload('loginBg') || url;
         const res = await window.app.api('SAVE_SETTINGS_ITEM', { type: 'loginbg', url: url });
         if(res && res.status==='success') {
+          delete window.app.pendingImageUploads.loginBg;
           await window.app.refreshGlobalData();
           // โหลดตารางใหม่ให้เสร็จก่อนแล้วค่อยแจ้งผล — init เปิด/ปิดแถบ "กำลังโหลด" ด้วย Swal ซึ่งจะทับ/ปิดข้อความแจ้งผลที่ขึ้นก่อนหน้า
           await this.init(this.currentType);
@@ -650,7 +691,7 @@ window.app.settingsManager = {
       reader.onerror = () => Swal.fire('ผิดพลาด', 'ไม่สามารถอ่านไฟล์ได้', 'error');
       reader.readAsText(file);
     },
-    saveBookingSettings: async function() {
+    saveBookingSettings: async function(btn) {
       const hasRound = !document.getElementById('reserveStartInput'); // ใช้รอบจองแล้ว: บันทึกเฉพาะเกณฑ์สต็อก
       const start = hasRound ? '' : document.getElementById('reserveStartInput').value;
       const end = hasRound ? '' : document.getElementById('reserveEndInput').value;
@@ -667,7 +708,7 @@ window.app.settingsManager = {
       }
 
       // 5B.5 — disabled + spinner ระหว่างรอ API
-      const restoreBtn = window.app.buttonBusy(document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
         const res = await window.app.api('SAVE_SETTINGS_ITEM', {
@@ -701,7 +742,7 @@ window.app.settingsManager = {
       const el = document.getElementById('webhookUrlInput');
       const url = el ? el.value.trim() : '';
       if (url && !/^https:[/][/][^\s<>\x22\x27]+$/i.test(url)) { Swal.fire('ลิงก์ไม่ถูกต้อง', 'Webhook URL ต้องขึ้นต้นด้วย https', 'warning'); return; }
-      const restoreBtn = window.app.buttonBusy(btn || document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
         const res = await window.app.api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { WebhookUrl: url } });
@@ -740,7 +781,7 @@ window.app.settingsManager = {
       if (phone && !/^[0-9+\-\s().#,]{5,40}$/.test(phone)) { Swal.fire('เบอร์โทรไม่ถูกต้อง', 'ใช้ได้เฉพาะตัวเลข เว้นวรรค และเครื่องหมาย + - ( )', 'warning'); return; }
       if (line && /^(javascript|data|vbscript):/i.test(line)) { Swal.fire('LINE ไม่ถูกต้อง', 'ใส่ LINE ID หรือลิงก์ https เท่านั้น', 'warning'); return; }
       if (/^[a-z][a-z0-9+.-]*:/i.test(line) && !/^https?:\/\//i.test(line)) { Swal.fire('LINE ไม่ถูกต้อง', 'ถ้าใส่เป็นลิงก์ ต้องขึ้นต้นด้วย https', 'warning'); return; }
-      const restoreBtn = window.app.buttonBusy(btn || document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
         const res = await window.app.api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { ContactPhone: phone, ContactLine: line, ContactHours: hours } });
@@ -762,7 +803,7 @@ window.app.settingsManager = {
       const booking = document.getElementById('policyBookingInput').value.trim();
       const privacy = document.getElementById('policyPrivacyInput').value.trim();
       const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
-      const restoreBtn = window.app.buttonBusy(btn || document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
         const res = await window.app.api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { PolicyBooking: booking, PolicyPrivacy: privacy, HelpHowTo: val('helpHowToInput'), HelpFaq: val('helpFaqInput') } });
@@ -778,23 +819,23 @@ window.app.settingsManager = {
       } finally { restoreBtn(); }
     },
 
-    saveAppName: async function() {
+    saveAppName: async function(btn) {
       const val = document.getElementById('webAppNameInput').value.trim();
       if (!val) { Swal.fire('กรอกไม่ครบ', 'กรุณากรอกชื่อเว็บแอป', 'warning'); return; }
       const favicon = (document.getElementById('faviconUrlInput') ? document.getElementById('faviconUrlInput').value : '').trim();
       if (favicon && !/^https:[/][/][^\s<>\x22\x27]+$/i.test(favicon)) { Swal.fire('ลิงก์ไอคอนไม่ถูกต้อง', 'ลิงก์ต้องขึ้นต้นด้วย https', 'warning'); return; }
       let logoUrl = (this.data.keyValueSettings && this.data.keyValueSettings.LogoUrl) || '';
-      const hasPendingLogo = !!window.app.pendingImageUploads.webAppLogo;
 
-      const restoreBtn = window.app.buttonBusy(document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
-        if (hasPendingLogo) logoUrl = await window.app.flushImageUpload('webAppLogo');
+        logoUrl = await window.app.flushImageUpload('webAppLogo') || logoUrl;
         const res = await window.app.api('SAVE_SETTINGS_ITEM', {
           type: 'bookingsettings',
           settings: { SystemName: val, LogoUrl: logoUrl, FaviconUrl: favicon }
         });
         if(res && res.status==='success') {
+          delete window.app.pendingImageUploads.webAppLogo;
           await window.app.refreshGlobalData();
           // ชื่อในแท็บ/หน้า login ฝัง server-side ตอน doGet — ต้องโหลดหน้าใหม่ทั้งหน้าถึงจะเห็นผลจริง ไม่ใช่แค่ refreshGlobalData
           await this.init(this.currentType);
@@ -812,7 +853,7 @@ window.app.settingsManager = {
     saveMenuMode: async function(btn) {
       const sel = document.querySelector('input[name="menuModeInput"]:checked');
       if (!sel) return;
-      const restoreBtn = window.app.buttonBusy(btn || document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
         const res = await window.app.api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { MenuMode: sel.value } });
@@ -826,12 +867,12 @@ window.app.settingsManager = {
       } finally { restoreBtn(); }
     },
 
-    saveDriveFolderId: async function() {
+    saveDriveFolderId: async function(btn) {
       let val = document.getElementById('driveFolderIdInput').value.trim();
       const idMatch = val.match(/folders\/([a-zA-Z0-9_-]+)/);
       if (idMatch && idMatch[1]) val = idMatch[1];
 
-      const restoreBtn = window.app.buttonBusy(document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
         const res = await window.app.api('SAVE_SETTINGS_ITEM', {
@@ -852,7 +893,7 @@ window.app.settingsManager = {
       }
     },
 
-    saveCompanyInfo: async function() {
+    saveCompanyInfo: async function(btn) {
       const name = document.getElementById('invCompanyNameInput').value.trim();
       const address = document.getElementById('invCompanyAddressInput').value.trim();
       const email = document.getElementById('invCompanyEmailInput').value.trim();
@@ -862,19 +903,18 @@ window.app.settingsManager = {
       const approverName = approverNameEl ? approverNameEl.value.trim() : '';
       let logoUrl = (this.data.keyValueSettings && this.data.keyValueSettings.InvoiceLogoUrl) || '';
       let signUrl = (this.data.keyValueSettings && this.data.keyValueSettings.ApproverSignatureUrl) || '';
-      const hasPendingImage = !!window.app.pendingImageUploads.invoiceLogo;
-      const hasPendingSign = !!window.app.pendingImageUploads.approverSign;
 
-      const restoreBtn = window.app.buttonBusy(document.activeElement) || function(){};
+      const restoreBtn = this.busyCard_(btn);
       window.app.showLoading('กำลังบันทึกข้อมูล...');
       try {
-        if (hasPendingImage) logoUrl = await window.app.flushImageUpload('invoiceLogo');
-        if (hasPendingSign) signUrl = await window.app.flushImageUpload('approverSign');
+        logoUrl = await window.app.flushImageUpload('invoiceLogo') || logoUrl;
+        signUrl = await window.app.flushImageUpload('approverSign') || signUrl;
         const res = await window.app.api('SAVE_SETTINGS_ITEM', {
           type: 'bookingsettings',
           settings: { InvoiceCompanyName: name, InvoiceCompanyAddress: address, InvoiceCompanyEmail: email, InvoiceCompanyTaxId: taxId, InvoiceLogoUrl: logoUrl, ApproverSignatureUrl: signUrl, ApproverName: approverName }
         });
         if(res && res.status==='success') {
+          delete window.app.pendingImageUploads.invoiceLogo; delete window.app.pendingImageUploads.approverSign;
           await window.app.refreshGlobalData();
           await this.init(this.currentType);
           Swal.fire({ icon: 'success', title: 'บันทึกข้อมูลบริษัทสำเร็จ', showConfirmButton: false, timer: 1500 });

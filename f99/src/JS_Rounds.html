@@ -206,14 +206,15 @@ window.app.rounds = {
     } catch (e) { window.app.hideLoading(); done(); window.app.alertError('บันทึกรอบจองไม่สำเร็จ', e.message); }
   },
 
-  act: async function(action, id, title, name, more) {
+  act: async function(action, id, title, name) {
     window.app.showLoading();
-    try {
-      const res = await window.app.api(action, Object.assign({ id: id }, more || {}));
-      if (!res || res.status !== 'success') throw new Error(res && res.message ? res.message : 'ทำรายการไม่สำเร็จ');
-      await window.app.refreshGlobalData(); await this.load(); window.app.hideLoading();
-      Swal.fire({ icon: 'success', title: title, text: name, timer: 2000, showConfirmButton: false });
-    } catch (e) { window.app.hideLoading(); window.app.alertError('ทำรายการไม่สำเร็จ', e.message); }
+    try { await window.app.saveApi(action, { id: id }); await this.done(title, name); }
+    catch (e) { window.app.hideLoading(); window.app.alertError('ทำรายการไม่สำเร็จ', e.message); }
+  },
+  // สลับ/ลบรอบแล้ว: โหลดข้อมูลใหม่ให้เสร็จก่อนค่อยแจ้งผล
+  done: async function(title, name) {
+    await window.app.refreshGlobalData(); await this.load(); window.app.hideLoading();
+    Swal.fire({ icon: 'success', title: title, text: name, timer: 2000, showConfirmButton: false });
   },
   // เกิดอะไรกับรอบที่กำลังถูกสลับออก
   leaving: function(cur) {
@@ -227,14 +228,16 @@ window.app.rounds = {
     const def = cur && cur.state === 'live' ? cur.end : (wait ? wait.start : '');
     const lines = ['"' + r.name + '" จะเปิดรับจองต่อทันที', 'สินค้า ของแถม และเป้าจะกลับเป็นแบบตอนที่รอบนี้ปิด สต็อกและใบจองไม่เปลี่ยน'];
     if (cur) lines.push(this.leaving(cur));
-    const c = await Swal.fire({ icon: 'warning', title: 'กลับไปใช้ ' + window.app.esc(r.name) + '?', html: '<ul class="rd-warn">' + lines.map(x => '<li>' + window.app.esc(x) + '</li>').join('') + '</ul><div class="rd-reopen"><label for="rdReEnd">ปิดรับจองวันที่</label><input type="datetime-local" id="rdReEnd" class="cms-in" value="' + window.app.esc(String(def).slice(0, 16)) + '"></div>',
-      showCancelButton: true, confirmButtonText: 'กลับไปใช้รอบนี้', cancelButtonText: 'ยกเลิก',
+    const ok = await window.app.askForm({ icon: 'warning', title: 'กลับไปใช้ ' + window.app.esc(r.name) + '?', html: '<ul class="rd-warn">' + lines.map(x => '<li>' + window.app.esc(x) + '</li>').join('') + '</ul><div class="rd-reopen"><label for="rdReEnd">ปิดรับจองวันที่</label><input type="datetime-local" id="rdReEnd" class="cms-in" value="' + window.app.esc(String(def).slice(0, 16)) + '"></div>',
+      confirmButtonText: 'กลับไปใช้รอบนี้',
       preConfirm: () => {
         const v = document.getElementById('rdReEnd').value;
         if (!v || new Date(v).getTime() <= Date.now()) { Swal.showValidationMessage('ใส่วันปิดรับจองที่เป็นเวลาในอนาคต'); return false; }
         return v;
-      } });
-    if (c.isConfirmed) return this.act('ROUND_START', r.id, 'กลับมาใช้รอบเดิมแล้ว', r.name, { end: c.value });
+      } }, end => window.app.saveApi('ROUND_START', { id: r.id, end: end }));
+    if (!ok) return;
+    window.app.showLoading();
+    return this.done('กลับมาใช้รอบเดิมแล้ว', r.name);
   },
   start: async function(i) {
     const r = this.list[i], cur = this.list.find(x => this.isCur(x)), future = new Date(r.start) > new Date();

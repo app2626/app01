@@ -409,23 +409,15 @@
       if (key && !row) return Swal.fire('ไม่พบรายการ', 'รายการนี้อาจถูกลบไปแล้ว กรุณารีเฟรชหน้า', 'warning');
       if (!row && cfg.canEdit && cfg.canEdit.call(this, st) === false) return;
       delete window.app.pendingImageUploads.cmsImg;
-      const r = await Swal.fire({
+      const done = await window.app.askForm({
         title: (row ? 'แก้ไข' : 'เพิ่ม') + cfg.title.replace('จัดการ', ''),
         html: '<div class="cms-form">' + cfg.editForm.call(this, row, st) + '</div>',
-        width: 640, showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', focusConfirm: false,
+        width: 640,
         preConfirm: function() { return cfg.readForm.call(window.app.cms, row); }
-      });
-      if (!r.isConfirmed || !r.value) { delete window.app.pendingImageUploads.cmsImg; return; }
-      window.app.showLoading('กำลังบันทึกข้อมูล...');
-      try {
-        await cfg.save.call(this, r.value, row);
-        window.app.hideLoading();
-        await this.reload();
-        Swal.fire({ icon: 'success', title: (row ? 'บันทึกการแก้ไข' : 'เพิ่ม') + String(cfg.title || '').replace(/^จัดการ/, '') + 'แล้ว', showConfirmButton: false, timer: 1400 });
-      } catch (e) {
-        window.app.hideLoading();
-        Swal.fire('บันทึกไม่สำเร็จ', this.esc(e.message || e), 'error');
-      }
+      }, v => cfg.save.call(this, v, row));
+      if (!done) return;
+      await this.reload();
+      Swal.fire({ icon: 'success', title: (row ? 'บันทึกการแก้ไข' : 'เพิ่ม') + String(cfg.title || '').replace(/^จัดการ/, '') + 'แล้ว', showConfirmButton: false, timer: 1400 });
     },
 
     removeRows: async function(keys) {
