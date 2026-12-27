@@ -285,6 +285,13 @@ t('PUBLIC_TRACK_ORDER: too many failures overall closes public tracking for a wh
   const r = pubTrack(oid, '5678'); ok(r.status === 'error' && /ปิดชั่วคราว/.test(r.message), JSON.stringify(r));
   clearTrackLimits(); eq(pubTrack(oid, '5678').status, 'success');
 });
+t('PUBLIC_TRACK_ORDER: a cancelled order has nothing left to pay, the amounts of the booking stay', () => {
+  const c = ctx.ORDERS_HEADERS_.indexOf('Order Status'), rows = sheets.Orders.rows.filter((r, i) => i > 0 && r[0] === oid), keep = rows.map(r => r[c]);
+  try {
+    clearTrackLimits(); const live = pubTrack(oid, '5678').order; ok(live.balanceDue > 0, 'fixture ' + live.balanceDue);
+    ['Cancelled', 'ยกเลิก'].forEach(s => { rows.forEach(r => { r[c] = s; }); const o = pubTrack(oid, '5678').order; eq([o.status, o.balanceDue, o.netTotal, o.deposit], [s, 0, live.netTotal, live.deposit]); });
+  } finally { rows.forEach((r, i) => { r[c] = keep[i]; }); clearTrackLimits(); }
+});
 t('PUBLIC_TRACK_ORDER: an order saved without a phone cannot be opened from the public page', () => {
   const h = ctx.ORDERS_HEADERS_, row = sheets.Orders.rows.find((r, i) => i > 0 && r[0] === oid), keep = row[h.indexOf('Contact Number')];
   try { row[h.indexOf('Contact Number')] = ''; eq(pubTrack(oid, '5678').status, 'error'); eq(pubTrack(oid, '').status, 'require_phone'); }
@@ -1590,8 +1597,9 @@ t('menu mode setting: only full/basic, Admin only; removed keys are refused; new
 
 console.log('== BOOKING ROUNDS');
 // ร้านใหม่แยกต่างหาก: สินค้าตัวอย่างครบ เปิดจองอยู่ มีเป้าหนึ่งแถว
-const roundShop = () => {
-  const g = freshShop(), pw = g.ctx.setupDatabase(null, { demo: true }).initialAdmin.password, admin = g.ctx.apiHandler('LOGIN', { username: 'admin', password: pw }, null).user;
+const roundShop = opt => {
+  const g = freshShop(); if (opt && opt.strict) g.strictCells();
+  const pw = g.ctx.setupDatabase(null, { demo: true }).initialAdmin.password, admin = g.ctx.apiHandler('LOGIN', { username: 'admin', password: pw }, null).user;
   const call = (a, p, u) => g.ctx.apiHandler(a, p || {}, u === undefined ? admin : u);
   const good = (a, p) => { const r = call(a, p); if (r.status !== 'success') throw new Error(a + ': ' + r.message); return r; };
   good('SAVE_RECORD', { tableName: 'Target', idField: 'Area', data: { Area: 'ALL BRANCHES', 'เป้า': 10 } });
@@ -1694,9 +1702,9 @@ const bookOne = (s, more) => {
 t('cancel: when the order rows cannot be written the stock and rows go back, so trying again returns the stock once', () => {
   const s = roundShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', idField: 'Code', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, 'Max Uses': 1, Status: 'เปิด' } });
   const o = bookOne(s, { discounts: [{ name: 'COUPON:ONE', value: 100 }] }), after = o.stock(), used = () => s.col('Coupons', 'Used Count')[s.col('Coupons', 'Code').indexOf('ONE')], O = s.g.sheets.Orders, real = O.getRange, rows = JSON.stringify(O.rows), log = s.g.sheets.InventoryLog.rows.length;
-  let n = 0; O.getRange = function (...a) { const r = real.apply(this, a), w = r.setValues; r.setValues = function (v) { if (v[0].length > 5 && ++n === 2) throw new Error('Service error'); return w.call(this, v); }; return r; };
+  let n = 0; O.getRange = function (...a) { const r = real.apply(this, a), w = r.setValues; r.setValues = function (v) { if (a[1] === OC('Order Status') + 1 && ++n === 1) throw new Error('Service error'); return w.call(this, v); }; return r; };
   let f; try { f = o.set('Cancelled'); } finally { delete O.getRange; }
-  eq(f.failed.length, 1); ok(n >= 3, 'the first row was written, then put back'); eq([o.stock(), used(), s.g.sheets.InventoryLog.rows.length], [after, '1', log]); eq(JSON.stringify(O.rows), rows);
+  eq(f.failed.length, 1); ok(n >= 2, 'the status cells were put back'); eq([o.stock(), used(), s.g.sheets.InventoryLog.rows.length], [after, '1', log]); eq(JSON.stringify(O.rows), rows);
   eq(o.set('Cancelled').updated.length, 1); eq(o.stock(), after + 1); ok(o.state().every(x => x === 'Cancelled'));
 });
 t('cancel: a failed InventoryLog does not turn a saved cancel into an error', () => {
@@ -1769,6 +1777,184 @@ t('sale dates: SET_SALE_DATES sets, opens and clears chosen SKUs; Admin only; im
   eq(imp([{ SKU: 'SALE-1', 'Sale End': '2027-03-01' }], true).errors.length, 1, 'end before the stored start'); eq(col('SALE-1')[1], '2027-04-09');
   imp([{ SKU: 'SALE-3', Model: 'SALE M', Stock: '1' }], false); eq(col('SALE-3').slice(0, 2), ['2027-04-01', '2027-04-09'], 'blank = same as the model');
   sheets.Products.rows = sheets.Products.rows.filter(r => !/^SALE-/.test(r[0])); cache.remove('TABLE_Products');
+});
+
+console.log('== AUDIT FIXES (2026-12-27)');
+// ----- ตัวช่วย -----
+// ครั้งที่ n ที่เขียนชีตในรายการ (หรือยืนยันการเขียนด้วย flush) ล้ม ครั้งอื่นทำงานตามปกติ → { r: คำตอบ, writes: จำนวนครั้งทั้งหมด }
+// flush ที่ล้ม = ข้อมูลลงชีตไปแล้วแต่ Google ตอบว่าไม่สำเร็จ (กรณีไม่ลงชีตเลยเหมือนการเขียนที่ล้ม)
+const failWrite = (g, names, n, fn) => {
+  const list = names.map(k => g.sheets[k]), P = Object.getPrototypeOf(list[0]), A = g.ctx.SpreadsheetApp, flush = A.flush; let writes = 0; const hit = () => { if (++writes === n) throw new Error('Service error'); };
+  A.flush = hit;
+  list.forEach(sh => {
+    sh.getRange = function (...a) { const r = P.getRange.apply(this, a); ['setValue', 'setValues', 'clearContent'].forEach(m => { const real = r[m]; r[m] = function (...x) { hit(); return real.apply(this, x); }; }); return r; };
+    ['appendRow', 'deleteRow', 'deleteRows'].forEach(m => { sh[m] = function (...x) { hit(); return P[m].apply(this, x); }; });
+  });
+  try { return { r: fn(), writes }; } finally { A.flush = flush; list.forEach(sh => ['getRange', 'appendRow', 'deleteRow', 'deleteRows'].forEach(m => { delete sh[m]; })); }
+};
+// ให้ล้มทีละจุดจนกว่างานจะผ่านโดยไม่ล้ม: check(คำตอบ, จุดที่ล้ม) หลังการล้มแต่ละครั้ง แล้วคืนข้อมูลก่อนลองจุดถัดไป; คืนจำนวนจุดที่ลอง
+const failEverywhere = (g, names, run, check) => {
+  const keep = Object.keys(g.sheets).map(k => [k, g.sheets[k].rows.map(r => r.slice())]);
+  const back = () => { Object.keys(g.sheets).forEach(k => { if (!keep.some(x => x[0] === k)) delete g.sheets[k]; }); keep.forEach(([k, rows]) => { g.sheets[k].rows = rows.map(r => r.slice()); g.cache.remove('TABLE_' + k); }); };
+  for (let n = 1; n < 80; n++) { const f = failWrite(g, names, n, run); if (f.writes < n) return n - 1; check(f.r, 'write ' + n + ' failed, answer ' + JSON.stringify(f.r)); back(); }
+  throw new Error('never finished');
+};
+// ร้านที่เซลล์ทำงานเหมือนชีตจริง (strictCells ใน gasmock.js) + พนักงานขายหนึ่งคน; SPY = สูตรที่ดึงช่องรหัสผ่านของแอดมิน
+const SPY = '=Members!B2';
+const addMember = (s, u, role, branch) => { s.good('SAVE_RECORD', { tableName: 'Members', data: { Username: u, Password: 'Pass1234!', Role: role, Name: u, 'Branch Code': branch } }); return s.call('LOGIN', { username: u, password: 'Pass1234!' }, null).user; };
+const strictShop = () => {
+  const s = roundShop({ strict: true }), sale = addMember(s, 'sale', 'Sales', s.g.ctx.getTableDataAsJson_(s.g.sheets.Branches, true)[0]['Branch Code']);
+  return Object.assign(s, { sale, asSale: Object.assign({}, s, { good: (a, p) => unwrap(s.call(a, p, sale)) }) });
+};
+const typedAll = v => Object.fromEntries(['customerName', 'contactPhone', 'email', 'codeHandraiser', 'promo', 'bkStaffName', 'bkPhone', 'customerInterests', 'remark', 'receiptNo', 'preOrderNo', 'pickupDate'].map(k => [k, v]));
+
+// ----- ข้อ 1: ข้อความที่ขึ้นต้นด้วย = ต้องเป็นข้อความเสมอ -----
+t('formula guard: what a salesperson types into a booking stays text after status changes, an edit and a failed write', () => {
+  [SPY, ' ' + SPY].forEach(typed => {
+  const s = strictShop(), o = bookOne(s.asSale, typedAll(typed)), none = why => eq(s.g.formulas(), [], why), secret = s.g.sheets.Members.rows[1][1];
+  const seen = u => unwrap(s.call('GET_TABLE', { tableName: 'Orders' }, u)).data.find(r => r.OrderID === o.id);
+  none('just booked');
+  ['Paid', 'Delivered'].forEach(st => { eq(o.set(st).updated, [o.id]); none('status ' + st); });
+  eq([seen(s.sale).Remark, seen(s.sale)['Customer Name']], [typed, typed]); ok(!JSON.stringify(seen(s.sale)).includes(secret), 'the password cell must not be readable');
+  // แบบเดียวกับฟอร์ม "ตารางละเอียด": ส่งทุกช่องของแถวตามที่ตารางแสดง
+  const form = over => { const row = seen(); return { data: Object.assign({}, row, { _rowIndex: String(row._rowIndex), _orig: { id: o.id, sku: row.SKU } }, over) }; };
+  s.good('UPDATE_FULL_ORDER', form({ Remark: 'แก้แล้ว' })); none('edited'); eq([seen().Remark, seen()['Customer Name'], seen()['Order Status']], ['แก้แล้ว', typed, 'Delivered']);
+  const before = JSON.stringify(seen()), edit = form({ Remark: '=1+1', Staff: 'ก', 'Order Status': 'Paid' });
+  ok(failEverywhere(s.g, ['Orders'], () => s.call('UPDATE_FULL_ORDER', edit), (r, why) => { none(why); eq(JSON.stringify(seen()) === before, r.status === 'error', why); }) >= 3); none('saved after the failures');
+  });
+});
+t('formula guard: approving a document does not turn text a salesperson typed into a formula', () => {
+  const s = strictShop(); const id = unwrap(s.call('SAVE_INVOICE', { data: { invoiceNo: 'QT-1', custName: 'ก', remarks: SPY, itemsJson: JSON.stringify([{ desc: 'x', qty: 1, price: 1 }]) } }, s.sale)).invoiceId, I = s.g.sheets.Invoices, c = I.rows[0].indexOf('Remarks');
+  eq(s.g.formulas(), []); I.rows[1][c] = SPY; /* ข้อความที่เก็บโดยไม่มี ' นำหน้า */ s.good('APPROVE_INVOICE', { invoiceId: id }); eq(s.g.formulas(), []); eq(I.rows[1][I.rows[0].indexOf('Status')], 'อนุมัติแล้ว');
+});
+t('formula guard: the request id sent by the page is stored as text', () => { const s = strictShop(); bookOne(s.asSale, { clientRequestId: SPY }); eq(s.g.formulas(), []); });
+t('formula guard: stored text that starts with = stays text in every action that writes stored rows back', () => {
+  const s = strictShop(), E = '=1+1', none = why => eq(s.g.formulas(), [], why), sh = { Model: '=EQ', Category: 'โมบาย', Status: 'เปิด', Price: 100, 'Original Price': '', Channel: 'ALL' };
+  ['Marketing Model', 'Brand', 'Capacity', 'Product Group', 'Unit'].concat(s.g.ctx.PRODUCT_SPEC_COLS_).forEach(c => { sh[c] = E; });
+  const v = (sku, color) => ({ sku, color, stock: 3 });
+  s.good('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, sh), variants: [v('EQ-1', E)] }); none('new product');
+  s.good('BULK_UPDATE_PRODUCTS', { updates: [{ SKU: 'EQ-1', Price: 200 }] }); none('quick edit');
+  s.good('SAVE_PRODUCT_GROUP', { shared: { Model: '=EQ' }, variants: [v('EQ-2', 'ดำ')] }); none('new colour of a stored model');
+  s.good('UPDATE_PRODUCT_GROUP', { originalModel: '=EQ', shared: Object.assign({}, sh, { Price: 300 }), variants: [v('EQ-1', E), v('EQ-2', 'ดำ'), v('EQ-3', 'ขาว')] }); none('product form');
+  s.good('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, sh, { Model: 'EQ2' }), variants: [v('EQ2-1', 'ดำ')] }); s.good('IMPORT_PRODUCTS', { rows: [{ SKU: 'EQ2-2', Model: 'EQ2', Stock: '1' }], dryRun: false }); none('import');
+  bookOne(s, { cart: [{ SKU: 'EQ-1', qty: 1, Price: 300, brandGifts: [], channelGifts: [] }] }); none('booking a product whose name starts with =');
+  const T = s.g.sheets.Target; T._set(1, 3, 'หมายเหตุ'); T._set(2, 3, "'" + E); s.good('ROUND_SAVE', { name: 'B', start: s.at(800), end: s.at(900), targets: [['ALL BRANCHES', 20]] });
+  s.good('ROUND_START', { id: s.list().find(r => r.name === 'B').id }); eq([String(T._get(2, 2)), T._get(2, 3)], ['20', E]); none('round switch');
+  s.good('NEWS_LIST'); const cat = s.good('NEWS_CAT_SAVE', { name: 'B' }).id; ['x', 'y'].forEach(title => s.good('NEWS_SAVE', { title, category: 'B' }));
+  s.g.sheets.News.fmt = {}; s.g.sheets.News.rows[1][1] = E; s.good('NEWS_CAT_SAVE', { id: cat, name: 'C' }); none('news category renamed'); eq(s.col('News', 'Category'), [E, 'C']);
+});
+t('status change: only the status cells are written, so a column the shop added with its own formula keeps working', () => {
+  const s = strictShop(), o = bookOne(s.asSale), O = s.g.sheets.Orders, c = O.rows[0].length + 1, st = O.rows[0].indexOf('Order Status'), rest = () => JSON.stringify(O.rows.map(r => r.filter((v, i) => i !== st)));
+  O._set(1, c, 'ของร้าน'); O._set(2, c, '=Members!C2'); const before = rest();
+  o.set('Paid'); eq(rest(), before); eq(o.state(), ['Paid']); o.set('Cancelled'); eq(rest(), before); eq(o.state(), ['Cancelled']);
+});
+
+// ----- ข้อ 2 และ 8: แก้ทั้งรุ่น -----
+// รุ่นที่แต่ละสีตั้งค่าไม่เหมือนกัน และชีตมีคอลัมน์ที่ร้านเพิ่มเอง; edit() ส่งแบบเดียวกับฟอร์ม: ค่าในฟอร์ม + ค่าที่ฟอร์มโหลดมา (จากสีแรก)
+const mixShop = () => {
+  const s = roundShop(), P = s.g.sheets.Products, C = n => P.rows[0].indexOf(n), row = k => P.rows.find(r => r[C('SKU')] === k), put = (k, o) => { Object.keys(o).forEach(n => { row(k)[C(n)] = o[n]; }); s.g.cache.remove('TABLE_Products'); };
+  const was = { Model: 'MIX', 'Marketing Model': 'Mix One', Brand: 'Mixo', 'Product Group': 'MX', Capacity: '256GB', Unit: 'เครื่อง', Category: 'โมบาย', Status: 'เปิด', Channel: 'ALL', Price: '10000', 'Original Price': '', Battery: '4500 mAh', 'Sale Start': '', 'Sale End': '', 'Image URL': '' };
+  const v = (sku, color, orig) => ({ sku, color, stock: 5, origSku: orig === undefined ? sku : orig, stockWas: orig === '' ? undefined : 5 }), all = [v('MIX-1', 'ดำ'), v('MIX-2', 'ขาว'), v('MIX-3', 'ฟ้า')];
+  s.good('SAVE_PRODUCT_GROUP', { shared: Object.assign({}, was), variants: all });
+  P.rows.forEach((r, i) => { r.push(i ? '' : 'หมายเหตุร้าน'); });
+  put('MIX-2', { Price: 12000, Status: 'ปิด', 'Sale Start': '2027-02-01', 'หมายเหตุร้าน': 'เครื่องโชว์' }); put('MIX-3', { Price: 14000, Battery: '5000 mAh' });
+  const col = (n, keys) => (keys || ['MIX-1', 'MIX-2', 'MIX-3']).map(k => (row(k) ? String(row(k)[C(n)]) : null)), own = () => ['Price', 'Status', 'Sale Start', 'Battery', 'หมายเหตุร้าน'].map(n => col(n));
+  const edit = (change, variants, more) => s.call('UPDATE_PRODUCT_GROUP', Object.assign({ originalModel: 'MIX', shared: Object.assign({}, was, change), sharedWas: Object.assign({}, was), variants: variants || all }, more));
+  return Object.assign(s, { P, row, put, col, own, edit, v, all });
+};
+const OWN = [['10000', '12000', '14000'], ['เปิด', 'ปิด', 'เปิด'], ['', '2027-02-01', ''], ['4500 mAh', '5000 mAh', '5000 mAh'], ['', 'เครื่องโชว์', '']]; OWN[3][1] = '4500 mAh';
+t('product form: what differs between the colours stays, a changed field goes to every colour', () => {
+  const s = mixShop(); eq(s.own(), OWN, 'fixture');
+  unwrap(s.edit({})); eq(s.own(), OWN, 'saved without changes');
+  unwrap(s.edit({ Display: '6.7 นิ้ว' })); eq(s.col('Display'), ['6.7 นิ้ว', '6.7 นิ้ว', '6.7 นิ้ว']); eq(s.own(), OWN, 'another field changed');
+  unwrap(s.edit({ Price: '11000', 'Sale End': '2027-03-01' })); eq([s.col('Price'), s.col('Sale End')], [['11000', '11000', '11000'], ['2027-03-01', '2027-03-01', '2027-03-01']]); eq(s.own().slice(1), OWN.slice(1), 'only the changed fields');
+});
+t('product form: a page that does not say what it loaded still sets every colour (an old page left open)', () => {
+  const s = mixShop(); unwrap(s.edit({}, null, { sharedWas: undefined })); eq(s.own().slice(0, 4), [['10000', '10000', '10000'], ['เปิด', 'เปิด', 'เปิด'], ['', '', ''], ['4500 mAh', '4500 mAh', '4500 mAh']]);
+});
+t('product form: a new colour takes the values in the form, a renamed SKU keeps its own, a removed one goes, the rows keep their place', () => {
+  const s = mixShop(), keys = ['MIX-1', 'MIX-2B', 'MIX-4']; unwrap(s.edit({}, [s.v('MIX-2B', 'ขาวมุก', 'MIX-2'), s.v('MIX-4', 'เขียว', ''), s.v('MIX-1', 'ดำ')]));
+  eq([s.col('Price', keys), s.col('Status', keys), s.col('หมายเหตุร้าน', keys)], [['10000', '12000', '10000'], ['เปิด', 'ปิด', 'เปิด'], ['', 'เครื่องโชว์', '']]); eq(s.col('SKU'), ['MIX-1', null, null]);
+  ok(/ขาวมุก/.test(s.col('Product Name', ['MIX-2B'])[0])); eq(s.g.sheets.Products.rows.map(r => r[0]).filter(x => /^MIX/.test(x)), keys);
+});
+t('product form: a cell of one colour that is blank gets the value the form shows (price, capacity, category, status, channel, shop name); the sale dates are checked for every colour', () => {
+  const s = mixShop(), need = ['Capacity', 'Category', 'Status', 'Channel', 'Marketing Model'], blank = { Price: '' }; need.forEach(c => { blank[c] = ''; });
+  s.put('MIX-2', blank); unwrap(s.edit({})); eq([s.col('Price'), need.map(c => s.col(c)[1])], [['10000', '10000', '14000'], need.map(c => s.col(c)[0])]); ok(need.every(c => s.col(c)[1]), 'fixture: the first colour has them');
+  const before = JSON.stringify(s.P.rows), r = s.edit({ 'Sale End': '2027-01-15' }); ok(r.status === 'error' && /วันเริ่มขาย/.test(r.message) && /MIX-2/.test(r.message), JSON.stringify(r)); eq(JSON.stringify(s.P.rows), before);
+});
+t('product form: whichever write fails, no colour is lost: an error leaves the old rows, a SKU that could not be removed is named', () => {
+  const s = mixShop(), before = JSON.stringify(s.P.rows), save = () => s.edit({ Price: '11000', Display: '6.7' }, [s.all[0], s.all[2], s.v('MIX-4', 'เขียว', '')]), kept = ['MIX-1', 'MIX-3', 'MIX-4'];
+  const tried = failEverywhere(s.g, ['Products', 'AuditLog'], save, (r, why) => {
+    if (r.status === 'error') { eq(JSON.stringify(s.P.rows), before, why); return; }
+    eq(s.col('Price', kept), ['11000', '11000', '11000'], why); eq(s.col('SKU', ['MIX-2'])[0] === null, !(r.notRemoved || []).length, why); if (s.col('SKU', ['MIX-2'])[0]) eq(r.notRemoved, ['MIX-2'], why);
+  });
+  ok(tried >= 4, 'tried ' + tried); eq([s.col('Price', kept), s.col('SKU', ['MIX-2'])], [['11000', '11000', '11000'], [null]]);
+});
+
+// ----- ข้อ 8: เขียนไม่ครบเมื่อ Google ขัดข้อง -----
+const couponShop = () => { const s = roundShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', idField: 'Code', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด' } }); return s; }, OFF1 = { discounts: [{ name: 'COUPON:ONE', value: 100 }] };
+const LOGS = ['InventoryLog', 'Coupons', 'AuditLog'];
+t('checkout: whichever write fails, the answer matches the sheet: an error leaves nothing behind, a saved booking is answered as saved', () => {
+  const s = couponShop(), first = bookOne(s, OFF1), had = first.stock(), rows = () => s.g.sheets.Orders.getLastRow(), old = rows();
+  const run = () => { try { return { status: 'success', id: bookOne(s, OFF1).id }; } catch (e) { return { status: 'error', message: e.message }; } };
+  ok(failEverywhere(s.g, ['Products', 'Orders'].concat(LOGS), run, (r, why) => { const saved = rows() > old; eq([r.status, first.stock()], [saved ? 'success' : 'error', saved ? had - 1 : had], why); }) >= 5);
+});
+t('cancel: whichever write fails, the answer, the rows and the stock agree', () => {
+  const s = couponShop(), o = bookOne(s, OFF1), had = o.stock();
+  ok(failEverywhere(s.g, ['Products', 'Orders'].concat(LOGS), () => o.set('Cancelled'), (r, why) => { const st = o.state(), done = st.every(x => x === 'Cancelled'); ok(done || st.every(x => x === 'Pending'), why + ' ' + st); eq([r.updated.length, o.stock()], done ? [1, had + 1] : [0, had], why); }) >= 5);
+});
+t('delete an order: whichever write fails, the rows and the stock agree, also when the rows are not next to each other', () => {
+  [false, true].forEach(mixed => {
+    const s = couponShop(), o = bookOne(s, OFF1), other = bookOne(s, OFF1), O = s.g.sheets.Orders, had = o.stock(), main = O.rows.find(r => r[0] === o.id && Number(r[OC('Unit Price')]) > 0)[OC('SKU')];
+    if (mixed) O.rows = [O.rows[0]].concat([1, 3, 2, 4].map(i => O.rows[i]));
+    const left = id => O.rows.filter(r => r[0] === id), n = left(o.id).length; eq([n, left(other.id).length], [2, 2]);
+    const tried = failEverywhere(s.g, ['Products', 'Orders'].concat(LOGS), () => s.call('DELETE_RECORD', { tableName: 'Orders', idValue: o.id }), (r, why) => {
+      const now = left(o.id), back = now.some(x => x[OC('SKU')] === main) ? 0 : 1; if (!mixed) ok(now.length === 0 || now.length === n, 'half an order is left: ' + why);
+      eq([r.status, o.stock(), left(other.id).length], [now.length ? 'error' : 'success', had + back, 2], why);
+    });
+    ok(tried >= 5, 'tried ' + tried); eq([left(o.id).length, left(other.id).length, o.stock()], [0, 2, had + 1]);
+  });
+});
+t('quick edit: only the changed cells of the ticked SKUs are written; whichever write fails, nothing is changed', () => {
+  const s = mixShop(), rest = () => JSON.stringify(s.P.rows.map(r => r.filter((v, i) => i !== s.P.rows[0].indexOf('Price') || !/^MIX-[13]$/.test(r[0]))));
+  const other = rest(); s.good('BULK_UPDATE_PRODUCTS', { updates: [{ SKU: 'MIX-1', Price: 9000 }, { SKU: 'MIX-3', Price: '9500' }] }); eq([s.col('Price'), rest()], [['9000', '12000', '9500'], other]);
+  const before = JSON.stringify(s.P.rows), tried = failEverywhere(s.g, ['Products', 'AuditLog'], () => s.call('BULK_UPDATE_PRODUCTS', { updates: [{ SKU: 'MIX-1', Price: 1, Status: 'ปิด', 'Stock Add': 2 }, { SKU: 'MIX-3', Price: 3, 'Original Price': 5 }] }), (r, why) => { eq(JSON.stringify(s.P.rows) === before, r.status === 'error', why); });
+  ok(tried >= 5, 'tried ' + tried); eq([s.col('Price'), s.col('Stock'), s.col('Status')], [['1', '12000', '3'], ['7', '5', '5'], ['ปิด', 'ปิด', 'เปิด']]);
+});
+t('audit log: when it cannot be written, saved work is still answered as saved and people can still log in', () => {
+  const s = roundShop(), o = bookOne(s), A = s.g.sheets.AuditLog; addMember(s, 'mg', 'Manager', 'ALL'); A.appendRow = () => { throw new Error('Service error'); };
+  try {
+    eq(s.call('LOGIN', { username: 'mg', password: 'Pass1234!' }, null).status, 'success'); eq(o.set('Paid').updated, [o.id]); bookOne(s);
+    s.good('SAVE_RECORD', { tableName: 'Interests', data: { 'Interest Name': 'กล้อง', Status: 'เปิด' } }); s.good('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { CampaignName: 'A' } });
+  } finally { delete A.appendRow; }
+});
+
+// ----- ข้อ 17: บทบาทที่พิมพ์ในชีตไม่ตรงตัว -----
+const roleShop = () => {
+  const s = roundShop(), B = s.g.ctx.getTableDataAsJson_(s.g.sheets.Branches, true), M = s.g.sheets.Members, at = n => M.rows[0].indexOf(n), put = (u, v) => { M.rows.find(r => r[at('Username')] === u)[at('Role')] = v; };
+  const far = B.find(b => b['Branch Code'] !== B[0]['Branch Code']), sale = addMember(s, 'sale', 'Sales', B[0]['Branch Code']), login = u => s.call('LOGIN', { username: u, password: 'Pass1234!' }, null), role = u => M.rows.find(r => r[at('Username')] === u)[at('Role')];
+  return Object.assign(s, { put, sale, login, role, mine: bookOne(s), other: bookOne(s, { branch: far['Branch Code'], channel: far.Channel }) });
+};
+t('roles: a role typed in the sheet with other capitals or spaces is that role and nothing more', () => {
+  ['sales', ' SALES '].forEach(typed => {
+    const s = roleShop(); s.put('sale', typed); eq(s.login('sale').user.Role, 'Sales'); const row = s.g.sheets.Orders.rows.findIndex(r => r[0] === s.other.id) + 1;
+    [['UPDATE_FULL_ORDER', { data: { _rowIndex: row, Remark: 'x' } }], ['DELETE_RECORD', { tableName: 'Orders', idValue: s.other.id }], ['GET_TABLE', { tableName: 'Members' }]].forEach(a => eq(s.call(a[0], a[1], s.sale).status, 'error', typed + ' ' + a[0]));
+    ok(s.g.sheets.Orders.rows.some(r => r[0] === s.other.id), 'the order is still there'); eq(unwrap(s.call('GET_TABLE', { tableName: 'Orders' }, s.sale)).data.map(r => r.OrderID), [s.mine.id], 'own branch only');
+    eq(unwrap(s.call('GET_ALL_DATA', {}, s.sale)).members.map(m => m.Username), ['sale'], 'own branch members only');
+    eq(s.good('GET_ALL_DATA').members.find(m => m.Username === 'sale').Role, 'Sales', 'the member list of the page');
+  });
+  const s = roleShop(); s.put('admin', 'admin '); s.good('GET_TABLE', { tableName: 'Members' }); eq(s.g.ctx.setupDatabase(s.admin).status, 'success');
+});
+t('roles: a role the system does not know has no access: login says why without counting a wrong password, an open page goes back to login', () => {
+  ['Saless', '', 'ผู้จัดการ'].forEach(typed => {
+    const s = roleShop(); s.put('sale', typed); const l = s.login('sale'); ok(l.status === 'error' && !l.user && /บทบาท/.test(l.message) && /ผู้ดูแล/.test(l.message), JSON.stringify(l)); eq([s.g.cache.get('LOGIN_FAIL_sale'), s.g.cache.get('LOGIN_FAIL_ALL')], [null, null]);
+    ['GET_ALL_DATA', 'GET_ADVANCED_DASHBOARD'].forEach(a => ok(/^Invalid User Session/.test(s.call(a, {}, s.sale).message), typed + ' ' + a)); eq(s.call('LOGIN', { username: 'sale', password: 'wrong' }, null).message, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+  });
+});
+t('roles: saving a member stores the exact spelling, an unknown role can be corrected, the last Admin rule counts a misspelled Admin', () => {
+  const s = roleShop(), save = (u, role, more) => s.call('SAVE_RECORD', { tableName: 'Members', data: Object.assign({ _rowIndex: s.g.sheets.Members.rows.findIndex(r => r[0] === u) + 1, _orig: { id: u }, Username: u, Password: '', Role: role, Name: u, 'Branch Code': 'ALL', 'Accessible Menus': '*' }, more) });
+  s.put('sale', 'sales '); unwrap(save('sale', 'sales ')); eq(s.role('sale'), 'Sales'); s.put('sale', 'Saless'); eq(save('sale', 'Boss').status, 'error'); unwrap(save('sale', 'Manager')); eq(s.role('sale'), 'Manager');
+  s.put('admin', 'ADMIN'); const r = save('admin', 'Sales'); ok(r.status === 'error' && /Admin อย่างน้อย 1/.test(r.message), JSON.stringify(r)); s.put('sale', ' admin'); unwrap(save('admin', 'Manager')); eq(s.role('admin'), 'Manager');
 });
 
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');

@@ -60,7 +60,7 @@ function setSaleDates_(payload, secureUser, ss) {
       edits.push({ row: i + 1, vals: vals });
     }
     if (!edits.length) throw new Error('ไม่พบสินค้าที่เลือก กรุณารีเฟรชหน้า');
-    writeImportEdits_(sheet, h, edits, PRODUCT_SALE_COLS_);
+    writeCells_(sheet, h, edits, PRODUCT_SALE_COLS_);
     clearTableCache_("Products");
     logAudit_(secureUser.Username, 'SALE_DATES', 'Set sale dates of ' + edits.length + ' SKU(s): ' + (dates[0] || '-') + ' to ' + (dates[1] || '-'));
     return { status: 'success', updated: edits.length, notFound: n - edits.length };
@@ -72,10 +72,12 @@ function setSaleDates_(payload, secureUser, ss) {
 }
 
 // เขียนแถวสินค้าใหม่ต่อท้ายชีต Products — บังคับคอลัมน์วันขายเป็นข้อความก่อน (กัน Sheets แปลงเป็น Date)
+// ค่าของรุ่นที่คัดลอกมาจากแถวเดิมในชีตไม่มี ' กันสูตรติดมาด้วย จึงกันซ้ำที่นี่ทุกช่อง (ยกเว้น SKU ซึ่งเป็นเซลล์ข้อความและต้องตรงทุกตัวอักษร)
 function writeProductRows_(sheet, headers, newRows) {
-  const startRow = sheet.getLastRow() + 1;
+  const startRow = sheet.getLastRow() + 1, skuCi = headers.indexOf('SKU');
+  newRows.forEach(r => r.forEach((v, c) => { if (c !== skuCi) r[c] = keepText_(v, PRODUCT_SALE_COLS_.indexOf(headers[c]) > -1); }));
   PRODUCT_SALE_COLS_.map(c => headers.indexOf(c)).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, newRows.length, 1).setNumberFormat('@'); });
-  skuAsText_(sheet, newRows, startRow, headers.indexOf('SKU'));
+  skuAsText_(sheet, newRows, startRow, skuCi);
   sheet.getRange(startRow, 1, newRows.length, headers.length).setValues(newRows);
 }
 
@@ -214,7 +216,10 @@ function saveProductGroup_(payload, secureUser, ss) {
 }
 
 // แก้ไขสินค้าเดิมทั้งกลุ่ม (ทุก SKU ของ Model เดียวกัน) ในคำขอเดียว — คู่กับ saveProductGroup_ ด้านบน
-// ลบแถวเดิมทั้งหมดของ originalModel แล้วเขียนชุด SKU ใหม่ทั้งหมดแทน (เพิ่ม/ลบ/แก้ SKU ได้อิสระในหน้าเดียว)
+// SKU เดิมถูกแก้ที่แถวเดิมเฉพาะช่องที่เปลี่ยน, SKU ใหม่ต่อท้ายชีต, SKU ที่เอาออกจากฟอร์มถูกลบเป็นอย่างสุดท้าย (2026-12-27)
+// เดิมลบทุกแถวของรุ่นก่อนแล้วเขียนใหม่ทั้งหมด: Google ขัดข้องตรงกลาง = รุ่นนั้นหายทั้งรุ่น และค่าที่แต่ละสีตั้งไว้ต่างกันถูกสีแรกทับ
+// payload.sharedWas = ค่าที่ฟอร์มโหลดมาตอนเปิด (จากสีแรก): ช่องที่ยังเท่าเดิม = ไม่ได้แก้ แต่ละสีคงค่าของตัวเอง; ช่องที่แก้ใช้กับทุกสี
+// ไม่ส่ง sharedWas (หน้าเก่าที่เปิดค้าง หรือผู้ใช้เลือกตั้งทุกสีให้เหมือนกัน) = ใช้ค่าในฟอร์มกับทุกสี
 // ห้ามเปลี่ยนชื่อ Model ผ่านฟังก์ชันนี้ (ฟอร์มฝั่ง client ล็อกฟิลด์ Model ไว้แล้ว แต่ตรวจซ้ำฝั่ง server) — กัน SKU เดิมหลุดกลุ่ม/ชนกับ Model อื่นโดยไม่ตั้งใจ
 function updateProductGroup_(payload, secureUser, ss) {
   const lock = writeLock_();
@@ -224,22 +229,24 @@ function updateProductGroup_(payload, secureUser, ss) {
     const originalModel = (payload.originalModel || '').toString().trim();
     if (!originalModel) throw new Error("ไม่พบ Model ที่จะแก้ไข");
 
-    const shared = payload.shared || {};
+    const shared = payload.shared || {}, typed = Object.assign({}, shared), was = payload.sharedWas || {};
+    const sent = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    // ช่องที่ไม่ได้แก้ หรือไม่ได้ส่งมา (หน้าเก่าที่เปิดค้างไม่มีช่องนั้น)
+    const untouched = h => !sent(typed, h) || (sent(was, h) && cellText_(typed[h]) === cellText_(was[h]));
     // เทียบ Model ที่ client ส่งมากับของเดิมก่อน sanitize เสมอ (ฟอร์มฝั่ง client ล็อกฟิลด์นี้ไว้ ค่าที่ส่งมาควรตรงเป๊ะกับของเดิม) — sanitize อาจเติม ' นำหน้าทำให้เทียบตรงๆ ผิดพลาดได้
     const submittedModel = (shared['Model'] || '').toString().trim();
     if (submittedModel && submittedModel !== originalModel) throw new Error("ไม่สามารถเปลี่ยนชื่อ Model ผ่านฟอร์มแก้ไขนี้ได้");
 
-    const brandSent = Object.prototype.hasOwnProperty.call(shared, 'Brand'); // หน้าเก่าที่เปิดค้างไม่ส่งช่องนี้ = คงแบรนด์เดิม
     PRODUCT_GROUP_FREE_TEXT_FIELDS_.forEach(f => { shared[f] = sanitizeSheetText_((shared[f] || '').toString().trim()); });
 
     const variantsIn = Array.isArray(payload.variants) ? payload.variants : [];
     if (variantsIn.length === 0) throw new Error("กรุณาเหลืออย่างน้อย 1 SKU (ถ้าต้องการลบสินค้าทั้งหมด กรุณาลบทีละแถวจากตารางแทน)");
 
-    // ราคาเป็นฟิลด์ร่วมของสินค้า (ทุก SKU ใช้ราคาเดียวกัน) — ตรวจครั้งเดียวจากค่าที่ client ส่งมา
+    // ราคาในฟอร์มต้องใช้ได้เสมอ (ใช้กับสีใหม่ สีที่ราคายังว่าง และทุกสีเมื่อแก้ช่องนี้)
     const sharedPrice = parseFloat(shared['Price']);
     if (isNaN(sharedPrice) || sharedPrice < 0) throw new Error("กรุณาระบุราคาให้ถูกต้อง");
     shared['Price'] = sharedPrice;
-    // ความจุเป็นฟิลด์ร่วมของสินค้าเช่นเดียวกับราคา — ทุก SKU ของ Model เดียวกันใช้ความจุเดียวกัน มีแค่สีที่ต่างกันต่อแถว
+    // ความจุ: กติกาเดียวกับราคา
     const sharedCapacity = (shared['Capacity'] || '').toString().trim();
     shared['Capacity'] = sharedCapacity;
     // ความจุเป็นฟิลด์บังคับ (owner request 2026-09-19); Marketing Model ว่าง = ใช้ Model (ลดช่องที่ต้องกรอก 2026-12-15)
@@ -257,23 +264,24 @@ function updateProductGroup_(payload, secureUser, ss) {
     if (modelIdx === -1 || skuIdx === -1) throw new Error("โครงสร้างชีต Products ไม่ถูกต้อง (ไม่พบคอลัมน์ Model/SKU)");
 
     const data = sheet.getDataRange().getValues();
-    const hasExisting = data.some((row, i) => i > 0 && (row[modelIdx] || '').toString().trim() === originalModel);
-    if (!hasExisting) throw new Error("ไม่พบสินค้า Model \"" + originalModel + "\" ในระบบ (อาจถูกลบไปแล้ว กรุณารีเฟรชหน้า)");
+    const mine = []; // แถวเดิมของรุ่นนี้
+    data.forEach((row, i) => { if (i > 0 && cellText_(row[modelIdx]) === originalModel) mine.push({ row: i + 1, sku: cellText_(row[skuIdx]), cells: row }); });
+    if (!mine.length) throw new Error("ไม่พบสินค้า Model \"" + originalModel + "\" ในระบบ (อาจถูกลบไปแล้ว กรุณารีเฟรชหน้า)");
+    const cell = (m, h) => { const c = headers.indexOf(h); return c === -1 ? '' : m.cells[c]; };
 
-    // วันขาย: ไม่ได้ส่งคีย์มา = คงค่าเดิมของรุ่น
-    const saleRow = data.find((row, i) => i > 0 && cellText_(row[modelIdx]) === originalModel), saleIn = c => {
-      if (Object.prototype.hasOwnProperty.call(shared, c)) return shared[c];
-      const ci = headers.indexOf(c); return ci === -1 || !saleRow ? '' : storedDate_(saleRow[ci]);
-    };
-    saleDatesClean_(saleIn(PRODUCT_SALE_COLS_[0]), saleIn(PRODUCT_SALE_COLS_[1])).forEach((v, k) => { shared[PRODUCT_SALE_COLS_[k]] = v; });
+    // แบรนด์/วันขายที่ไม่ได้ส่งมา: SKU ใหม่ใช้ค่าของสีแรก (SKU เดิมคงค่าของตัวเองอยู่แล้ว)
+    if (!sent(typed, 'Brand')) shared['Brand'] = cell(mine[0], 'Brand');
+    PRODUCT_SALE_COLS_.forEach(c => { if (!sent(typed, c)) shared[c] = storedDate_(cell(mine[0], c)); });
+    saleDatesClean_(shared[PRODUCT_SALE_COLS_[0]], shared[PRODUCT_SALE_COLS_[1]]).forEach((v, k) => { shared[PRODUCT_SALE_COLS_[k]] = v; });
 
-    if (!brandSent && saleRow && headers.indexOf('Brand') !== -1) shared['Brand'] = cellText_(saleRow[headers.indexOf('Brand')]);
+    // SKU ในฟอร์มคู่กับแถวเดิมด้วยรหัสตอนเปิดฟอร์ม (origSku — แก้รหัสได้) ก่อน แล้วค่อยคู่ด้วยรหัสในฟอร์ม; หนึ่งแถวใช้ได้ครั้งเดียว
+    const claimed = [], rowOf = variantsIn.map(() => null);
+    const claim = (k, sku) => { const m = sku && !rowOf[k] ? mine.find(x => x.sku === sku && claimed.indexOf(x) === -1) : null; if (m) { rowOf[k] = m; claimed.push(m); } };
+    variantsIn.forEach((v, k) => claim(k, cellText_(v.origSku)));
+    variantsIn.forEach((v, k) => { if (!cellText_(v.origSku)) claim(k, cellText_(v.sku)); });
+    const stockAdjusted = [];
 
-    // สต็อกจริงตอนนี้ของแต่ละ SKU ในรุ่นนี้ (ดู stockWas ด้านล่าง)
-    const stockCi = headers.indexOf('Stock'), stockNow = {}, stockAdjusted = [];
-    data.forEach((row, i) => { if (i > 0 && cellText_(row[modelIdx]) === originalModel) stockNow[cellText_(row[skuIdx])] = parseInt(row[stockCi], 10) || 0; });
-
-    // SKU ต้องไม่ซ้ำกับสินค้า "อื่น" ที่ไม่ใช่กลุ่มที่กำลังแก้ไข — แถวเดิมของกลุ่มนี้กำลังจะถูกลบแล้วเขียนใหม่อยู่แล้ว จึงชนกันเองไม่ได้ (อนุญาตให้คง SKU เดิมไว้ได้ตามปกติ)
+    // SKU ต้องไม่ซ้ำกับสินค้ารุ่นอื่น (ในรุ่นเดียวกันตรวจจากฟอร์ม: ทุกแถวของรุ่นอยู่ในฟอร์มหรือกำลังจะถูกลบ)
     const otherSkus = {};
     for (let i = 1; i < data.length; i++) {
       if ((data[i][modelIdx] || '').toString().trim() === originalModel) continue;
@@ -281,9 +289,9 @@ function updateProductGroup_(payload, secureUser, ss) {
       if (s) otherSkus[s] = true;
     }
 
-    const seenSku = {};
-    const newRows = variantsIn.map(v => {
-      const sku = (v.sku || '').toString().trim();
+    const seenSku = {}, textCols = ['SKU'].concat(PRODUCT_SALE_COLS_), edits = [], newRows = [];
+    variantsIn.forEach((v, k) => {
+      const sku = (v.sku || '').toString().trim(), m = rowOf[k];
       if (!sku) throw new Error("กรุณาระบุ SKU ให้ครบทุกแถว");
       if (seenSku[sku]) throw new Error("SKU ซ้ำกันในฟอร์ม: " + sku);
       if (otherSkus[sku]) throw new Error("SKU ซ้ำกับสินค้าอื่นที่มีอยู่แล้วในระบบ: " + sku);
@@ -292,35 +300,81 @@ function updateProductGroup_(payload, secureUser, ss) {
       let stock = parseInt(v.stock, 10);
       if (!Number.isInteger(stock) || stock < 0) throw new Error("สต๊อกของ SKU " + sku + " ไม่ถูกต้อง");
       // stockWas = เลขที่ฟอร์มโหลดมา, origSku = รหัสตอนเปิดฟอร์ม: มีคนจองระหว่างที่ฟอร์มเปิดอยู่ บันทึกเฉพาะส่วนที่แก้ บวกกับสต็อกจริงตอนนี้
-      const was = parseInt(v.stockWas, 10), cur = stockNow[cellText_(v.origSku) || sku];
-      if (Number.isInteger(was) && cur !== undefined && cur !== was) {
-        const saved = Math.max(0, cur + stock - was);
+      const loaded = parseInt(v.stockWas, 10), cur = m ? parseInt(cell(m, 'Stock'), 10) || 0 : undefined;
+      if (Number.isInteger(loaded) && cur !== undefined && cur !== loaded) {
+        const saved = Math.max(0, cur + stock - loaded);
         if (saved !== stock) stockAdjusted.push({ sku: sku, typed: stock, saved: saved });
         stock = saved;
       }
 
       const color = sanitizeSheetText_((v.color || '').toString().trim());
-      const rowObj = Object.assign({}, shared, {
+      const own = {
         'Model': originalModel,
         'SKU': sku,
         'Color': color,
         'Stock': stock,
         'Product Name': sanitizeSheetText_(buildAutoProductName_(originalModel, color))
-      });
+      };
+      // รูป: ชุดของ SKU นี้เอง ไม่งั้นใช้ชุดของรุ่นในฟอร์ม
       const perSkuImage = (v.image || '').toString().trim();
-      if (perSkuImage) rowObj['Image URL'] = sanitizeSheetText_(perSkuImage);
-      return headers.map(h => rowObj[h] !== undefined ? rowObj[h] : '');
+      if (perSkuImage) own['Image URL'] = sanitizeSheetText_(perSkuImage);
+      if (!m) {
+        const rowObj = Object.assign({}, shared, own);
+        newRows.push(headers.map(h => rowObj[h] !== undefined ? rowObj[h] : ''));
+        return;
+      }
+      const next = Object.assign({}, own);
+      if (!perSkuImage && sent(typed, 'Image URL')) next['Image URL'] = shared['Image URL'];
+      Object.keys(shared).forEach(h => {
+        if (sent(next, h) || h === 'Image URL') return;
+        // ช่องที่สีนี้ยังว่างอยู่ใช้ค่าที่ฟอร์มแสดง (หมวดหมู่หรือสถานะว่าง = สินค้าหายจากหน้าร้าน ทั้งที่ฟอร์มขึ้นว่า เปิด)
+        const blank = ['Category', 'Capacity', 'Price', 'Status', 'Channel', 'Marketing Model'].indexOf(h) > -1 && cellText_(cell(m, h)) === '';
+        if (!untouched(h) || blank) next[h] = shared[h];
+      });
+      // วันขายที่คงไว้: พิมพ์ในชีตเป็น วัน/เดือน/ปี ก็เขียนกลับเป็น ปี-เดือน-วัน; ตรวจคู่วันของสีนี้หลังรวมกับช่องที่แก้
+      const dates = PRODUCT_SALE_COLS_.map(c => { if (!sent(next, c) && storedDate_(cell(m, c))) next[c] = storedDate_(cell(m, c)); return next[c]; });
+      if (dates[0] && dates[1] && dates[0] > dates[1]) throw new Error("SKU " + sku + ": วันสิ้นสุดขาย (" + dates[1] + ") ต้องไม่ก่อนวันเริ่มขาย (" + dates[0] + ")");
+      const edit = cellEdit_(m.row, headers, m.cells, next, textCols);
+      if (edit) edits.push(edit);
     });
 
-    // ลบแถวเดิมทั้งหมดของ Model นี้ (ไล่จากล่างขึ้นบนกันเลขแถวเลื่อน) แล้วเขียนแถวใหม่ทั้งหมดแทน
-    for (let i = data.length - 1; i >= 1; i--) {
-      if ((data[i][modelIdx] || '').toString().trim() === originalModel) sheet.deleteRow(i + 1);
+    const firstNew = sheet.getLastRow() + 1;
+    try {
+      writeCells_(sheet, headers, edits, textCols);
+      if (newRows.length) writeProductRows_(sheet, headers, newRows);
+      SpreadsheetApp.flush(); // ให้ error ของการเขียนเกิดตรงนี้ ตอนที่ยังคืนค่าได้
+    } catch (writeErr) {
+      const left = undoCells_(sheet, headers, edits, textCols);
+      try {
+        const n = sheet.getLastRow() - firstNew + 1, added = newRows.map(r => cellText_(r[skuIdx]));
+        const rows = n > 0 ? sheet.getRange(firstNew, skuIdx + 1, n, 1).getDisplayValues().map((r, i) => added.indexOf(cellText_(r[0])) > -1 ? firstNew + i : 0).filter(Boolean) : [];
+        deleteRows_(sheet, rows);
+        SpreadsheetApp.flush();
+      } catch (e) { left.push('new rows'); }
+      clearTableCache_("Products");
+      if (left.length) logAudit_(secureUser.Username, "UPDATE_PRODUCT_GROUP_ERROR", "Product " + originalModel + " was not saved AND could not be put back (" + left.join(', ') + ") - check its rows in Products by hand: " + writeErr);
+      throw writeErr;
     }
-    writeProductRows_(sheet, headers, newRows);
-    clearTableCache_("Products");
-    logAudit_(secureUser.Username, "UPDATE_PRODUCT_GROUP", "Updated product: " + originalModel + " (" + newRows.length + " SKUs)");
+    lock.saved = true;
 
-    return { status: 'success', model: originalModel, skuCount: newRows.length, stockAdjusted: stockAdjusted };
+    // ลบ SKU ที่เอาออกจากฟอร์มเป็นอย่างสุดท้าย: ลบไม่สำเร็จ ส่วนอื่นก็บันทึกครบแล้ว — ตอบว่าสำเร็จพร้อมบอก SKU ที่ยังค้างอยู่
+    const gone = mine.filter(m => claimed.indexOf(m) === -1);
+    let notRemoved = [];
+    if (gone.length) {
+      try {
+        deleteRows_(sheet, gone.map(m => m.row));
+        SpreadsheetApp.flush();
+      } catch (delErr) {
+        try {
+          notRemoved = sheet.getDataRange().getValues().filter((r, i) => i > 0 && cellText_(r[modelIdx]) === originalModel).map(r => cellText_(r[skuIdx]));
+          variantsIn.forEach(v => { const k = notRemoved.indexOf(cellText_(v.sku)); if (k > -1) notRemoved.splice(k, 1); });
+        } catch (e) { notRemoved = gone.map(m => m.sku); }
+      }
+    }
+    clearTableCache_("Products");
+    logAudit_(secureUser.Username, "UPDATE_PRODUCT_GROUP", "Updated product: " + originalModel + " (" + variantsIn.length + " SKUs)" + (notRemoved.length ? " - not removed: " + notRemoved.join(', ') : ''));
+
+    return { status: 'success', model: originalModel, skuCount: variantsIn.length, stockAdjusted: stockAdjusted, notRemoved: notRemoved };
   } catch(e) {
     return { status: 'error', message: errMsg_(e) };
   } finally {
@@ -342,11 +396,7 @@ function bulkUpdateProducts_(payload, secureUser, ss) {
     const data = sheet.getDataRange().getValues();
     if (data.length <= 1) throw new Error("ไม่มีข้อมูลสินค้าในชีต");
     const headers = data[0].map(h => h.toString().trim());
-    const skuIdx = headers.indexOf("SKU");
-    const priceIdx = headers.indexOf("Price");
-    const origPriceIdx = headers.indexOf("Original Price");
-    const stockIdx = headers.indexOf("Stock");
-    const statusIdx = headers.indexOf("Status");
+    const skuIdx = headers.indexOf("SKU"), stockIdx = headers.indexOf("Stock");
 
     // หน้า "แก้ไขราคา/สต๊อกด่วน" ส่งคีย์แบบ SKU/Price/'Original Price'/'Stock Qty'/Status ส่วน API เดิมใช้ sku/price/originalPrice/stock/status — รับทั้งสองแบบ
     // (เดิมอ่านได้แค่แบบหลัง ทำให้หน้าจอบันทึกแล้วไม่มีอะไรเปลี่ยนแต่ขึ้นว่าสำเร็จ)
@@ -358,41 +408,51 @@ function bulkUpdateProducts_(payload, secureUser, ss) {
       if (s) updMap[s] = { sku: s, price: pick(raw, ['price', 'Price']), originalPrice: pick(raw, ['originalPrice', 'Original Price']), stock: pick(raw, ['stock', 'Stock', 'Stock Qty']), stockAdd: pick(raw, ['stockAdd', 'Stock Add']), status: pick(raw, ['status', 'Status']) };
     });
 
+    // เขียนเฉพาะช่องที่เปลี่ยน (เดิมเขียนทั้งตารางกลับ: ข้อความที่ขึ้นต้นด้วย = ของสินค้าอื่นกลายเป็นสูตรไปด้วย)
     let updatedCount = 0;
+    const edits = [];
     for (let i = 1; i < data.length; i++) {
       const sku = (data[i][skuIdx] || '').toString().trim();
       const u = updMap[sku];
       if (!u) continue;
-      if (priceIdx > -1 && u.price !== undefined && u.price !== '') {
+      const next = {};
+      if (u.price !== undefined && u.price !== '') {
         const p = parseFloat(u.price);
-        if (!isNaN(p) && p >= 0) data[i][priceIdx] = p;
+        if (!isNaN(p) && p >= 0) next['Price'] = p;
       }
-      if (origPriceIdx > -1 && u.originalPrice !== undefined) {
-        if (u.originalPrice === '' || u.originalPrice === null) data[i][origPriceIdx] = '';
+      if (u.originalPrice !== undefined) {
+        if (u.originalPrice === '' || u.originalPrice === null) next['Original Price'] = '';
         else {
           const op = parseFloat(u.originalPrice);
-          if (!isNaN(op) && op >= 0) data[i][origPriceIdx] = op;
+          if (!isNaN(op) && op >= 0) next['Original Price'] = op;
         }
       }
       // เพิ่ม/ลดสต๊อกแบบบวกกับค่าจริงในชีตตอนบันทึก (อยู่ใต้ lock) — ไม่ทับด้วยตัวเลขที่ค้างบนหน้าจอ ผลลัพธ์ไม่ต่ำกว่า 0
       if (stockIdx > -1 && u.stockAdd !== undefined && u.stockAdd !== '' && u.stockAdd !== null) {
         const add = parseInt(u.stockAdd, 10);
-        if (Number.isInteger(add) && add !== 0) data[i][stockIdx] = Math.max(0, (parseInt(data[i][stockIdx], 10) || 0) + add);
+        if (Number.isInteger(add) && add !== 0) next['Stock'] = Math.max(0, (parseInt(data[i][stockIdx], 10) || 0) + add);
       }
-      if (stockIdx > -1 && u.stock !== undefined && u.stock !== '') {
+      if (u.stock !== undefined && u.stock !== '') {
         const st = parseInt(u.stock, 10);
-        if (Number.isInteger(st) && st >= 0) data[i][stockIdx] = st;
+        if (Number.isInteger(st) && st >= 0) next['Stock'] = st;
       }
-      if (statusIdx > -1 && (u.status === 'เปิด' || u.status === 'ปิด')) {
-        data[i][statusIdx] = u.status;
-      }
+      if (u.status === 'เปิด' || u.status === 'ปิด') next['Status'] = u.status;
+      const edit = cellEdit_(i + 1, headers, data[i], next, []);
+      if (edit) edits.push(edit);
       updatedCount++;
     }
 
     if (updatedCount > 0) {
-      const outData = data.slice(1);
-      skuAsText_(sheet, outData, 2, headers.indexOf('SKU'));
-      sheet.getRange(2, 1, outData.length, headers.length).setValues(outData);
+      try {
+        writeCells_(sheet, headers, edits, []);
+        SpreadsheetApp.flush();
+      } catch (writeErr) {
+        const left = undoCells_(sheet, headers, edits, []);
+        clearTableCache_("Products");
+        if (left.length) logAudit_(secureUser.Username, "BULK_UPDATE_PRODUCTS_ERROR", "Prices/stock were not saved AND could not be put back (" + left.join(', ') + ") - check Products by hand: " + writeErr);
+        throw writeErr;
+      }
+      lock.saved = true;
       clearTableCache_("Products");
       logAudit_(secureUser.Username, "BULK_UPDATE_PRODUCTS", "Updated " + updatedCount + " SKU(s)");
     }

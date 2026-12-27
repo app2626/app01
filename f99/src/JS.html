@@ -128,6 +128,11 @@ window.app = {
     return s === 'Cancelled' || s === 'ยกเลิก';
   },
 
+  // กล่องแจ้งใบจองที่ยกเลิกแล้ว — หน้าค้นหาใบจองของพนักงานและของลูกค้าแสดงแทนขั้นตอนรับเครื่องและบัตร QR (text = ข้อความในโค้ด)
+  cancelledBoxHtml: function(text) {
+    return '<div class="trk-off"><i class="fas fa-ban"></i><div><b>ใบจองนี้ถูกยกเลิกแล้ว</b><p>' + window.app.esc(text) + '</p></div></div>';
+  },
+
   // flow สถานะออเดอร์ปัจจุบัน (ไม่รวม Cancelled) — อ่านจากชีต OrderStatus ตามลำดับแถวถ้ามี ≥2 แถว ไม่งั้น fallback มาตรฐาน
   // เดิมมี 3 จุดคัดลอกลอจิกนี้ซ้ำกัน (Orders grid select, grid filter, orderTimelineHtml) เสี่ยงแก้จุดเดียวแล้วหลุดไม่ตรงกัน — รวมมาไว้ที่เดียว
   getOrderStatusFlow: function() {
@@ -142,10 +147,10 @@ window.app = {
     if (!history || !history.length) return '';
     const esc = window.app.esc;
     const rows = history.map((h, i) => {
-      const last = i === history.length - 1;
+      const last = i === history.length - 1, off = last && window.app.isOrderCancelled({ 'Order Status': h.to });
       return '<li class="flex gap-2.5 items-start">'
-        + '<span class="mt-1 w-2.5 h-2.5 shrink-0 rounded-full ' + (last ? 'bg-emerald-500 ring-4 ring-emerald-100' : 'bg-slate-300') + '"></span>'
-        + '<span class="text-[11px] leading-snug"><strong class="' + (last ? 'text-emerald-700' : 'text-slate-700') + '">' + esc(h.to || '-') + '</strong>'
+        + '<span class="mt-1 w-2.5 h-2.5 shrink-0 rounded-full ' + (off ? 'bg-rose-500' : last ? 'bg-emerald-500 ring-4 ring-emerald-100' : 'bg-slate-300') + '"></span>'
+        + '<span class="text-[11px] leading-snug"><strong class="' + (off ? 'text-rose-600' : last ? 'text-emerald-700' : 'text-slate-700') + '">' + esc(h.to || '-') + '</strong>'
         + (h.from ? ' <span class="text-slate-400">(จาก ' + esc(h.from) + ')</span>' : '')
         + '<br><span class="text-slate-400 font-semibold">' + esc(h.time) + (showBy && h.by ? ' · ' + esc(h.by) : '') + '</span></span></li>';
     }).join('');
@@ -1155,6 +1160,7 @@ window.app = {
       const esc = this.esc, escJs = this.escAttrJs;
       const st = (o.status || 'Pending').toString();
       const stLower = st.toLowerCase();
+      const off = this.isOrderCancelled({ 'Order Status': st }); // ยกเลิกแล้ว: ไม่มีบัตร/QR/ปุ่มพิมพ์ และไม่มียอดค้างชำระ
       const isComplete = stLower.includes('complete') || stLower.includes('deliver') || stLower.includes('สำเร็จ') || stLower.includes('รับเครื่องแล้ว');
       const isReady = stLower.includes('ready') || stLower.includes('พร้อมรับ');
       const isConfirmed = stLower.includes('confirm') || stLower.includes('paid') || stLower.includes('ยืนยัน') || o.deposit > 0;
@@ -1165,29 +1171,30 @@ window.app = {
       const qrUrl = 'https:\/\/quickchart.io/qr?size=180&margin=1&text=' + qrPayload;
 
       container.innerHTML = `
-        <div id="publicPrintablePass" class="bg-white border-2 border-slate-900 rounded-3xl overflow-hidden shadow-lg animate-fade-in-up">
+        <div ${off ? '' : 'id="publicPrintablePass" '}class="bg-white border-2 border-slate-900 rounded-3xl overflow-hidden shadow-lg animate-fade-in-up">
           <div class="bg-[#141416] text-white p-5 border-b-4 border-[#FF6B00]">
              <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                   <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FF6B00] text-white text-[10px] font-black uppercase tracking-wider mb-1">
+                   ${off ? '' : `<div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FF6B00] text-white text-[10px] font-black uppercase tracking-wider mb-1">
                      <i class="fas fa-bolt text-[#E11D48]"></i> DIGITAL BOOKING PASS
-                   </div>
+                   </div>`}
                    <h2 class="text-lg font-black text-white font-mono tracking-wide">${esc(o.orderId)}</h2>
                    <p class="text-[11px] text-slate-300">วันที่ทำการจอง: ${esc(window.app.fmtTime(o.timestamp) || '-')}</p>
                 </div>
                 <div class="text-right">
                    <span class="inline-block px-3 py-1 rounded-full text-xs font-black shadow-xs ${
+                     off ? 'bg-rose-600 text-white' :
                      isComplete ? 'bg-emerald-500 text-white' :
                      isReady ? 'bg-sky-500 text-white' :
                      isConfirmed ? 'bg-amber-400 text-slate-900' : 'bg-slate-700 text-slate-200'
                    }">
-                     <i class="fas ${isComplete ? 'fa-check-circle' : isReady ? 'fa-box-open' : 'fa-clock'} mr-1"></i>สถานะ: ${esc(st)}
+                     <i class="fas ${off ? 'fa-ban' : isComplete ? 'fa-check-circle' : isReady ? 'fa-box-open' : 'fa-clock'} mr-1"></i>สถานะ: ${off ? 'ยกเลิกแล้ว' : esc(st)}
                    </span>
                 </div>
              </div>
           </div>
 
-          <div class="p-4 border-b border-slate-100 bg-slate-50/70">
+          ${off ? '<div class="p-4 border-b border-slate-100">' + this.cancelledBoxHtml('ใช้รับเครื่องไม่ได้ หากต้องการจองใหม่หรือสอบถามเรื่องเงินมัดจำ กรุณาติดต่อสาขาที่จอง') + '</div>' : `<div class="p-4 border-b border-slate-100 bg-slate-50/70">
              <div class="text-[10px] font-black text-slate-500 uppercase tracking-wider mb-2">ขั้นตอนการส่งมอบสินค้า</div>
              <div class="grid grid-cols-4 gap-2">
                 ${steps.map((label, idx) => {
@@ -1202,11 +1209,11 @@ window.app = {
                   `;
                 }).join('')}
              </div>
-          </div>
+          </div>`}
           ${this.statusHistoryHtml(o.history, false)}
 
-          <div class="p-5 md:p-6 grid grid-cols-1 md:grid-cols-12 gap-5">
-             <div class="md:col-span-7 space-y-4">
+          <div class="p-5 md:p-6 ${off ? '' : 'grid grid-cols-1 md:grid-cols-12 gap-5'}">
+             <div class="${off ? '' : 'md:col-span-7 '}space-y-4">
                 <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-1.5 text-xs">
                    <div class="flex justify-between">
                      <span class="text-slate-500 font-bold">ลูกค้า:</span>
@@ -1216,7 +1223,7 @@ window.app = {
                      <span class="text-slate-500 font-bold">สาขารับเครื่อง:</span>
                      <span class="text-slate-900 font-black">${esc(o.branch)} (${esc(o.channel)})</span>
                    </div>
-                   ${o.pickupDate ? `
+                   ${o.pickupDate && !off ? `
                      <div class="flex justify-between">
                        <span class="text-slate-500 font-bold">วันที่นัดรับเครื่อง:</span>
                        <span class="text-indigo-700 font-black">${esc(o.pickupDate)}</span>
@@ -1261,18 +1268,21 @@ window.app = {
                      <span>ยอดสุทธิรวม</span>
                      <span class="font-black text-slate-900 tabular-nums">฿${o.netTotal.toLocaleString('en-US', window.app.MONEY)}</span>
                    </div>
-                   <div class="flex justify-between text-emerald-700 font-bold">
+                   ${off ? (o.deposit > 0 ? `<div class="flex justify-between text-slate-600 font-bold">
+                     <span>เงินมัดจำที่ชำระไว้</span>
+                     <span class="font-black text-slate-900 tabular-nums">฿${o.deposit.toLocaleString('en-US', window.app.MONEY)}</span>
+                   </div>` : '') : `<div class="flex justify-between text-emerald-700 font-bold">
                      <span>ชำระเงินมัดจำแล้ว</span>
                      <span class="font-black tabular-nums">-฿${(o.deposit || 0).toLocaleString('en-US', window.app.MONEY)}</span>
                    </div>
                    <div class="flex justify-between items-center pt-2 border-t border-slate-200">
                      <span class="text-xs font-black text-slate-900 uppercase">ยอดคงเหลือชำระหน้าร้าน</span>
                      <span class="text-lg font-black text-[#E11D48] tabular-nums">฿${(o.balanceDue || 0).toLocaleString('en-US', window.app.MONEY)}</span>
-                   </div>
+                   </div>`}
                 </div>
              </div>
 
-             <div class="md:col-span-5 flex flex-col items-center justify-between bg-amber-50/70 border-2 border-amber-200 rounded-3xl p-5 text-center">
+             ${off ? '' : `<div class="md:col-span-5 flex flex-col items-center justify-between bg-amber-50/70 border-2 border-amber-200 rounded-3xl p-5 text-center">
                 <div class="w-full">
                    <div class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-amber-300 text-[10px] font-black text-slate-800 uppercase mb-3 shadow-2xs">
                      <i class="fas fa-qrcode text-[#E11D48]"></i> บัตรรับเครื่องดิจิทัล
@@ -1294,7 +1304,7 @@ window.app = {
                      <i class="fas fa-share-alt text-indigo-600"></i> คัดลอกลิงก์ตรวจสอบสถานะ
                    </button>
                 </div>
-             </div>
+             </div>`}
           </div>
         </div>
       `;
@@ -2397,7 +2407,7 @@ window.app = {
     localStorage.removeItem('tg_cart');
     sessionStorage.removeItem('tg_bk_staff');
     sessionStorage.removeItem('tg_bk_phone');
-    if (window.app.pos) window.app.pos.cartData = [];
+    if (window.app.pos) { window.app.pos.cartData = []; window.app.pos.activeTradeIn = null; }
   },
 
   openChangePassword: function() {

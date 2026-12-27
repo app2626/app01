@@ -38,7 +38,7 @@ function setupLocked_(userToken, opts) {
     const membersList = getTableDataAsJson_(membersSheetCheck);
     const caller = membersList.find(u => u.Username === tokenPayload.Username);
     if (caller && !tokenMatchesUser_(tokenPayload, caller)) throw new Error("Unauthorized: กรุณาเข้าสู่ระบบใหม่ก่อนใช้งาน Auto Setup");
-    if (!caller || caller.Role !== 'Admin') throw new Error("Permission Denied: เฉพาะ Admin เท่านั้น");
+    if (!caller || roleOf_(caller.Role) !== 'Admin') throw new Error("Permission Denied: เฉพาะ Admin เท่านั้น");
   }
   // บัญชี admin ถูกสร้างเฉพาะเมื่อยังไม่มีผู้ใช้เลย — รวมกรณีแท็บ Members มีแต่หัวตาราง (สำเนาชีตที่ลบข้อมูลออกแล้ว)
   const firstRun = !hasMembers_(ss);

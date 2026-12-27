@@ -11,10 +11,18 @@ function generateId_(prefix) {
 // กัน formula/CSV injection: ค่าที่ user พิมพ์เอง (ชื่อลูกค้า/หมายเหตุ/ชื่อพนักงานจอง ฯลฯ) เขียนลง Sheets ตรงๆ
 // ถ้าขึ้นต้นด้วย = + - @ ตัว Sheets จะตีความเป็นสูตรทันทีตอน setValues (ไม่เกี่ยวกับ number format ของคอลัมน์)
 // นำหน้าด้วย ' (single quote) บังคับให้เก็บเป็นข้อความเสมอ ตามคำแนะนำมาตรฐานของ Google/OWASP สำหรับ formula injection
+// เว้นวรรคก่อน = ก็กันด้วย: Google ไม่ได้ระบุไว้ว่าตัดเว้นวรรคนำหน้าก่อนตีความหรือไม่
 function sanitizeSheetText_(value) {
   const s = (value === null || value === undefined) ? '' : value.toString();
-  if (/^[=+\-@]/.test(s)) return "'" + s;
+  if (/^(\s*=|[+\-@])/.test(s)) return "'" + s;
   return s;
+}
+
+// ค่าที่อ่านจากชีตแล้วเขียนกลับ (2026-12-27): ' ที่กันสูตรไว้ไม่ถูกอ่านกลับมาด้วย เขียนซ้ำตรงๆ ข้อความจึงกลายเป็นสูตรที่ทำงานจริง — ต้องใส่คืนทุกครั้ง
+// ตัวเลขและวันที่คงชนิดเดิม; textCell = เซลล์ข้อความ (@) ซึ่งเก็บ ' ไว้ให้เห็น จึงใส่เฉพาะที่ขึ้นต้นด้วย = (เบอร์ +66 ต้องไม่มี ' โผล่มา)
+function keepText_(v, textCell) {
+  if (typeof v !== 'string') return v;
+  return textCell && !/^\s*=/.test(v) ? v : sanitizeSheetText_(v);
 }
 
 // ===== ล็อกและเวลา (2026-12-24) =====
@@ -22,10 +30,17 @@ var LOCK_BUSY_MSG_ = "มีผู้ใช้งานพร้อมกัน�
 
 // ขอล็อกก่อนเขียนชีต — ทุกฟังก์ชันที่บันทึกข้อมูลเรียกตัวนี้แทน LockService ตรงๆ (รอไม่ไหว = ข้อความไทย)
 // releaseLock() เขียนข้อมูลที่ค้างลงชีตให้เสร็จก่อนปล่อยล็อก (flush) — ไม่งั้นคนที่ต่อคิวอยู่อาจอ่านสต็อก/เลขใบจองเก่า
+// saved = true: ฟังก์ชันนั้น flush งานหลักสำเร็จแล้ว ที่ค้างอยู่เหลือแต่ประวัติ — เขียนไม่สำเร็จต้องไม่เปลี่ยนคำตอบเป็น error (ผู้ใช้จะทำซ้ำ)
 function writeLock_(waitMs) {
   const lock = LockService.getScriptLock();
   try { lock.waitLock(waitMs || 10000); } catch (e) { throw new Error(LOCK_BUSY_MSG_); }
-  return { releaseLock: () => { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } } };
+  const held = {
+    saved: false,
+    releaseLock: () => {
+      try { SpreadsheetApp.flush(); } catch (e) { if (!held.saved) throw e; console.error('A write after the work was saved failed: ' + e); } finally { lock.releaseLock(); }
+    }
+  };
+  return held;
 }
 
 // ข้อความ error ที่ส่งให้หน้าเว็บ (ตัดคำว่า "Error:" ที่ JavaScript เติมให้)
@@ -64,11 +79,61 @@ function appendInventoryLog_(sheet, rows) {
   sheet.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
 }
 
+// เขียนเฉพาะช่องที่ระบุ ช่องอื่นของแถวไม่ถูกแตะ; ช่องที่ติดกันในคอลัมน์เดียวรวมเป็นการเขียนครั้งเดียว
+// edits = [{ row (เลขแถวในชีต), vals: { หัวคอลัมน์: ค่า } }]; textCols = คอลัมน์ที่ต้องเป็นเซลล์ข้อความ
+function writeCells_(sheet, headers, edits, textCols) {
+  headers.forEach((h, c) => {
+    const cells = edits.filter(e => Object.prototype.hasOwnProperty.call(e.vals, h)).sort((a, b) => a.row - b.row);
+    for (let i = 0; i < cells.length;) {
+      let j = i + 1;
+      while (j < cells.length && cells[j].row === cells[j - 1].row + 1) j++;
+      const rng = sheet.getRange(cells[i].row, c + 1, j - i, 1);
+      if (textCols.indexOf(h) > -1) rng.setNumberFormat('@');
+      rng.setValues(cells.slice(i, j).map(e => [e.vals[h]]));
+      i = j;
+    }
+  });
+}
+
+// รวมเฉพาะช่องที่ค่าต่างจากในชีตจริง: stored = ค่าทั้งแถวจาก getValues, next = { หัวคอลัมน์: ค่าใหม่ }
+// → { row, vals: ค่าใหม่, old: ค่าเดิมไว้คืนเมื่อบันทึกไม่ครบ } ส่งให้ writeCells_ / undoCells_ ได้เลย; ไม่มีอะไรเปลี่ยน = null
+function cellEdit_(row, headers, stored, next, textCols) {
+  const e = { row: row, vals: {}, old: {} }, text = v => String(v === null || v === undefined ? '' : v).replace(/^'/, '');
+  headers.forEach((h, c) => {
+    if (!h || !Object.prototype.hasOwnProperty.call(next, h) || text(next[h]) === text(stored[c])) return;
+    const isText = textCols.indexOf(h) > -1;
+    e.vals[h] = keepText_(next[h], isText);
+    e.old[h] = keepText_(stored[c] === undefined ? '' : stored[c], isText);
+  });
+  return Object.keys(e.vals).length ? e : null;
+}
+
+// บันทึกไม่ครบ: เขียนค่าเดิมกลับทุกช่องที่แตะ → รายการแถวที่คืนไม่ได้ (ปกติว่าง)
+function undoCells_(sheet, headers, edits, textCols) {
+  const left = [];
+  edits.forEach(e => { try { writeCells_(sheet, headers, [{ row: e.row, vals: e.old }], textCols); } catch (err) { left.push('row ' + e.row); } });
+  return left;
+}
+
+// ลบหลายแถว (rows = เลขแถวในชีต) จากล่างขึ้นบน แถวที่ติดกันลบด้วยคำสั่งเดียว
+function deleteRows_(sheet, rows) {
+  const list = rows.slice().sort((a, b) => b - a);
+  for (let i = 0; i < list.length;) {
+    let j = i + 1;
+    while (j < list.length && list[j] === list[j - 1] - 1) j++;
+    sheet.deleteRows(list[j - 1], j - i);
+    i = j;
+  }
+}
+
+// เขียนประวัติไม่สำเร็จต้องไม่ทำให้งานที่บันทึกแล้วตอบเป็น error (2026-12-27) — เหลือร่องรอยไว้ในหน้า Executions ของ Apps Script
 function logAudit_(user, action, details) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName("AuditLog");
-  // user/action/details อาจมีข้อความจากผู้ใช้ (username ที่พิมพ์ตอน login, ชื่อ/ID ที่บันทึก) — กันขึ้นต้นด้วย = + - @ กลายเป็นสูตร
-  if(sheet) sheet.appendRow([generateId_('LOG'), "'" + nowText_(), sanitizeSheetText_(user), sanitizeSheetText_(action), sanitizeSheetText_(details)]);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName("AuditLog");
+    // user/action/details อาจมีข้อความจากผู้ใช้ (username ที่พิมพ์ตอน login, ชื่อ/ID ที่บันทึก) — กันขึ้นต้นด้วย = + - @ กลายเป็นสูตร
+    if(sheet) sheet.appendRow([generateId_('LOG'), "'" + nowText_(), sanitizeSheetText_(user), sanitizeSheetText_(action), sanitizeSheetText_(details)]);
+  } catch (e) { console.error('AuditLog was not written (' + action + '): ' + e); }
 }
 
 function cellText_(v) { return (v === null || v === undefined ? '' : v).toString().trim(); }

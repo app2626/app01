@@ -8,21 +8,7 @@ var PRODUCT_IMPORT_MAX_ROWS_ = 1000;
 var PRODUCT_IMPORT_REPORT_CAP_ = 200;
 
 // ===== นำเข้าแบบแก้ไขรายการเดิม (payload.update === true, 2026-12-23) =====
-// ช่องว่างในไฟล์ = ไม่เปลี่ยนค่า; เขียนเฉพาะช่องที่ค่าต่างจริง (ไม่เขียนทั้งแถว ค่าอื่น เช่น สต๊อก จึงไม่ถูกทับ)
-// ยิ่งเขียนน้อยยิ่งดี: รวมช่องที่ติดกันในคอลัมน์เดียวเป็นการเขียนครั้งเดียว; edits = [{ row (1-based), vals: { คอลัมน์: ค่า } }]
-function writeImportEdits_(sheet, headers, edits, textCols) {
-  headers.forEach((h, c) => {
-    const cells = edits.filter(e => Object.prototype.hasOwnProperty.call(e.vals, h)).sort((a, b) => a.row - b.row);
-    for (let i = 0; i < cells.length;) {
-      let j = i + 1;
-      while (j < cells.length && cells[j].row === cells[j - 1].row + 1) j++;
-      const rng = sheet.getRange(cells[i].row, c + 1, j - i, 1);
-      if (textCols.indexOf(h) > -1) rng.setNumberFormat('@');
-      rng.setValues(cells.slice(i, j).map(e => [e.vals[h]]));
-      i = j;
-    }
-  });
-}
+// ช่องว่างในไฟล์ = ไม่เปลี่ยนค่า; เขียนเฉพาะช่องที่ค่าต่างจริง (writeCells_ — ไม่เขียนทั้งแถว ค่าอื่น เช่น สต๊อก จึงไม่ถูกทับ)
 
 // ข้อความในไฟล์ต่างจากค่าในชีตหรือไม่ (' ที่ sanitizeSheetText_ เติมไว้กันสูตรไม่นับ)
 function importTextDiffers_(value, current) { return cellText_(value).replace(/^'/, '') !== cellText_(current).replace(/^'/, ''); }
@@ -53,7 +39,7 @@ function importProducts_(payload, secureUser, ss) {
     }
 
     const num = (v) => { const t = (v === null || v === undefined ? '' : v).toString().replace(/[,\s฿]/g, ''); return t === '' ? NaN : Number(t); };
-    const seenSku = {}, outRows = [], skipped = [], errors = [], warnings = [];
+    const seenSku = {}, outRows = [], skipped = [], errors = [], warnings = [], textCols = ['SKU', 'Model'].concat(PRODUCT_SALE_COLS_);
     const edits = [], changes = [];
     let skippedCount = 0, errorCount = 0, warningCount = 0, changeCount = 0, sameCount = 0, stockIgnored = 0;
     const note = (list, cnt, item) => { if (list.length < PRODUCT_IMPORT_REPORT_CAP_) list.push(item); return cnt + 1; };
@@ -157,7 +143,7 @@ function importProducts_(payload, secureUser, ss) {
       const ownImage = sanitizeSheetText_(get('Image URL'));
       if (ownImage) rowObj['Image URL'] = ownImage; // รูปเฉพาะ SKU เหมือนฟอร์มเพิ่มสินค้า
       seenSku[sku] = true;
-      outRows.push(headers.map(h => rowObj[h] !== undefined ? rowObj[h] : ''));
+      outRows.push(headers.map(h => rowObj[h] !== undefined ? keepText_(rowObj[h], textCols.indexOf(h) > -1) : '')); // ค่าของรุ่นเดิมอ่านมาจากชีต
     });
 
     // ฟิลด์ของรุ่นที่แก้แค่บาง SKU จนไม่ตรงกันในรุ่นเดียว — ไม่ห้าม แต่เตือน (หน้าร้านรวม SKU ตาม Model)
@@ -174,14 +160,14 @@ function importProducts_(payload, secureUser, ss) {
     }));
 
     if (!dryRun && edits.length > 0) {
-      writeImportEdits_(sheet, headers, edits, PRODUCT_SALE_COLS_);
+      writeCells_(sheet, headers, edits, PRODUCT_SALE_COLS_);
       clearTableCache_("Products");
       logAudit_(secureUser.Username, "IMPORT_PRODUCTS", "Updated " + edits.length + " SKU(s) from import: " + edits.slice(0, 10).map(e => cellText_(data[e.row - 1][skuIdx])).join(','));
     }
     if (!dryRun && outRows.length > 0) {
       const startRow = sheet.getLastRow() + 1;
       // SKU/Model เป็นข้อความเสมอ — ไม่ให้ Sheets ตีความรหัสตัวเลขยาวเป็นตัวเลข (ปัดเป็น 8.65E+13 / เสียความแม่นยำเกิน 15 หลัก)
-      [skuIdx, modelIdx].concat(PRODUCT_SALE_COLS_.map(c => headers.indexOf(c))).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
+      textCols.map(c => headers.indexOf(c)).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
       skuAsText_(sheet, outRows, startRow, headers.indexOf('SKU'));
       sheet.getRange(startRow, 1, outRows.length, headers.length).setValues(outRows);
       clearTableCache_("Products");
@@ -374,7 +360,7 @@ function importRecords_(payload, secureUser, ss) {
     });
 
     if (!dryRun && edits.length > 0) {
-      writeImportEdits_(sheet, headers, edits, []);
+      writeCells_(sheet, headers, edits, []);
       clearTableCache_(table);
       logAudit_(secureUser.Username, "IMPORT_" + table.toUpperCase(), "Updated " + edits.length + " " + table + " row(s) from import: " + edits.slice(0, 10).map(e => e.id).join(','));
     }

@@ -36,6 +36,7 @@ window.app.productGroup = {
 
       const wrap = document.getElementById('pgVariantRows');
       if (wrap) wrap.innerHTML = '';
+      this.showMix_([]);
       this.setAppendMode(false); // เริ่มฟอร์มใหม่ทุกครั้งในโหมด "สร้างสินค้าใหม่" ก่อน — checkModelExists() จะสลับเองถ้าพิมพ์ Model ที่มีอยู่แล้ว
       this.addVariantRow();
       this.addVariantRow();
@@ -221,6 +222,40 @@ window.app.productGroup = {
       h.classList.toggle('sale-warn', !!off);
     },
 
+    // ช่องที่ใช้ร่วมกันทั้งรุ่น อ่านจากฟอร์มด้วยตัวเดียวกันทั้งตอนเปิดฟอร์มแก้ไข (เก็บเป็น sharedWas) และตอนบันทึก
+    // server เทียบสองชุดนี้: ช่องที่เท่าเดิม = ไม่ได้แก้ แต่ละสีคงค่าของตัวเอง
+    SHARED_INPUTS: { 'Model': 'pgModel', 'Marketing Model': 'pgMarketingModel', 'Brand': 'pgBrand', 'Capacity': 'pgCapacity', 'Product Group': 'pgProductGroup', 'Unit': 'pgUnit', 'Category': 'pgCategory', 'Status': 'pgStatus',
+      'Price': 'pgPrice', 'Original Price': 'pgOriginalPrice', 'Sale Start': 'pgSaleStart', 'Sale End': 'pgSaleEnd',
+      'Display': 'pgDisplay', 'Processor': 'pgProcessor', 'RAM': 'pgRam', 'Rear Camera': 'pgRearCamera', 'Front Camera': 'pgFrontCamera', 'Battery': 'pgBattery', 'OS': 'pgOs', 'Connectivity': 'pgConnectivity', 'Warranty': 'pgWarranty' },
+    readShared_: function() {
+      const o = {};
+      Object.keys(this.SHARED_INPUTS).forEach(k => { const el = document.getElementById(this.SHARED_INPUTS[k]); o[k] = el ? el.value.trim() : ''; });
+      ['Price', 'Original Price'].forEach(k => { if (o[k] !== '') o[k] = Number(o[k]); });
+      if (!o['Marketing Model']) o['Marketing Model'] = o['Model']; // ว่าง = ใช้ Model (เซิร์ฟเวอร์ทำแบบเดียวกัน)
+      o['Channel'] = Array.from(document.querySelectorAll('.pgChannelChk:checked')).map(c => c.value).join(',') || 'ALL';
+      return o;
+    },
+    // ช่องที่แต่ละสีของรุ่นนี้ตั้งไว้ไม่เหมือนกัน (สะกดต่างแต่ความหมายเดียวกันไม่นับ)
+    MIX_LABELS: { 'Price': 'ราคา', 'Original Price': 'ราคาเดิม', 'Status': 'สถานะ', 'Sale Start': 'วันเริ่มขาย', 'Sale End': 'วันสิ้นสุดขาย', 'Channel': 'ช่องทางการขาย', 'Capacity': 'ความจุ', 'Category': 'หมวดหมู่', 'Brand': 'แบรนด์', 'Marketing Model': 'ชื่อที่แสดงหน้าร้าน', 'Product Group': 'กลุ่มสินค้า', 'Unit': 'หน่วย' },
+    mixedFields_: function(rows) {
+      const norm = (k, v) => {
+        v = String(v === null || v === undefined ? '' : v).trim();
+        if (/Price$/.test(k)) return String(Number(v.replace(/,/g, '')) || 0);
+        if (/^Sale /.test(k)) return window.app.grid.isoDate(v);
+        if (k === 'Channel') return v.split(',').map(s => s.trim()).filter(Boolean).sort().join() || 'ALL';
+        return k === 'Status' ? (v || 'เปิด') : v;
+      };
+      const out = Object.keys(this.SHARED_INPUTS).concat('Channel').filter(k => k !== 'Model' && rows.some(r => norm(k, r[k]) !== norm(k, rows[0][k])));
+      return out.map(k => this.MIX_LABELS[k] || 'สเปค').filter((t, i, a) => a.indexOf(t) === i);
+    },
+    showMix_: function(rows) {
+      const box = document.getElementById('pgMixNotice'), text = document.getElementById('pgMixText'), same = document.getElementById('pgSameAll');
+      const names = rows.length > 1 ? this.mixedFields_(rows) : [];
+      if (same) same.checked = false;
+      if (text) text.textContent = 'แต่ละสีของรุ่นนี้ตั้งค่าไม่เหมือนกัน: ' + names.join(', ') + ' ฟอร์มแสดงค่าของสีแรก ช่องที่ไม่ได้แก้ แต่ละสีจะคงค่าเดิมของตัวเอง ส่วนช่องที่แก้จะใช้กับทุกสี';
+      if (box) box.classList.toggle('hidden', !names.length);
+    },
+
     openEdit: function(model) {
       model = (model || '').toString().trim();
       const rows = (window.app.grid.dataList || []).filter(r => (r['Model'] || '').toString().trim() === model);
@@ -285,6 +320,8 @@ window.app.productGroup = {
       });
 
       this.foldExtras(true);
+      this.sharedWas = this.readShared_();
+      this.showMix_(rows);
       window.app.showModal('productGroupModal');
     },
 
@@ -380,41 +417,10 @@ window.app.productGroup = {
       if (this.saving) return; // อัปโหลดหลายรูปใช้เวลา — กดบันทึกซ้ำระหว่างรอต้องไม่บันทึกสองรอบ
       // ลิงก์ที่พิมพ์ค้างอยู่ในช่องแต่ยังไม่ได้กด Enter นับเป็นรูปด้วย
       if (!['main'].concat(this.variantRows.map(id => 'v' + id)).every(k => this.takeLinks(k))) return;
-      const getVal = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
-      const shared = {
-        'Model': document.getElementById('pgModel').value.trim(),
-        'Marketing Model': document.getElementById('pgMarketingModel').value.trim(),
-        'Brand': getVal('pgBrand'),
-        'Capacity': document.getElementById('pgCapacity').value.trim(),
-        'Product Group': document.getElementById('pgProductGroup').value.trim(),
-        'Unit': document.getElementById('pgUnit').value.trim(),
-        'Category': document.getElementById('pgCategory').value,
-        'Status': document.getElementById('pgStatus').value,
-        'Display': getVal('pgDisplay'),
-        'Processor': getVal('pgProcessor'),
-        'RAM': getVal('pgRam'),
-        'Rear Camera': getVal('pgRearCamera'),
-        'Front Camera': getVal('pgFrontCamera'),
-        'Battery': getVal('pgBattery'),
-        'OS': getVal('pgOs'),
-        'Connectivity': getVal('pgConnectivity'),
-        'Warranty': getVal('pgWarranty')
-      };
-      const priceRaw = document.getElementById('pgPrice').value.trim();
-      if (priceRaw === '' || isNaN(Number(priceRaw)) || Number(priceRaw) < 0) return Swal.fire('ผิดพลาด', 'กรุณาระบุราคาให้ถูกต้อง', 'error');
-      shared['Price'] = Number(priceRaw);
-
-      const origPriceRaw = document.getElementById('pgOriginalPrice').value.trim();
-      shared['Original Price'] = origPriceRaw === '' ? '' : Number(origPriceRaw);
-
-      shared['Sale Start'] = getVal('pgSaleStart'); shared['Sale End'] = getVal('pgSaleEnd');
+      const shared = this.readShared_();
+      if (shared['Price'] === '' || !(shared['Price'] >= 0)) return Swal.fire('ผิดพลาด', 'กรุณาระบุราคาให้ถูกต้อง', 'error');
       if (shared['Sale Start'] && shared['Sale End'] && shared['Sale Start'] > shared['Sale End']) return Swal.fire('ผิดพลาด', 'วันสิ้นสุดขายต้องไม่ก่อนวันเริ่มขาย', 'error');
-
-      const checkedChannels = Array.from(document.querySelectorAll('.pgChannelChk:checked')).map(c => c.value);
-      shared['Channel'] = checkedChannels.length ? checkedChannels.join(',') : 'ALL';
-
       if (!shared['Model']) return Swal.fire('ผิดพลาด', 'กรุณาระบุ Model', 'error');
-      if (!shared['Marketing Model']) shared['Marketing Model'] = shared['Model'] || ''; // ว่าง = ใช้ Model (เซิร์ฟเวอร์ทำแบบเดียวกัน)
       if (!shared['Capacity']) return Swal.fire('ผิดพลาด', 'กรุณาระบุความจุ', 'error');
 
       const variants = this.variantRows.map(id => {
@@ -451,14 +457,18 @@ window.app.productGroup = {
         const apiPayload = isEditing
           ? { originalModel: this.editingModel, shared: shared, variants: variants }
           : { shared: shared, variants: variants };
+        // ติ๊ก "ตั้งทุกสีให้เหมือนกัน" = ไม่ส่งค่าเดิมไปเทียบ เซิร์ฟเวอร์จะใช้ค่าในฟอร์มกับทุกสี
+        if (isEditing && !(document.getElementById('pgSameAll') || {}).checked) apiPayload.sharedWas = this.sharedWas;
         const res = await window.app.api(action, apiPayload);
         window.app.hideLoading();
         if (res && res.status === 'success') {
           window.app.hideModal('productGroupModal');
           await window.app.refreshGlobalData();
           await window.app.grid.loadData();
-          const adj = res.stockAdjusted || [];
-          if (adj.length) window.app.alertError('บันทึกสินค้าแล้ว', 'สต็อกเปลี่ยนระหว่างที่เปิดฟอร์มอยู่ (เช่น มีการจอง) ระบบจึงบันทึกยอดล่าสุดให้: ' + adj.map(a => a.sku + ' เหลือ ' + a.saved + ' ชิ้น').join(', '), 'info');
+          const adj = res.stockAdjusted || [], left = res.notRemoved || [], notes = [];
+          if (left.length) notes.push('ลบ SKU เหล่านี้ไม่สำเร็จ ยังอยู่ในระบบ: ' + left.join(', ') + ' กรุณาลบอีกครั้ง');
+          if (adj.length) notes.push('สต็อกเปลี่ยนระหว่างที่เปิดฟอร์มอยู่ (เช่น มีการจอง) ระบบจึงบันทึกยอดล่าสุดให้: ' + adj.map(a => a.sku + ' เหลือ ' + a.saved + ' ชิ้น').join(', '));
+          if (notes.length) window.app.alertError('บันทึกสินค้าแล้ว', notes.join(' / '), left.length ? 'warning' : 'info');
           else window.app.toast(isEditing
             ? 'บันทึกการแก้ไขสินค้า "' + shared['Model'] + '" สำเร็จ (' + res.skuCount + ' SKU)'
             : (res.appended
@@ -567,15 +577,13 @@ window.app.productGroup = {
         const oldOrig = oldOrigRaw === '' ? '' : (parseFloat(oldOrigRaw) || 0);
         const oldStatus = tr.getAttribute('data-orig-status') || 'เปิด';
 
-        if (newPrice !== oldPrice || String(newOrig) !== String(oldOrig) || stockAdd !== 0 || newStatus !== oldStatus) {
-          updates.push({
-            SKU: sku,
-            Price: newPrice,
-            'Original Price': newOrig,
-            'Stock Add': stockAdd, // จำนวนที่ "เพิ่ม" — server บวกกับสต๊อกจริงตอนบันทึก ไม่ทับด้วยตัวเลขเก่าบนหน้าจอ
-            Status: newStatus
-          });
-        }
+        // ส่งเฉพาะช่องที่แก้: ช่องอื่นอาจมีคนอื่นบันทึกไปแล้วระหว่างที่หน้านี้เปิดอยู่ (2026-12-27)
+        const u = { SKU: sku };
+        if (newPrice !== oldPrice) u.Price = newPrice;
+        if (String(newOrig) !== String(oldOrig)) u['Original Price'] = newOrig;
+        if (stockAdd !== 0) u['Stock Add'] = stockAdd; // จำนวนที่ "เพิ่ม" — server บวกกับสต๊อกจริงตอนบันทึก ไม่ทับด้วยตัวเลขเก่าบนหน้าจอ
+        if (newStatus !== oldStatus) u.Status = newStatus;
+        if (Object.keys(u).length > 1) updates.push(u);
       });
 
       if (updates.length === 0) {

@@ -136,6 +136,13 @@ function looksLikePasswordHash_(value) {
   return /^[a-f0-9]{64}$/i.test(v) || PW_V2_RE_.test(v);
 }
 
+// บทบาทที่ระบบรู้จัก (2026-12-27): ในชีตพิมพ์ "sales" หรือมีเว้นวรรค = บทบาทนั้น; คำอื่นหรือว่าง = '' ซึ่งเข้าใช้งานไม่ได้
+// ข้อห้ามในโค้ดเทียบตรงตัว (Role === 'Sales') — ก่อนมีตัวนี้ คนที่บทบาทสะกดไม่ตรงจึงหลุดข้อห้ามของ Sales ทั้งหมด
+function roleOf_(v) {
+  const r = cellText_(v).toLowerCase();
+  return ROLES_ALL_.find(x => x.toLowerCase() === r) || '';
+}
+
 function doLogin_(username, password, ss) {
   const sheet = ss.getSheetByName("Members");
   if(!sheet) return { status: 'error', message: 'กรุณากด Auto Setup ก่อน' };
@@ -190,6 +197,8 @@ function doLogin_(username, password, ss) {
 
   if (user) {
     rlCache.remove(rlKey); // login สำเร็จ — ล้างตัวนับ
+    user.Role = roleOf_(user.Role);
+    if (!user.Role) return { status: 'error', message: 'บัญชีนี้ยังไม่ได้ตั้งบทบาทให้ถูกต้อง กรุณาแจ้งผู้ดูแลระบบให้ตั้งบทบาทเป็น Admin, Manager หรือ Sales' };
     const storedPassword = user.Password;
     delete user.Password;
     if (user['Branch Code'] !== 'ALL') {

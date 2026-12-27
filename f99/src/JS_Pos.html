@@ -461,6 +461,7 @@ window.app.pos = {
           wrap.classList.remove('hidden');
           if (vWrap) { vWrap.classList.remove('lg:col-span-12'); vWrap.classList.add('lg:col-span-7'); }
           this.heroIndex = 0;
+          this._heroBanners = banners;
           let slidesHtml = '';
           let dotsHtml = '';
           banners.forEach((b, idx) => {
@@ -468,10 +469,7 @@ window.app.pos = {
             const img = window.app.formatImageUrl(b.url, 'w1600');
             const title = b.title || '';
             const sub = b.sub || '';
-            const link = b.link || '';
-            const clickAttr = link
-              ? (link.startsWith('http') ? 'onclick="window.open(\'' + escJs(link) + '\',\'_blank\')"' : 'onclick="window.app.pos.applyBannerSearch(\'' + escJs(link) + '\')"')
-              : (title ? 'onclick="window.app.pos.applyBannerSearch(\'' + escJs(title) + '\')"' : '');
+            const clickAttr = (b.link || title) ? 'onclick="window.app.pos.openBanner(window.app.pos._heroBanners[' + idx + '])"' : '';
             slidesHtml += '<div class="w-full h-full shrink-0 relative cursor-pointer select-none" ' + clickAttr + '>'
               + '<img src="' + esc(img) + '" alt="' + esc(title || 'Pre Booking Banner') + '" class="w-full h-full object-cover">'
               + ((title || sub)
@@ -498,6 +496,22 @@ window.app.pos = {
         }
       }
       this.renderVoucherStrip();
+    },
+
+    // กดแบนเนอร์ (สไลด์หลักและการ์ดแคมเปญใช้กฎเดียวกัน): เว็บภายนอก = เปิดแท็บใหม่, #pos = ดูสินค้าทั้งร้าน, #หน้าอื่น = ไปหน้านั้น,
+    // ข้อความอื่น หรือไม่มีลิงก์ = ใช้ข้อความ/ชื่อแบนเนอร์เป็นคำค้น
+    openBanner: function(b) {
+      const link = String((b && b.link) || '').trim();
+      if (/^https?:/i.test(link)) { window.open(link, '_blank'); return; }
+      if (link === '#pos') { this.clearStoreFilters(true); this.scrollToList_(); return; }
+      if (/^#[A-Za-z0-9_-]{1,40}$/.test(link)) { window.location.hash = link; return; }
+      const kw = link || (b && b.title);
+      if (kw) { this.clearStoreFilters(false); this.applyBannerSearch(kw); }
+    },
+    // เลื่อนไปต้นรายการสินค้า ให้หัวรายการอยู่ใต้แถบหัวร้านที่ติดขอบบนของจอ
+    scrollToList_: function() {
+      const bar = document.getElementById('storeFilterBar'), head = document.getElementById('posStoreHeader');
+      if (bar) window.scrollTo({ top: Math.max(0, bar.getBoundingClientRect().top + window.scrollY - (head ? head.offsetHeight : 0) - 8), behavior: 'smooth' });
     },
 
     applyBannerSearch: function(keyword) {
@@ -1723,9 +1737,7 @@ window.app.pos = {
       const c = (this._promoCamps || [])[i];
       if (!c) return;
       window.app.hideModal('promoHubModal');
-      if (c.link && /^https?:/i.test(c.link)) { window.open(c.link, '_blank'); return; }
-      const kw = c.link || c.title;
-      if (kw) { this.clearStoreFilters(false); this.applyBannerSearch(kw); }
+      this.openBanner(c);
     },
     promoHubCategory: function(cat) {
       window.app.hideModal('promoHubModal');
@@ -2731,6 +2743,12 @@ window.app.pos = {
       if(bGifts) bGifts.innerHTML = bGiftsHTML;
       if(cGifts) cGifts.innerHTML = cGiftsHTML;
     },
+    // ของแถมที่ติ๊กไว้ในหน้าสินค้า — ตะกร้าและใบเสนอราคาอ่านจากตัวเดียวกัน (prefix: bgift = แบรนด์, cgift = ช่องทาง)
+    pickedGifts_: function(boxId, prefix) {
+      return Array.from(document.querySelectorAll('#' + boxId + ' input[type="checkbox"]:checked')).map(cb => ({
+        name: cb.value, qty: parseInt((document.getElementById(cb.id.replace(prefix, prefix + 'Qty')) || {}).value) || 1
+      }));
+    },
     confirmAddToCart: function() {
       if (this.isBookingBlocked) {
         return window.app.alertError('ไม่สามารถดำเนินการได้', this.bookingBlockedMessage || 'ไม่อยู่ในช่วงเวลาการจองสินค้า', 'warning');
@@ -2749,38 +2767,17 @@ window.app.pos = {
           }
       }
 
-      const bGifts = []; let giftError = false;
+      let giftError = false;
       const modelCounts = {};
-      
-      document.querySelectorAll('#modalBrandGifts input[type="checkbox"]:checked').forEach(cb => {
-         const gQty = parseInt(document.getElementById(cb.id.replace('bgift','bgiftQty')).value) || 1;
-         const pData = window.app.globalData.products.find(x => x['Product Name'] === cb.value);
-         if (pData) {
-            if (gQty > this.stockOf(pData)) giftError = true;
-            let model = pData.Model || 'UNKNOWN';
-            if (model !== '-' && model !== '') {
-               if (!modelCounts[model]) modelCounts[model] = 0;
-               modelCounts[model] += gQty;
-            }
-         }
-         bGifts.push({name: cb.value, qty: gQty});
-      });
-      
-      const cGifts = [];
       const pickedSets = new Set([...document.querySelectorAll('#modalChannelGifts input[type="checkbox"]:checked')].map(cb => cb.getAttribute('data-set')));
       if (pickedSets.size > 1) return Swal.fire('ข้อจำกัดของแถม', 'ของแถมจากช่องทางเลือกรับได้เพียง 1 ชุด', 'warning');
-      document.querySelectorAll('#modalChannelGifts input[type="checkbox"]:checked').forEach(cb => {
-         const gQty = parseInt(document.getElementById(cb.id.replace('cgift','cgiftQty')).value) || 1;
-         const pData = window.app.globalData.products.find(x => x['Product Name'] === cb.value);
-         if (pData) {
-            if (gQty > this.stockOf(pData)) giftError = true;
-            let model = pData.Model || 'UNKNOWN';
-            if (model !== '-' && model !== '') {
-               if (!modelCounts[model]) modelCounts[model] = 0;
-               modelCounts[model] += gQty;
-            }
-         }
-         cGifts.push({name: cb.value, qty: gQty});
+      const bGifts = this.pickedGifts_('modalBrandGifts', 'bgift'), cGifts = this.pickedGifts_('modalChannelGifts', 'cgift');
+      bGifts.concat(cGifts).forEach(g => {
+         const pData = window.app.globalData.products.find(x => x['Product Name'] === g.name);
+         if (!pData) return;
+         if (g.qty > this.stockOf(pData)) giftError = true;
+         const model = pData.Model || 'UNKNOWN';
+         if (model !== '-') modelCounts[model] = (modelCounts[model] || 0) + g.qty;
       });
 
       if (giftError) return Swal.fire('สต๊อกของแถมไม่พอ', 'คุณเลือกจำนวนของแถมเกินกว่าที่มีในคลังคงเหลือ', 'warning');
@@ -3200,6 +3197,11 @@ window.app.pos = {
       if (stEl && !stEl.value) stEl.value = sessionStorage.getItem('tg_bk_staff') || '';
       if (phEl && !phEl.value) phEl.value = sessionStorage.getItem('tg_bk_phone') || '';
 
+      // ผลเก่าแลกใหม่ของรุ่นที่ไม่มีในตะกร้า (เช่น ของลูกค้าคนก่อนที่ไปโดยไม่ได้จอง) ต้องไม่ติดไปในหมายเหตุของใบจองนี้
+      if (!this.cartData.some(c => this.tradeInFits_(c.SKU)) && this.tradeNote_(false)) {
+        window.app.toast('เอาผลเก่าแลกใหม่ของ ' + window.app.pn(this.activeTradeIn.newName) + ' ออกจากหมายเหตุแล้ว เพราะไม่มีรุ่นนี้ในตะกร้า', 'info');
+      }
+
       this.updateTotal(); // ให้ส่วนลดอัตโนมัติ (cartAutoDiscount) เป็นค่าล่าสุดก่อนวาดสรุป
       this.renderCheckoutSummary();
       // มือถือ: สรุปรายการพับไว้ (เห็นยอดรวมที่หัวกล่อง) เพื่อให้ช่องกรอกแรกอยู่บนจอ
@@ -3377,6 +3379,7 @@ window.app.pos = {
                   const lkSpin = document.getElementById('coPhoneSpin'); if (lkSpin) lkSpin.classList.add('hidden');
                   ['coCustomer','coPhone','coEmail','coIdCard','coPreOrderNo','coPickupDate','coCodeHandraiser','bkStaffName','bkPhone','coRemark','coReceiptNo','coDeposit'].forEach(id => { if(document.getElementById(id)) document.getElementById(id).value = ''; });
                   if (document.getElementById('coConsent')) document.getElementById('coConsent').checked = false; // ลูกค้ารายถัดไปต้องยืนยันใหม่
+                  window.app.pos.setTradeIn_(null); // ผลประเมินเครื่องเก่าเป็นของลูกค้ารายนี้
                   document.getElementsByName('resStatus').forEach(r => r.checked = false);
                   
                   const pContainer = document.getElementById('cartPromosContainer');
@@ -3579,15 +3582,36 @@ window.app.pos = {
 
     applyTradeInNote: function() {
       if (!this.lastTradeInCalc) return;
-      this.activeTradeIn = Object.assign({}, this.lastTradeInCalc);
-      const t = this.activeTradeIn;
-      const noteStr = `[เทรดอิน: ${t.oldModel} เกรด ${t.grade} ลด ฿${t.totalTradeDiscount.toLocaleString('en-US', window.app.MONEY)} (ประเมิน ฿${t.estOldVal.toLocaleString('en-US', window.app.MONEY)} + Top-up ฿${t.topupVal.toLocaleString('en-US', window.app.MONEY)}) เหลือจ่ายสุทธิ ฿${t.netPayable.toLocaleString('en-US', window.app.MONEY)}]`;
-      const remEl = document.getElementById('coRemark');
-      if (remEl) {
-        remEl.value = remEl.value ? (remEl.value.trim() + '\n' + noteStr) : noteStr;
-      }
+      this.setTradeIn_(this.lastTradeInCalc);
       window.app.hideModal('tradeInModal');
       window.app.toast('แนบข้อมูลส่วนลดเก่าแลกใหม่เข้าใบเสนอราคาและหมายเหตุใบจองแล้ว!');
+    },
+    // ผลประเมินเก่าแลกใหม่ที่ใช้อยู่ มีได้ครั้งละหนึ่งรายการ (null = เอาออก)
+    setTradeIn_: function(calc) {
+      this.tradeNote_(false);
+      const t = this.activeTradeIn = calc ? Object.assign({}, calc) : null, m = n => '฿' + n.toLocaleString('en-US', window.app.MONEY);
+      if (!t) return;
+      t.note = '[เทรดอิน: ' + t.oldModel + ' เกรด ' + t.grade + ' ลด ' + m(t.totalTradeDiscount) + ' (ประเมิน ' + m(t.estOldVal) + ' + Top-up ' + m(t.topupVal) + ') เหลือจ่ายสุทธิ ' + m(t.netPayable) + ']';
+      this.tradeNote_(true);
+    },
+    // ใส่/เอาออก ข้อความของผลประเมินในหมายเหตุใบจอง (มีได้ข้อความเดียว) ข้อความอื่นที่พนักงานพิมพ์ไว้ไม่ถูกแตะ; คืน true เมื่อเอาข้อความออกจริง
+    tradeNote_: function(on) {
+      const el = document.getElementById('coRemark'), note = (this.activeTradeIn || {}).note;
+      if (!el || !note) return false;
+      const parts = el.value.split(note), had = parts.length > 1;
+      el.value = parts.map(s => s.trim()).concat(on ? note : []).filter(Boolean).join('\n');
+      return had && !on;
+    },
+    // ผลประเมินทำไว้สำหรับเครื่องใหม่รุ่นหนึ่ง (สีหรือความจุอื่นของรุ่นเดียวกันนับด้วย) — ใบเสนอราคาของรุ่นอื่นต้องไม่ถูกหัก
+    tradeInFits_: function(sku) {
+      const t = this.activeTradeIn, model = s => String((((window.app.globalData || {}).products || []).find(p => p.SKU == s) || {}).Model || '').trim();
+      return !!t && (t.newSku == sku || (model(sku) !== '' && model(sku) === model(t.newSku)));
+    },
+    // ปุ่มบนแถบเหนือใบเสนอราคา: use = ย้ายผลประเมินมาใช้กับสินค้าราคาสูงสุดในใบนี้, drop = เอาออก
+    quoteTradeIn: function(act) {
+      const it = act === 'use' && this.activeTradeIn ? (this.quoteItems || []).slice().sort((a, b) => b.price - a.price)[0] : null;
+      this.setTradeIn_(it ? Object.assign({}, this.activeTradeIn, { newSku: it.sku, newName: it.name, newPrice: it.price, netPayable: Math.max(0, it.price - this.activeTradeIn.totalTradeDiscount) }) : null);
+      this.openQuoteModal(this.quoteSource);
     },
 
     // =========================================================================
@@ -3611,16 +3635,6 @@ window.app.pos = {
         const prod = (window.app.globalData.products || []).find(p => p.SKU == sku);
         if (!prod) return Swal.fire('แจ้งเตือน', 'ไม่พบข้อมูลสินค้าที่เลือก', 'warning');
         const qty = parseInt((document.getElementById('modalProdQty') || {}).value || '1', 10) || 1;
-        const bGifts = [];
-        document.querySelectorAll('#modalBrandGifts .gift-qty-input').forEach(inp => {
-          const q = parseInt(inp.value, 10) || 0;
-          if (q > 0) bGifts.push({ name: inp.getAttribute('data-gift-name'), qty: q });
-        });
-        const cGifts = [];
-        document.querySelectorAll('#modalChannelGifts .gift-qty-input').forEach(inp => {
-          const q = parseInt(inp.value, 10) || 0;
-          if (q > 0) cGifts.push({ name: inp.getAttribute('data-gift-name'), qty: q });
-        });
         items.push({
           sku: prod.SKU,
           name: prod['Product Name'],
@@ -3628,8 +3642,8 @@ window.app.pos = {
           origPrice: parseFloat(String(prod['Original Price'] || '0').replace(/[^\d.\-]/g, '')) || 0,
           qty: qty,
           img: window.app.formatImageUrl(prod['Image URL']),
-          brandGifts: bGifts,
-          channelGifts: cGifts
+          brandGifts: this.pickedGifts_('modalBrandGifts', 'bgift'),
+          channelGifts: this.pickedGifts_('modalChannelGifts', 'cgift')
         });
       } else {
         if (this.cartData.length === 0) return Swal.fire('ตะกร้าว่างเปล่า', 'กรุณาเพิ่มสินค้าลงตะกร้าก่อนออกใบเสนอราคา', 'warning');
@@ -3649,7 +3663,9 @@ window.app.pos = {
       }
 
       const subtotal = items.reduce((s, it) => s + (it.price * it.qty), 0);
-      const tradeInVal = this.activeTradeIn ? (this.activeTradeIn.totalTradeDiscount || 0) : 0;
+      this.quoteSource = source; this.quoteItems = items;
+      const trade = this.activeTradeIn, tradeOn = items.some(it => this.tradeInFits_(it.sku));
+      const tradeInVal = tradeOn ? (trade.totalTradeDiscount || 0) : 0;
       const netTotal = Math.max(0, subtotal - promoDiscount - tradeInVal);
 
       // เก็บข้อความสำหรับคัดลอกส่ง LINE
@@ -3667,14 +3683,20 @@ window.app.pos = {
         }
       });
       if (promoDiscount > 0) txtLines.push('🏷️ ส่วนลดโปรโมชัน: -฿' + promoDiscount.toLocaleString('en-US', window.app.MONEY));
-      if (tradeInVal > 0 && this.activeTradeIn) txtLines.push('🔄 ส่วนลดเก่าแลกใหม่ (' + this.activeTradeIn.oldModel + '): -฿' + tradeInVal.toLocaleString('en-US', window.app.MONEY));
+      if (tradeInVal > 0) txtLines.push('🔄 ส่วนลดเก่าแลกใหม่ (' + trade.oldModel + '): -฿' + tradeInVal.toLocaleString('en-US', window.app.MONEY));
       txtLines.push('💰 ยอดสุทธิที่ต้องชำระ: ฿' + netTotal.toLocaleString('en-US', window.app.MONEY));
       if (netTotal >= 3000) {
         txtLines.push('💳 ผ่อน 0% นาน 10 เดือน: เพียง ฿' + Math.ceil(netTotal / 10).toLocaleString('en-US', window.app.MONEY) + '/เดือน (หรือ 24 เดือน ฿' + Math.ceil(netTotal / 24).toLocaleString('en-US', window.app.MONEY) + '/เดือน)');
       }
       this.currentQuoteText = txtLines.join('\n');
 
-      body.innerHTML = `
+      // แถบนี้อยู่นอกใบเสนอราคา จึงไม่ติดไปกับการพิมพ์
+      const tradeBtn = (act, label) => '<button type="button" class="sf-btn-2" data-act="' + act + '" onclick="window.app.pos.quoteTradeIn(\'' + act + '\')">' + label + '</button>';
+      const tradeBar = !trade ? '' : '<div id="quoteTradeBar" class="' + (tradeOn ? 'on' : '') + '"><span>' + (tradeOn
+        ? 'หักส่วนลดเก่าแลกใหม่ ' + esc(trade.oldModel) + ' ในใบนี้แล้ว'
+        : 'มีผลประเมินเก่าแลกใหม่ของ ' + window.app.pn(trade.newName) + ' ค้างอยู่ ใบนี้ไม่ได้หักให้') + '</span>'
+        + (tradeOn ? tradeBtn('drop', 'เอาออก') : tradeBtn('use', 'ใช้กับใบนี้') + tradeBtn('drop', 'ลบผลประเมิน')) + '</div>';
+      body.innerHTML = tradeBar + `
         <div id="quotePrintableCard" class="bg-white border-2 border-slate-900 rounded-2xl overflow-hidden shadow-md">
           <div class="bg-[#141416] text-white px-5 py-4 border-b-2 border-[#FF6B00] flex justify-between items-center">
             <div>
@@ -3719,7 +3741,7 @@ window.app.pos = {
             <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5 text-xs">
               <div class="flex justify-between text-slate-600 font-bold"><span>ราคารวมสินค้า</span><span>฿${subtotal.toLocaleString('en-US', window.app.MONEY)}</span></div>
               ${promoDiscount > 0 ? `<div class="flex justify-between text-[#E11D48] font-bold"><span>ส่วนลดคูปอง / โปรโมชัน ${promoLabel ? '(' + esc(promoLabel) + ')' : ''}</span><span>-฿${promoDiscount.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
-              ${tradeInVal > 0 && this.activeTradeIn ? `<div class="flex justify-between text-emerald-700 font-bold"><span>ส่วนลดเก่าแลกใหม่ (${esc(this.activeTradeIn.oldModel)} เกรด ${esc(this.activeTradeIn.grade)})</span><span>-฿${tradeInVal.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
+              ${tradeInVal > 0 ? `<div class="flex justify-between text-emerald-700 font-bold"><span>ส่วนลดเก่าแลกใหม่ (${esc(trade.oldModel)} เกรด ${esc(trade.grade)})</span><span>-฿${tradeInVal.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
               <div class="flex justify-between items-center pt-2 border-t border-slate-200">
                 <span class="text-sm font-black text-slate-900">ยอดชำระสุทธิ (Net Total)</span>
                 <span class="text-xl font-black text-[#E11D48] tabular-nums">฿${netTotal.toLocaleString('en-US', window.app.MONEY)}</span>
@@ -3802,6 +3824,7 @@ window.app.pos = {
         resWrap.innerHTML = orders.map(o => {
           const st = (o.status || 'Pending').toString();
           const stLower = st.toLowerCase();
+          const off = window.app.isOrderCancelled({ 'Order Status': st });
           const stepIdx = (stLower.includes('complete') || stLower.includes('deliver') || stLower.includes('สำเร็จ') || stLower.includes('รับเครื่องแล้ว')) ? 4
                         : (stLower.includes('ready') || stLower.includes('พร้อมรับ')) ? 3
                         : (stLower.includes('confirm') || stLower.includes('paid') || stLower.includes('ยืนยัน') || o.deposit > 0) ? 2 : 1;
@@ -3815,13 +3838,13 @@ window.app.pos = {
                   <span class="px-2 py-0.5 rounded bg-[#FF6B00] text-white text-[10px] font-black mr-2">${esc(o.orderId)}</span>
                   <span class="text-xs font-bold text-slate-200">ลูกค้า: ${esc(o.customerName || '-')} (${esc(o.maskedPhone || '-')})</span>
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full bg-white/15 text-[#FF6B00] text-[11px] font-extrabold">สถานะ: ${esc(st)}</span>
+                <span class="px-2.5 py-0.5 rounded-full ${off ? 'bg-rose-600 text-white' : 'bg-white/15 text-[#FF6B00]'} text-[11px] font-extrabold">สถานะ: ${off ? 'ยกเลิกแล้ว' : esc(st)}</span>
               </div>
 
               ${window.app.statusHistoryHtml(o.history, true)}
-              <div class="p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                <div class="md:col-span-8 space-y-3">
-                  <!-- 4-Step Visual Order Timeline -->
+              <div class="p-4 ${off ? '' : 'grid grid-cols-1 md:grid-cols-12 gap-4 items-center'}">
+                <div class="${off ? '' : 'md:col-span-8 '}space-y-3">
+                  ${off ? window.app.cancelledBoxHtml('ใช้รับเครื่องไม่ได้') : `<!-- 4-Step Visual Order Timeline -->
                   <div class="grid grid-cols-4 gap-1.5 pt-1">
                     ${steps.map((label, idx) => {
                       const done = (idx + 1) <= stepIdx;
@@ -3832,7 +3855,7 @@ window.app.pos = {
                         </div>
                       `;
                     }).join('')}
-                  </div>
+                  </div>`}
 
                   <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-1 text-xs">
                     <div class="text-[11px] text-slate-500 font-bold">สาขารับเครื่อง: <strong class="text-slate-800">${esc(o.branch)} (${esc(o.channel)})</strong> • วันที่จอง: ${esc(window.app.fmtTime(o.timestamp))}</div>
@@ -3847,12 +3870,12 @@ window.app.pos = {
                   </div>
                 </div>
 
-                <!-- Digital Booking Pass QR Code -->
+                ${off ? '' : `<!-- Digital Booking Pass QR Code -->
                 <div class="md:col-span-4 flex flex-col items-center justify-center bg-amber-50/60 border border-amber-200 rounded-2xl p-3 text-center">
                   <div class="text-[10px] font-black text-slate-800 uppercase tracking-wider mb-1"><i class="fas fa-ticket-alt text-[#E11D48] mr-1"></i>QR รับเครื่องที่สาขา</div>
                   <img src="${qrUrl}" alt="QR Code" class="w-28 h-28 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
                   <div class="text-[10px] font-mono font-bold text-slate-600 mt-1">${esc(o.orderId)}</div>
-                </div>
+                </div>`}
               </div>
             </div>
           `;

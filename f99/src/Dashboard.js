@@ -5,7 +5,7 @@
 var MEMBER_PUBLIC_FIELDS_ = ['Name', 'Username', 'Role', 'Branch Code'];
 
 function memberDirectory_(ss) {
-  return getTableDataAsJson_(ss.getSheetByName("Members")).map(m => { const o = {}; MEMBER_PUBLIC_FIELDS_.forEach(k => { o[k] = (m[k] === undefined || m[k] === null) ? '' : m[k]; }); return o; });
+  return getTableDataAsJson_(ss.getSheetByName("Members")).map(m => { const o = {}; MEMBER_PUBLIC_FIELDS_.forEach(k => { o[k] = (m[k] === undefined || m[k] === null) ? '' : m[k]; }); o.Role = roleOf_(o.Role); return o; });
 }
 
 // Sales เห็นเฉพาะสมาชิกสาขาเดียวกับตัวเอง (เหมือนใบจอง) — ต้องกรองหลังอ่านแคชเสมอ ห้ามกรองก่อนลงแคช

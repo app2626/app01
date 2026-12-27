@@ -95,11 +95,12 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
     // Members: สาขาต้องมีจริงในชีต Branches (หรือ ALL) และ Manager/Sales ห้ามว่าง — เดิมเป็นช่องพิมพ์อิสระ พิมพ์ผิดแล้วพนักงานล็อกอินได้แต่ไม่เห็นสาขา
     // ค่าที่ไม่ได้เปลี่ยนจากที่เก็บอยู่ไม่ตรวจซ้ำ (แถวเก่าที่รหัสสาขาถูกลบไปแล้วยังแก้ชื่อ/รหัสผ่านได้)
     if (tableName === "Members") {
-      const role = (dataObj.Role || '').toString().trim();
+      const role = roleOf_(dataObj.Role);
       const rIdx = headers.indexOf("Role");
-      const prevRole = (rowIndex > -1 && rIdx > -1) ? data[rowIndex - 1][rIdx].toString().trim() : null;
-      if (role !== prevRole && IMPORT_MEMBER_ROLES_.indexOf(role) === -1) throw new Error("บทบาทต้องเป็น Admin, Manager หรือ Sales");
-      if (prevRole === 'Admin' && role !== 'Admin' && !data.some((r, i) => i > 0 && i !== rowIndex - 1 && cellText_(r[rIdx]) === 'Admin')) throw new Error("ต้องมี Admin อย่างน้อย 1 บัญชี กรุณาตั้ง Admin คนอื่นก่อนเปลี่ยนบทบาทบัญชีนี้");
+      const prevRole = (rowIndex > -1 && rIdx > -1) ? cellText_(data[rowIndex - 1][rIdx]) : null;
+      if (!role && cellText_(dataObj.Role) !== prevRole) throw new Error("บทบาทต้องเป็น Admin, Manager หรือ Sales");
+      if (roleOf_(prevRole) === 'Admin' && role !== 'Admin' && !data.some((r, i) => i > 0 && i !== rowIndex - 1 && roleOf_(r[rIdx]) === 'Admin')) throw new Error("ต้องมี Admin อย่างน้อย 1 บัญชี กรุณาตั้ง Admin คนอื่นก่อนเปลี่ยนบทบาทบัญชีนี้");
+      if (role) dataObj.Role = role; // เก็บคำที่สะกดตรงเสมอ
       const bIdx = headers.indexOf("Branch Code");
       let branch = (dataObj['Branch Code'] === undefined || dataObj['Branch Code'] === null ? '' : dataObj['Branch Code']).toString().trim();
       const prevBranch = (rowIndex > -1 && bIdx > -1) ? data[rowIndex - 1][bIdx].toString().trim() : null;
@@ -176,6 +177,70 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
   }
 }
 
+// ลบใบจองทั้งใบ (เรียกใต้ lock) — ลำดับเดียวกับตอนจองและตอนยกเลิก: คืนสต๊อก → ลบแถว → ประวัติ (2026-12-27)
+// ลบไม่ครบ = อ่านใหม่ว่ายังเหลือแถวไหนจริง แล้วตั้งสต๊อกตามแถวที่หายไปแล้วเท่านั้น สั่งลบซ้ำจึงคืนสต๊อกไม่ซ้ำและไม่ขาด
+// (เดิมลบแถวทีละแถวก่อนแล้วค่อยคืนสต๊อก ล้มตรงกลาง = ใบจองหายแต่สต๊อกไม่กลับ)
+function deleteOrder_(sheet, data, idIndex, idValue, secureUser, ss, lock) {
+  const prodSheet = ss.getSheetByName("Products"), prodData = prodSheet.getDataRange().getValues();
+  const pSkuIdx = prodData[0].indexOf("SKU"), pStockIdx = prodData[0].indexOf("Stock");
+  const skuIdx = data[0].indexOf("SKU"), qtyIdx = data[0].indexOf("Qty"), statusIdx = data[0].indexOf("Order Status");
+  const branchIdx = data[0].indexOf("Branch Code"), remarkIdx = data[0].indexOf("Remark"), nameIdx = data[0].indexOf("Product Name");
+  const rows = [];
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][idIndex] != idValue) continue;
+    const sku = data[i][skuIdx], live = data[i][statusIdx] !== 'Cancelled';
+    // ของแถมที่ตอน checkout สต๊อกไม่พอ (processGift) ไม่เคยตัดสต๊อกจริง — ต้องเช็คจาก marker "รอสต๊อกของแถม" ที่ Remark ของแถวนั้นโดยตรง
+    // ไม่ใช่เดาจากสต๊อกปัจจุบัน เพราะสต๊อกอาจถูกเติม/ตัดจากรายการอื่นไปแล้วหลัง checkout ทำให้เดาผิดทั้งสองทาง
+    const back = live && sku && sku !== 'DISCOUNT' && !(remarkIdx > -1 && cellText_(data[i][remarkIdx]) === 'รอสต๊อกของแถม');
+    rows.push({
+      row: i + 1, text: JSON.stringify(data[i]), sku: sku, qty: parseInt(data[i][qtyIdx] || 0), branch: data[i][branchIdx],
+      prod: back ? prodData.findIndex((p, k) => k > 0 && p[pSkuIdx] == sku) : -1,
+      coupon: live && nameIdx > -1 ? couponCodeOfRow_(sku, data[i][nameIdx]) : ''
+    });
+  }
+  if (!rows.length) return { status: 'error', message: 'Record not found' };
+
+  // ตั้งสต๊อก = ค่าก่อนลบ + จำนวนของแถวที่ถูกลบแล้ว
+  const setStock = gone => {
+    if (!rows.some(r => r.prod > -1)) return;
+    prodSheet.getRange(2, pStockIdx + 1, prodData.length - 1, 1).setValues(prodData.slice(1).map((p, k) => {
+      const mine = gone.filter(r => r.prod === k + 1);
+      return [mine.length ? mine.reduce((sum, r) => sum + r.qty, parseInt(p[pStockIdx] || 0)) : p[pStockIdx]];
+    }));
+    clearTableCache_("Products"); // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม.
+  };
+  let failed = null;
+  try {
+    setStock(rows);
+    deleteRows_(sheet, rows.map(r => r.row));
+    SpreadsheetApp.flush();
+  } catch (e) {
+    failed = e;
+    try {
+      const left = sheet.getDataRange().getDisplayValues().filter(r => r[idIndex] == idValue).map(r => JSON.stringify(r));
+      rows.forEach(r => { const k = left.indexOf(r.text); r.left = k > -1; if (r.left) left.splice(k, 1); });
+      setStock(rows.filter(r => !r.left));
+      SpreadsheetApp.flush();
+    } catch (e2) {
+      logAudit_(secureUser.Username, "DELETE_ORDER_ERROR", "Order " + idValue + " was not deleted completely AND the stock could not be set again - check the order and Products stock by hand: " + e2);
+      throw failed;
+    }
+  }
+  const gone = rows.filter(r => !r.left);
+  if (gone.length) {
+    lock.saved = true;
+    const now = nowText_(), inv = gone.filter(r => r.prod > -1).map(r => [generateId_('INV'), now, r.sku, "DELETE (REVERT)", r.qty, r.branch, secureUser.Username]);
+    try { appendInventoryLog_(ss.getSheetByName("InventoryLog"), inv); } catch (invErr) {
+      logAudit_(secureUser.Username, "DELETE_ORDER_WARN", "Order " + idValue + " deleted but InventoryLog was not written: " + invErr);
+    }
+    const codes = gone.map(r => r.coupon).filter(Boolean);
+    if (codes.length) shiftCouponUsage_(ss, codes, -1, idValue, secureUser.Username);
+    logAudit_(secureUser.Username, "DELETE_ORDER", "Deleted Order ID: " + idValue + " (" + gone.length + (gone.length < rows.length ? " of " + rows.length : "") + " rows)");
+  }
+  if (gone.length < rows.length) throw (gone.length ? new Error("ลบใบจองได้ไม่ครบทุกรายการ กรุณากดลบอีกครั้ง") : failed);
+  return { status: 'success' };
+}
+
 function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
     const lock = writeLock_();
     try {
@@ -190,70 +255,8 @@ function deleteRecord_(tableName, idValue, secureUser, ss, confirmed) {
       if (idIndex === -1) return { status: 'error', message: 'โครงสร้างชีต ' + tableName + ' ไม่ถูกต้อง (ไม่พบคอลัมน์ ' + idField + ')' };
   
       if (tableName === 'Orders') {
-          if (secureUser.Role === 'Sales' || secureUser.Role === 'Manager') return { status: 'error', message: 'ไม่มีสิทธิ์ลบรายการออเดอร์' };
-        
-        const prodSheet = ss.getSheetByName("Products");
-        const invSheet = ss.getSheetByName("InventoryLog");
-        const now = nowText_();
-        const prodData = prodSheet.getDataRange().getValues();
-        const pSkuIdx = prodData[0].indexOf("SKU");
-        const pStockIdx = prodData[0].indexOf("Stock");
-
-        const skuIdx = data[0].indexOf("SKU");
-        const qtyIdx = data[0].indexOf("Qty");
-        const statusIdx = data[0].indexOf("Order Status");
-        const branchIdx = data[0].indexOf("Branch Code");
-        const remarkIdx = data[0].indexOf("Remark");
-        
-        let deletedCount = 0;
-        let invRows = [];
-        const couponBack = [], nameIdx = data[0].indexOf("Product Name");
-        
-        for (let i = data.length - 1; i >= 1; i--) {
-          if (data[i][idIndex] == idValue) {
-            let rowStatus = data[i][statusIdx];
-            let rowSku = data[i][skuIdx];
-            let rowQty = parseInt(data[i][qtyIdx] || 0);
-            let rowBranch = data[i][branchIdx];
-            
-            // ของแถมที่ตอน checkout สต๊อกไม่พอ (processGift) ไม่เคยตัดสต๊อกจริง — ต้องเช็คจาก marker "รอสต๊อกของแถม" ที่ Remark ของแถวนั้นโดยตรง
-            // ไม่ใช่เดาจากสต๊อกปัจจุบัน (currentStock < rowQty) เพราะสต๊อกอาจถูกเติม/ตัดจากรายการอื่นไปแล้วหลัง checkout ทำให้เดาผิดทั้งสองทาง
-            let shouldRestore = rowStatus !== 'Cancelled' && rowSku && rowSku !== 'DISCOUNT'
-              && !(remarkIdx > -1 && (data[i][remarkIdx] || '').toString().trim() === 'รอสต๊อกของแถม');
-            if (shouldRestore) {
-              for (let p = 1; p < prodData.length; p++) {
-                if (prodData[p][pSkuIdx] == rowSku) {
-                  prodData[p][pStockIdx] = parseInt(prodData[p][pStockIdx] || 0) + rowQty;
-                  invRows.push([generateId_('INV'), now, rowSku, "DELETE (REVERT)", rowQty, rowBranch, secureUser.Username]);
-                  break;
-                }
-              }
-            }
-            
-            const usedCode = rowStatus !== 'Cancelled' && nameIdx > -1 ? couponCodeOfRow_(rowSku, data[i][nameIdx]) : '';
-            if (usedCode) couponBack.push(usedCode);
-            sheet.deleteRow(i + 1);
-            deletedCount++;
-          }
-        }
-        
-        if (deletedCount > 0) {
-          let newStocks = [];
-          for (let p = 1; p < prodData.length; p++) {
-             newStocks.push([prodData[p][pStockIdx]]);
-          }
-          if (newStocks.length > 0) {
-            prodSheet.getRange(2, pStockIdx + 1, newStocks.length, 1).setValues(newStocks);
-            // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม.
-            clearTableCache_("Products");
-          }
-          if (invRows.length > 0) {
-            appendInventoryLog_(invSheet, invRows);
-          }
-          if (couponBack.length) shiftCouponUsage_(ss, couponBack, -1, idValue, secureUser.Username);
-          logAudit_(secureUser.Username, "DELETE_ORDER", "Deleted Order ID: " + idValue + " (" + deletedCount + " rows)");
-          return { status: 'success' };
-        }
+        if (secureUser.Role !== 'Admin') return { status: 'error', message: 'ไม่มีสิทธิ์ลบรายการออเดอร์' };
+        return deleteOrder_(sheet, data, idIndex, idValue, secureUser, ss, lock);
       } else {
         if (tableName === 'Members' && cellText_(idValue).toLowerCase() === cellText_(secureUser.Username).toLowerCase()) return { status: 'error', message: 'ลบบัญชีของตัวเองที่กำลังใช้งานอยู่ไม่ได้' };
         if (tableName === 'Branches' && data.filter((r, i) => i > 0 && r[idIndex] == idValue).length === 1) {

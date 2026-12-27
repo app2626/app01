@@ -3835,4 +3835,18 @@ html.sf-site:not(.dark) .sf-pop-card, html.sf-site:not(.dark) .sf-pop-card:hover
   html.sf-site .bnn-flash-emblem { padding: 6px 7px; }
   html.sf-site .bnn-timer-box { min-width: 30px; padding: 3px 2px; }
 }
+
+/* ===== กล่องแจ้งสถานะ (2026-12-27): ใบจองที่ยกเลิก (.trk-off), เก่าแลกใหม่เหนือใบเสนอราคา (#quoteTradeBar), หน้าตั้งค่าโหลดไม่สำเร็จ (#ssLoadError) ===== */
+.trk-off, #ssLoadError { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid #fecdd3; border-radius: 12px; background: #fff1f2; color: #9f1239; font-size: 13px; line-height: 1.55; }
+.trk-off i, #ssLoadError > i { margin-top: 3px; font-size: 16px; }
+.trk-off b, #ssLoadError b { font-size: 14px; }
+#ssLoadError { flex-wrap: wrap; margin-bottom: 16px; }
+#ssLoadError > div { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+#quoteTradeBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid #fde68a; border-radius: 12px; background: #fffbeb; color: #78350f; font-size: 13px; line-height: 1.5; }
+#quoteTradeBar.on { border-color: #a7f3d0; background: #ecfdf5; color: #065f46; }
+#quoteTradeBar span { flex: 1 1 220px; min-width: 0; }
+#quoteTradeBar .sf-btn-2 { padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600; }
+html.dark .trk-off, html.dark #ssLoadError { border-color: rgba(251, 113, 133, .4); background: rgba(225, 29, 72, .16); color: #fecdd3; }
+html.dark #quoteTradeBar, html.dark #pgMixNotice { border-color: rgba(251, 191, 36, .4); background: rgba(245, 158, 11, .14); color: #fde68a; }
+html.dark #quoteTradeBar.on { border-color: rgba(52, 211, 153, .4); background: rgba(16, 185, 129, .14); color: #a7f3d0; }
 </style>

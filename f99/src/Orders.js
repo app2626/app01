@@ -492,9 +492,13 @@ function checkoutLocked_(payload, secureUser, ss, after) {
       // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม. แล้วขายเกิน
       clearTableCache_("Products");
     }
+    let orderStartRow = 0;
     try {
     if (orderRows.length > 0) {
-      const orderStartRow = orderSheet.getLastRow() + 1;
+      orderStartRow = orderSheet.getLastRow() + 1;
+      // กันสูตรอีกชั้นที่จุดเขียน: ชื่อสินค้า ช่องทาง สาขา อ่านมาจากชีต และ Client Request ID มาจากหน้าเว็บ — ยังไม่มี ' นำหน้า (SKU ต้องตรงกับหน้าสินค้าทุกตัวอักษร จึงไม่แตะ)
+      const skuCi = orderHeaders.indexOf('SKU');
+      orderRows.forEach(r => r.forEach((v, c) => { if (c !== skuCi) r[c] = keepText_(v); }));
       growSheet_(orderSheet, orderStartRow + orderRows.length - 1);
       // บังคับ format '@' ที่ ORDER_TEXT_COLS_ กัน Sheets ตีความเบอร์/เลขบัตรเป็นตัวเลข (เลข 0 นำหน้าหาย) และ Timestamp เป็นวันที่ (วัน/เดือนสลับ)
       ORDER_TEXT_COLS_.concat(["Timestamp"]).forEach(col => {
@@ -506,14 +510,21 @@ function checkoutLocked_(payload, secureUser, ss, after) {
       SpreadsheetApp.flush(); // ให้ error ของการเขียนใบจองเกิดตรงนี้ (คืนสต็อกได้) ไม่ใช่ไปเกิดตอนเขียนประวัติสต็อก
     }
     } catch (orderWriteErr) {
+      const stuck = [];
+      // Google อาจเขียนแถวไปแล้วแต่ตอบว่าไม่สำเร็จ: เอาแถวของใบนี้ออก ไม่งั้นมีใบจองค้างในชีตทั้งที่พนักงานเห็นว่าจองไม่สำเร็จ (2026-12-27)
+      try {
+        if (orderStartRow && orderSheet.getLastRow() >= orderStartRow) {
+          const written = orderSheet.getRange(orderStartRow, 1, orderRows.length, orderRows[0].length);
+          if (written.getValues()[0][0] === orderId) written.clearContent();
+        }
+      } catch (e) { stuck.push('order rows'); }
       if (stockBackup) {
         try {
           prodSheet.getRange(2, stockIdx + 1, stockBackup.length, 1).setValues(stockBackup);
           clearTableCache_("Products");
-        } catch (restoreErr) {
-          try { logAudit_(secureUser.Username, "CHECKOUT_ERROR", "Order " + orderId + " was not saved AND stock could not be restored - check Products stock by hand: " + restoreErr); } catch (e3) {}
-        }
+        } catch (e) { stuck.push('stock'); }
       }
+      if (stuck.length) logAudit_(secureUser.Username, "CHECKOUT_ERROR", "Order " + orderId + " was not saved AND could not be put back (" + stuck.join(', ') + ") - check the order and Products stock by hand: " + orderWriteErr);
       throw orderWriteErr;
     }
     if (invRows.length > 0) {
@@ -861,7 +872,8 @@ function publicTrackOrderLookup_(payload, ss) {
   rlCache.remove(rlKey); // ยืนยันถูก — ล้างตัวนับของใบจองนี้
 
   // คำนวณยอดคงเหลือชำระหน้าร้าน
-  orderData.balanceDue = Math.max(0, orderData.netTotal - orderData.deposit);
+  const cancelled = ['Cancelled', 'ยกเลิก'].indexOf(cellText_(orderData.status)) > -1; // ใบที่ยกเลิกแล้วไม่มียอดต้องชำระ
+  orderData.balanceDue = cancelled ? 0 : Math.max(0, orderData.netTotal - orderData.deposit);
   orderData.history = getOrderStatusHistory_(ss, orderData.orderId, false);
 
   return { status: 'success', order: orderData };
@@ -980,7 +992,8 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
       const oIds = colOf("OrderID"), oSkus = colOf("SKU"), wId = cellText_(dataObj._orig.id), wSku = cellText_(dataObj._orig.sku);
       rowIdx = locateRow_(oRows, rowIdx, i => wId !== '' && cellText_(oIds[i][0]) === wId && cellText_(oSkus[i][0]) === wSku);
     }
-    const oldDataRow = orderSheet.getRange(rowIdx, 1, 1, orderSheet.getLastColumn()).getValues()[0];
+    const oldRange = orderSheet.getRange(rowIdx, 1, 1, orderSheet.getLastColumn());
+    const oldDataRow = oldRange.getValues()[0], shownRow = oldRange.getDisplayValues()[0];
     
     const orderId = oldDataRow[oHeaders.indexOf("OrderID")];
     if (!orderId) throw new Error("ไม่พบ OrderID");
@@ -995,8 +1008,8 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
         && (oldDataRow[oHeaders.indexOf("Order Status")] || '').toString().trim() === 'Cancelled'
         && (dataObj["Order Status"] || '').toString().trim() !== 'Cancelled') throw new Error("ใบจองที่ยกเลิกแล้วเปลี่ยนสถานะไม่ได้ (เฉพาะแอดมิน)");
     
-    let newStatus = dataObj["Order Status"] || oldDataRow[oHeaders.indexOf("Order Status")];
-    // Order Status/Reservation Status เป็นค่าจาก <select> ที่ควบคุมชุดค่าตายตัว — ไม่อยู่ใน FREE_TEXT_COLS_ (ห้าม sanitize ทับ ดู comment บรรทัดล่าง)
+    let newStatus = cellText_(dataObj["Order Status"]) || oldDataRow[oHeaders.indexOf("Order Status")];
+    // Order Status/Reservation Status เป็นค่าจาก <select> ที่ควบคุมชุดค่าตายตัว
     // แต่ก็ต้อง whitelist-validate ฝั่ง server เพราะ API รับ payload ดิบได้โดยไม่ผ่าน <select> ของ UI — ไม่งั้นเขียนสตริงใดๆ (รวมถึง formula) ลงคอลัมน์นี้ได้ตรงๆ
     if (dataObj["Order Status"] !== undefined) {
       const statusSheet = ss.getSheetByName("OrderStatus");
@@ -1069,6 +1082,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
     };
     
     let orderUpdates = [];
+    const textCols = ORDER_TEXT_COLS_.concat(["SKU", "Timestamp"]);
     
     matchingRows.forEach(item => {
       let r = item.rowIndex;
@@ -1081,7 +1095,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
       let oldRemarkVal = rData[oHeaders.indexOf("Remark")];
       
       let newSkuVal, newQtyVal, newStatusVal;
-      let newRowData = [];
+      const next = {}; // เฉพาะช่องที่เปลี่ยนจริง: ช่องอื่นของแถว (ข้อความลูกค้า วันที่ สูตรในคอลัมน์ที่ร้านเพิ่มเอง) ไม่ถูกเขียนซ้ำ
       
       if (r === rowIdx) {
         newSkuVal = cellText_(dataObj["SKU"]) || oldSkuVal;
@@ -1112,57 +1126,40 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
           dataObj["Qty"] = newQtyVal; dataObj["Unit Price"] = unitPrice; dataObj["Row Total"] = newQtyVal * unitPrice;
         }
 
-        // Deposit เป็นคอลัมน์ตัวเลข (ไม่อยู่ใน FREE_TEXT_COLS_ ด้านล่าง จึงไม่ผ่าน sanitizeSheetText_) แต่ก็ไม่เคย validate มาก่อน
+        // Deposit เป็นคอลัมน์ตัวเลข ต้องเก็บเป็นตัวเลขเท่านั้น
         // เหมือน Qty ด้านบน — payload ดิบส่งสตริง/formula เข้าคอลัมน์ตัวเลขนี้ตรงๆ ได้ ถ้าไม่ parse+เช็คก่อน
         // แถวของแถม/ส่วนลดไม่มีมัดจำ (ช่องว่าง) — ว่างเหมือนเดิมได้ แต่ลบมัดจำที่มีอยู่ให้ว่างไม่ได้
-        if (cellText_(dataObj["Deposit"]) === '' && cellText_(rData[oHeaders.indexOf("Deposit")]) === '') delete dataObj["Deposit"];
+        const oldDeposit = rData[oHeaders.indexOf("Deposit")];
+        if (cellText_(dataObj["Deposit"]) === '' && cellText_(oldDeposit) === '') delete dataObj["Deposit"];
         if (dataObj["Deposit"] !== undefined) {
           const depositVal = parseFloat(dataObj["Deposit"].toString().replace(/,/g, ''));
           if (isNaN(depositVal) || depositVal < 0) throw new Error("จำนวนเงินมัดจำไม่ถูกต้อง");
           dataObj["Deposit"] = depositVal;
+          if (depositVal === priceNumber_(oldDeposit)) delete dataObj["Deposit"];
         }
 
-        // กัน formula injection บนฟิลด์ข้อความอิสระที่ user พิมพ์เอง — ห้ามครอบคอลัมน์ตัวเลข/ควบคุม (Row Total, Qty, Order Status ฯลฯ)
-        // ไม่งั้นค่าตัวเลขจะกลายเป็นสตริงและพังการรวมยอด/สถานะ
-        // Receipt No เป็นข้อความอิสระเหมือนกัน (sanitize แล้วตอนสร้างออเดอร์ใน processCheckout_) — เดิมหลุดจากลิสต์นี้ตอนแก้ไขออเดอร์
-        const FREE_TEXT_COLS_ = ["Customer Name", "Contact Number", "Email", "ID Card_Passport", "Code Handraiser", "Promo", "Staff", "Booking Phone", "Customer Interests", "Remark", "Receipt No", "Pre Order No", "Pickup Date"];
-        oHeaders.forEach(h => {
-          if (dataObj[h] !== undefined && h !== "_rowIndex") {
-            newRowData.push(FREE_TEXT_COLS_.includes(h) ? sanitizeSheetText_(dataObj[h]) : dataObj[h]);
-          } else {
-            newRowData.push(rData[oHeaders.indexOf(h)]);
-          }
+        // ฟอร์มส่งทุกช่องของแถวกลับมาตามที่ตารางแสดง — ข้อความเท่าเดิม = ไม่ได้แก้; ข้อความใหม่ผ่านตัวกันสูตรใน cellEdit_
+        oHeaders.forEach((h, c) => {
+          if (h === "_rowIndex" || h === "Order Status" || dataObj[h] === undefined || cellText_(dataObj[h]) === cellText_(shownRow[c])) return;
+          next[h] = dataObj[h];
         });
       } else {
         newSkuVal = oldSkuVal;
         newQtyVal = oldQtyVal;
         newStatusVal = newStatus;
-        
-        oHeaders.forEach(h => {
-          if (h === "Order Status") {
-            newRowData.push(newStatus);
-          } else {
-            newRowData.push(rData[oHeaders.indexOf(h)]);
-          }
-        });
       }
+      if (cellText_(oldStatusVal) !== cellText_(newStatus)) next["Order Status"] = newStatus;
       
       adjustStockAndLog(oldStatusVal, newStatusVal, oldSkuVal, newSkuVal, oldQtyVal, newQtyVal, branchVal, oldRemarkVal);
-      orderUpdates.push({row: r, data: newRowData, old: rData});
+      const edit = cellEdit_(r, oHeaders, rData, next, textCols);
+      if (edit) orderUpdates.push(edit);
     });
     
     // ลำดับการเขียน (เหมือนตอนจอง): สต๊อก → ใบจอง → InventoryLog
     // เขียนใบจองไม่สำเร็จ = คืนแถวใบจองและสต๊อกเป็นค่าเดิม ไม่งั้นกดยกเลิกซ้ำแล้วสต๊อกถูกคืนสองรอบ
     let stockBackup = null;
     const stockRange = () => prodSheet.getRange(2, pStockIdx + 1, prodData.length - 1, 1);
-    // (7.1) บังคับ format '@' ที่ ORDER_TEXT_COLS_ ก่อนเขียน กันเลข 0 นำหน้าเบอร์/เลขบัตรหาย
-    const piiColIdx = ORDER_TEXT_COLS_.map(h => oHeaders.indexOf(h)).filter(i => i > -1);
-    const writeOrderRow = (row, data) => {
-      piiColIdx.forEach(ci => orderSheet.getRange(row, ci + 1).setNumberFormat('@'));
-      skuAsText_(orderSheet, [data], row, oHeaders.indexOf('SKU'));
-      orderSheet.getRange(row, 1, 1, data.length).setValues([data]);
-    };
-    let started = 0;
+    let writing = false;
     try {
       if (invRows.length > 0) {
         stockBackup = stockRange().getValues();
@@ -1170,11 +1167,12 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
         // สต๊อกเปลี่ยนแล้วต้องเคลียร์ cache — ไม่งั้น POS เห็นสต๊อกเก่าได้ถึง 6 ชม.
         clearTableCache_("Products");
       }
-      orderUpdates.forEach(update => { started++; writeOrderRow(update.row, update.data); });
+      writing = true;
+      writeCells_(orderSheet, oHeaders, orderUpdates, textCols);
       SpreadsheetApp.flush(); // ให้ error ของการเขียนเกิดตรงนี้ ตอนที่ยังคืนค่าได้
+      lock.saved = true;
     } catch (writeErr) {
-      const undo = [];
-      orderUpdates.slice(0, started).forEach(u => { try { writeOrderRow(u.row, u.old.slice()); } catch (e) { undo.push('row ' + u.row); } });
+      const undo = writing ? undoCells_(orderSheet, oHeaders, orderUpdates, textCols) : [];
       if (stockBackup) { try { stockRange().setValues(stockBackup); clearTableCache_("Products"); } catch (e) { undo.push('stock'); } }
       try { SpreadsheetApp.flush(); } catch (e) { undo.push('flush'); }
       if (undo.length) { try { logAudit_(secureUser.Username, "EDIT_ORDER_ERROR", "Order " + orderId + " was not saved AND could not be put back (" + undo.join(', ') + ") - check the order and Products stock by hand: " + writeErr); } catch (e) {} }

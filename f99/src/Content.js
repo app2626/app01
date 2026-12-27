@@ -273,10 +273,9 @@ function saveNewsCategory_(payload, secureUser, ss) {
       const nsh = ss.getSheetByName('News');
       const nl = nsh.getLastRow();
       if (nl >= 2) {
-        const cats = nsh.getRange(2, 2, nl - 1, 1).getValues();
-        let changed = false;
-        const out = cats.map(function(r) { if (newsStr_(r[0]) === oldName) { changed = true; return [clean]; } return r; });
-        if (changed) nsh.getRange(2, 2, nl - 1, 1).setValues(out);
+        const cats = nsh.getRange(2, 2, nl - 1, 1).getValues(), edits = [];
+        cats.forEach(function(r, i) { if (newsStr_(r[0]) === oldName) edits.push({ row: i + 2, vals: { [NEWS_HEADERS_[1]]: clean } }); });
+        writeCells_(nsh, NEWS_HEADERS_, edits, []);
       }
     }
     logAudit_(secureUser.Username, 'NEWS_CAT_UPDATE', 'Updated news category: ' + oldName + ' -> ' + name);

@@ -155,7 +155,7 @@ function approveInvoice_(payload, secureUser, ss) {
     data[rowIdx][aaCol] = now;
     const range = sheet.getRange(rowIdx + 1, 1, 1, headers.length);
     range.setNumberFormat('@');
-    range.setValues([data[rowIdx]]); // เขียนทั้งแถวครั้งเดียว (rule 8: batch write)
+    range.setValues([data[rowIdx].map(v => keepText_(v, true))]); // เขียนทั้งแถวครั้งเดียว (rule 8: batch write) — ข้อความที่ผู้ขอพิมพ์ต้องไม่กลายเป็นสูตร
 
     logAudit_(secureUser.Username, "INVOICE_APPROVE", "Approved invoice " + data[rowIdx][headers.indexOf("Invoice No")] + " (" + invoiceId + ")");
     return { status: 'success', approvedBy: approverName, approvedAt: now };

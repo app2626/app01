@@ -17,17 +17,47 @@ class Range {
   clearContent() { for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) if (this.sh.rows[this.r + i - 1]) this.sh._set(this.r + i, this.c + j, ''); return this; }
   setFontWeight() { return this; } setBackground() { return this; } setFontColor() { return this; }
 }
+// ---------- strict cells (opt-in) ----------
+// A real Google Sheets cell does not keep a written value as is: text that starts with = becomes a live formula, a leading ' is dropped (and is not
+// given back by getValues), digits become a number and 1-5 becomes a date. A cell formatted as text (@) keeps every character - except that a text
+// starting with = (also after a space) is still counted as a formula there: Google does not document that case, so the tests assume the worst.
+// A test that needs this calls strictCells() on its own copy of this module before any data is written; =Members!B2 then shows that cell.
+let strict = false;
+const strictCells = () => { strict = true; };
+const isFormula = v => !!(v && typeof v === 'object' && v.formula);
+const showFormula = f => { const m = /^=([A-Za-z_]+)!([A-Z])(\d+)$/.exec(f); return m && sheets[m[1]] ? sheets[m[1]]._get(Number(m[3]), m[2].charCodeAt(0) - 64) : '#ERROR!'; };
+const cellValue = (v, fmt) => {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string' && /^\s*=./.test(v)) return { formula: v.trim() };
+  if (fmt === '@') return v instanceof Date ? v : String(v);
+  if (typeof v !== 'string') return v;
+  if (v[0] === "'") return v.slice(1);
+  if (/^[+-]?\d+(\.\d+)?$/.test(v) && v.length < 16) return Number(v);
+  if (/^\+./.test(v)) return { formula: '=' + v };
+  const dm = /^(\d{1,2})-(\d{1,2})$/.exec(v);
+  if (dm && Number(dm[1]) >= 1 && Number(dm[1]) <= 31 && Number(dm[2]) >= 1 && Number(dm[2]) <= 12) { const d = new Date(new Date().getFullYear(), Number(dm[2]) - 1, Number(dm[1])); d.display = v; return d; }
+  return v;
+};
+// every live formula in the workbook, as "Sheet / column / row: formula"
+const formulas = () => Object.values(sheets).reduce((all, s) => { s.rows.forEach((r, i) => r.forEach((v, j) => { if (isFormula(v)) all.push(s.name + ' / ' + s.rows[0][j] + ' / ' + (i + 1) + ': ' + v.formula); })); return all; }, []);
 class Sheet {
   constructor(name) { this.name = name; this.rows = []; this.fmt = {}; }
-  _get(r, c) { const row = this.rows[r - 1]; const v = row ? row[c - 1] : undefined; return v === undefined ? '' : v; }
-  _set(r, c, v) { while (this.rows.length < r) this.rows.push([]); const row = this.rows[r - 1]; while (row.length < c) row.push(''); row[c - 1] = v; }
+  _get(r, c) { const row = this.rows[r - 1]; const v = row ? row[c - 1] : undefined; return v === undefined ? '' : isFormula(v) ? showFormula(v.formula) : v; }
+  _set(r, c, v) { while (this.rows.length < r) this.rows.push([]); const row = this.rows[r - 1]; while (row.length < c) row.push(''); row[c - 1] = strict ? cellValue(v, this.fmt[r + ':' + c]) : v; }
   getName() { return this.name; } getId() { return 1; }
   getLastRow() { let n = this.rows.length; while (n > 0 && this.rows[n - 1].every(v => v === '' || v === undefined)) n--; return n; }
   getLastColumn() { return this.rows.reduce((m, r) => Math.max(m, r.length), 0); }
   getRange(r, c, nr, nc) { return new Range(this, r, c, nr || 1, nc || 1); }
   getDataRange() { return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
-  appendRow(a) { this.rows.push(a.slice()); }
-  deleteRow(i) { this.rows.splice(i - 1, 1); }
+  appendRow(a) { if (!strict) { this.rows.push(a.slice()); return; } const r = this.getLastRow() + 1; a.forEach((v, i) => this._set(r, i + 1, v)); }
+  deleteRow(i) { Sheet.prototype.deleteRows.call(this, i, 1); }
+  deleteRows(i, n) {
+    this.rows.splice(i - 1, n);
+    if (!strict) return;
+    const fmt = {}; // formats move up with their rows
+    Object.keys(this.fmt).forEach(k => { const [r, c] = k.split(':').map(Number); if (r < i) fmt[k] = this.fmt[k]; else if (r >= i + n) fmt[(r - n) + ':' + c] = this.fmt[k]; });
+    this.fmt = fmt;
+  }
   clearContents() { this.rows = []; }
   deleteColumn(c) { this.rows.forEach(r => r.splice(c - 1, 1)); }
   insertColumnAfter(c) { this.rows.forEach(r => { while (r.length < c) r.push(''); r.splice(c, 0, ''); }); }
@@ -91,4 +121,4 @@ vm.createContext(ctx);
 for (const f of require('../tools/server-files.js')()) vm.runInContext(f.code, ctx, { filename: f.name });
 
 
-module.exports = { ctx, sheets, cache, ss, SRC };
+module.exports = { ctx, sheets, cache, ss, SRC, strictCells, formulas };

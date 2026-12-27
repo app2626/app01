@@ -125,7 +125,7 @@ function writeTargets_(ss, list) {
   const data = sheet.getDataRange().getValues(), h = data[0].map(cellText_), c = targetCols_(h), w = Math.max(h.length, c.q + 1);
   const rows = list.map(t => {
     const old = data.slice(1).find(r => cellText_(r[c.n]) === t[0]);
-    const row = []; for (let i = 0; i < w; i++) row.push(old && old[i] !== undefined ? old[i] : '');
+    const row = []; for (let i = 0; i < w; i++) row.push(old && old[i] !== undefined ? keepText_(old[i]) : '');
     row[c.n] = sanitizeSheetText_(t[0]); row[c.q] = t[1];
     return row;
   });

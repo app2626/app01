@@ -107,6 +107,8 @@ function apiHandlerInner_(action, payload, userToken) {
       if (!secureUser) throw new Error("Invalid User Session");
       // token ผูกกับรหัสผ่านที่ใช้ตอน login — เปลี่ยน/รีเซ็ตรหัสผ่านแล้ว token เดิมใช้ไม่ได้ (token ที่ออกก่อน 2026-11-17 ไม่มี pv = ต้อง login ใหม่)
       if (!tokenMatchesUser_(payloadObj, secureUser)) throw new Error("Invalid or Expired Token. Please login again.");
+      secureUser.Role = roleOf_(secureUser.Role);
+      if (!secureUser.Role) throw new Error("Invalid User Session: unknown role"); // หน้าเว็บพากลับไปหน้าเข้าสู่ระบบ ซึ่งบอกสาเหตุ
 
       if (secureUser['Branch Code'] !== 'ALL') {
         const branches = getTableDataAsJson_(ss.getSheetByName("Branches"));

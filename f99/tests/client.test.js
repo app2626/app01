@@ -7,7 +7,7 @@ if (!process.env.CLIENT_PART) {
     const c = spawn(process.execPath, [__filename], { env: Object.assign({}, process.env, { CLIENT_PART: String(n) }) }); let out = '';
     c.stdout.on('data', d => (out += d)); c.stderr.on('data', d => (out += d)); c.on('close', code => done({ out, code }));
   });
-  Promise.all([1, 2, 3, 4, 5, 6].map(run)).then(rs => {
+  Promise.all([1, 2, 3, 4, 5, 6, 7].map(run)).then(rs => {
     let p = 0, f = 0, errs = 0, broken = 0;
     rs.forEach((r, i) => {
       console.log('---- part ' + (i + 1) + '\n' + r.out.trim());
@@ -89,7 +89,7 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const waitFor = async (expr, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await ev(expr)) return true; } catch (e) {} await sleep(100); } throw new Error('timeout waiting: ' + expr); };
 
-// แบ่งชุดเทสต์เป็น 6 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
+// แบ่งชุดเทสต์เป็น 7 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
 let pass = 0, fail = 0; const fails = []; let curPart = 1;
 const section = (name, part) => { curPart = part; if (inPart()) console.log('== ' + name); };
 const inPart = () => !PART || PART === curPart;
@@ -294,17 +294,18 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await shot('footer-company-desktop');
     await P("(()=>{(window.__fx||[]).forEach(([e,v])=>{e.style.opacity=v});window.app.globalData.settings=window.__s0;window.app.renderFooterCompany();return true})()");
   });
+  // ฟอร์มจริงอยู่ใน popup เสมอ (readForm แจ้งข้อผิดบน popup) จึงต้องเปิดเอง; คืน api ใน finally ไม่งั้นข้อนี้ล้มแล้วข้อถัดไปล้มตามทั้งส่วน
   await T('cms banners: edit save sends bannerId+rowIndex+dates; reversed date range blocked; old banner tabs gone', async () => {
-    const r = JSON.parse(await ev(`(async()=>{ const a=window.app, c=a.cms; const o={api:a.api,rg:a.refreshGlobalData};
+    const r = JSON.parse(await ev(`(async()=>{ const a=window.app, c=a.cms; const o={api:a.api,rg:a.refreshGlobalData}; try {
       const cfg=c.cfg('banners'); const row={type:'herobanner',rowIndex:7,id:'BAN-XYZ',url:'https://example.com/x.png'};
       document.body.insertAdjacentHTML('beforeend','<div id="__cf"><input id="cmsUrl" value="https://example.com/x.png"><input id="cmsTitle" value="t"><input id="cmsDetails" value=""><input id="cmsLink" value=""><input id="cmsBtn" value=""><input id="cmsStart" value="2026-11-11"><input id="cmsEnd" value="2026-11-15"></div>');
       const good=cfg.readForm.call(c,row);
       let sent=null; a.api=async(act,pl)=>{ sent={act:act,pl:pl}; return {status:'success'}; }; a.refreshGlobalData=async()=>{};
       await cfg.save.call(c,good,row);
       document.getElementById('cmsStart').value='2026-12-01';
-      const bad=cfg.readForm.call(c,row); try{Swal.close();}catch(e){}
-      document.getElementById('__cf').remove(); a.api=o.api; a.refreshGlobalData=o.rg;
-      return JSON.stringify({good:good&&{s:good.startDate,e:good.endDate},sent:sent,bad:bad,tabs:a.systemSettings.tabs.map(t=>t.id)}); })()`));
+      Swal.fire({title:'form'}); const bad=cfg.readForm.call(c,row);
+      return JSON.stringify({good:good&&{s:good.startDate,e:good.endDate},sent:sent,bad:bad,tabs:a.systemSettings.tabs.map(t=>t.id)});
+      } finally { Swal.close(); document.getElementById('__cf').remove(); a.api=o.api; a.refreshGlobalData=o.rg; } })()`));
     ok(r.sent && r.sent.act === 'SAVE_SETTINGS_ITEM' && r.sent.pl.bannerId === 'BAN-XYZ' && r.sent.pl.rowIndex === 7 && r.sent.pl.type === 'herobanner', JSON.stringify(r.sent));
     eq(JSON.stringify(r.good), JSON.stringify({ s: '2026-11-11', e: '2026-11-15' })); eq(r.bad, false, 'start > end must be rejected');
     ok(!r.tabs.some(t => /banner|promogrid/.test(t)), 'old banner tabs must be gone: ' + r.tabs.join());
@@ -2014,6 +2015,173 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       await ev("window.app.refreshGlobalData().then(()=>{window.location.hash='#dashboard'});true"); await sleep(1500);
     }
   });
+  section('AUDIT FIXES (2026-12-27)', 7);
+  curPhase = 'audit27';
+  if (inPart()) {
+    const PH = () => sheets.Products.rows[0], pcol = n => PH().indexOf(n), prow = sku => sheets.Products.rows.find(r => r[pcol('SKU')] === sku);
+    const setP = (sku, o) => { Object.keys(o).forEach(k => { prow(sku)[pcol(k)] = o[k]; }); ctx.clearTableCache_('Products'); };
+    const got = (sku, ...cols) => cols.map(c => prow(sku)[pcol(c)]);
+    const restoreProducts = async keep => { sheets.Products.rows = JSON.parse(keep); ctx.clearTableCache_('Products'); await ev("window.app.refreshGlobalData().then(()=>true)"); };
+    const kv = k => String((st.rows.find(r => r[0] === k) || [])[1] || '');
+    const swal = () => ev("(window.Swal&&Swal.isVisible())?document.querySelector('.swal2-popup').textContent.replace(/\\s+/g,' '):''");
+    const go = async (hash, ready) => { await ev(`window.Swal&&Swal.close();window.location.hash='${hash}';true`); await waitFor(ready); await sleep(250); };
+    const goProducts = () => go('#products', "window.app.currentRoute==='products'&&window.app.grid.tableName==='Products'&&(window.app.grid.dataList||[]).length>0&&!!document.getElementById('productGroupModal')");
+    const goShop = async () => {
+      await go('#pos', "window.app.currentRoute==='pos'&&!!document.getElementById('posBranchSelect')");
+      await ev("(()=>{const pick=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))};pick('posChannelSelect','Retail');pick('posBranchSelect','B01');window.app.pos.isBookingBlocked=false;window.app.pos.clearStoreFilters(true);return true})()");
+      await waitFor("document.querySelectorAll('#productGrid .pos-card').length>0"); await sleep(150);
+    };
+    const book = (n, more) => { const r = ctx.apiHandler('CHECKOUT', Object.assign({ customerName: 'ลูกค้า ' + n, contactPhone: '0812345678', idCard: '1234567890121', resStatus: 'จอง T (มีการจอง)', receiptNo: 'RC-' + n, depositAmount: 500, branch: 'B01', channel: 'Retail', clientRequestId: 'REQ-A27-' + n, cart: [{ SKU: 'T3-0', qty: 1, brandGifts: [], channelGifts: [] }] }, more), AT); if (r.status !== 'success') throw new Error(JSON.stringify(r)); return r.orderId; };
+
+    // ===== แก้ไขสินค้าที่แต่ละสีตั้งค่าไม่เหมือนกัน =====
+    const editModel = async sku => { await ev(`(async()=>{window.Swal&&Swal.close();await window.app.grid.loadData();window.app.grid.editForm(window.app.grid.filteredDataList.findIndex(x=>x.SKU==='${sku}'));return true})()`); await waitFor("!document.getElementById('productGroupModal').classList.contains('hidden')&&!!window.app.productGroup.editingModel"); };
+    const saveModel = async () => { await ev("(async()=>{await window.app.productGroup.save();return true})()"); await sleep(200); };
+    const typeStock = (sku, n) => ev(`(()=>{const r=[...document.querySelectorAll('#pgVariantRows > div')].find(x=>x.querySelector('.pgSku').value==='${sku}');r.querySelector('.pgStock').value='${n}';return true})()`);
+    const mixNote = () => ev("(()=>{const n=document.getElementById('pgMixNotice');return n&&n.offsetParent?n.textContent.replace(/\\s+/g,' ').trim():''})()");
+    await T('product form: each colour keeps its own price, status and sale dates; only a field the admin changes goes to every colour', async () => {
+      const keep = JSON.stringify(sheets.Products.rows), all = (...c) => ['T2-0', 'T2-1', 'T2-2'].map(s => got(s, ...c));
+      try {
+        setP('T2-1', { Status: 'ปิด', 'Sale End': '2099-03-31' }); await goProducts();
+        await editModel('T2-0'); const n = await mixNote();
+        ok(/ราคา/.test(n) && /สถานะ/.test(n) && /วันสิ้นสุดขาย/.test(n) && !/ความจุ|แบรนด์|หมวดหมู่/.test(n), 'the form names the fields that differ between colours: ' + n); await shot('product-form-mixed-colours');
+        const light = await ev("(()=>{const h=document.documentElement,was=h.classList.contains('dark');h.classList.add('dark');const v=getComputedStyle(document.getElementById('pgMixText')).color.match(/[0-9.]+/g).slice(0,3).map(x=>x/255).map(x=>x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4));h.classList.toggle('dark',was);return .2126*v[0]+.7152*v[1]+.0722*v[2]})()"); ok(light > .4, 'dark mode: the notice is light text on the dark form, luminance ' + light.toFixed(2));
+        await typeStock('T2-0', 33); await saveModel();
+        eq(all('Stock', 'Price', 'Status', 'Sale End'), [[33, 8000, 'เปิด', ''], [11, 12345, 'ปิด', '2099-03-31'], [12, 8000, 'เปิด', '']], 'only the stock of T2-0 was changed');
+        await editModel('T2-0'); await ev("document.getElementById('pgPrice').value='8800';true"); await saveModel();
+        eq(all('Price', 'Status'), [[8800, 'เปิด'], [8800, 'ปิด'], [8800, 'เปิด']], 'a changed price goes to every colour, the status stays per colour');
+        await editModel('T2-0'); const n2 = await mixNote(); ok(!/ราคา/.test(n2) && /สถานะ/.test(n2), 'after the price is the same again: ' + n2);
+        await ev("document.getElementById('pgSameAll').click();true"); await saveModel();
+        eq(all('Price', 'Status', 'Sale End'), [[8800, 'เปิด', ''], [8800, 'เปิด', ''], [8800, 'เปิด', '']], 'tick box: every colour gets the values of the form');
+        setP('T2-1', { Status: 'ปิด' }); await editModel('T2-0'); eq(await ev("document.getElementById('pgSameAll').checked"), false, 'the tick box starts empty every time');
+        await ev("window.app.hideModal('productGroupModal');window.app.grid.handleAddClick();true"); await sleep(400); eq(await mixNote(), '', 'no notice in the add form');
+        await editModel('T5-0'); eq(await mixNote(), '', 'no notice when the colours are the same');
+      } finally { await ev("window.Swal&&Swal.close();window.app.hideModal('productGroupModal');true"); await restoreProducts(keep); }
+    });
+    await T('product form: a colour that could not be deleted is named, the rest is saved', async () => {
+      const keep = JSON.stringify(sheets.Products.rows);
+      try {
+        await goProducts(); await editModel('T4-0'); await typeStock('T4-0', 44);
+        await ev("(()=>{const pg=window.app.productGroup;pg.removeVariantRow(pg.variantRows.find(i=>document.querySelector('#pgRow-'+i+' .pgSku').value==='T4-1'));return true})()");
+        sheets.Products.deleteRows = () => { throw new Error('Service error'); }; await saveModel(); delete sheets.Products.deleteRows;
+        eq([got('T4-0', 'Stock')[0], !!prow('T4-1')], [44, true]); const m = await swal(); ok(/T4-1/.test(m) && /ยังอยู่/.test(m), 'message: ' + m);
+      } finally { delete sheets.Products.deleteRows; await ev("window.Swal&&Swal.close();window.app.hideModal('productGroupModal');true"); await restoreProducts(keep); }
+    });
+    await T('quick edit: sends only what was changed on the row, so a price or status saved by someone else meanwhile stays', async () => {
+      const keep = JSON.stringify(sheets.Products.rows);
+      try {
+        await goProducts(); await ev("(async()=>{await window.app.grid.loadData();window.app.productGroup.openBulkQuickEdit();return true})()"); await waitFor("document.querySelectorAll('#bulkQuickTableBody .bulk-quick-row').length>50");
+        const s0 = Number(got('T3-0', 'Stock')[0]); setP('T3-0', { Price: 7777, 'Original Price': 9000, Status: 'ปิด' }); setP('T9-0', { Status: 'ปิด' });
+        await ev("(async()=>{const set=(sku,c,v)=>{document.querySelector('#bulkQuickTableBody tr[data-sku=\"'+sku+'\"] '+c).value=v};set('T3-0','.bulk-inp-add','5');set('T9-0','.bulk-inp-price','15000');await window.app.productGroup.saveBulkQuickEdit();return true})()");
+        eq([got('T3-0', 'Price', 'Original Price', 'Status', 'Stock'), got('T9-0', 'Price', 'Status')], [[7777, 9000, 'ปิด', s0 + 5], [15000, 'ปิด']]);
+      } finally { await ev("window.Swal&&Swal.close();window.app.hideModal('bulkQuickEditModal');true"); await restoreProducts(keep); }
+    });
+
+    // ===== ลิงก์ของแบนเนอร์ =====
+    await T('banner links: #pos shows the whole shop, #page opens that page, http opens a tab, plain text searches - on the hero and on the campaign cards', async () => {
+      await goShop();
+      await ev(`(()=>{const a=window.app,g=a.globalData;window.__bn={h:g.heroBanners,g:g.gridBanners,p:g.popupBanners,o:window.open};window.__opened=[];window.open=u=>{window.__opened.push(u);return null};
+        const b=(n,link,title)=>({url:'https://img.test/bn'+n+'.png',link:link,title:title||''});
+        g.heroBanners=[b(1,'#pos','โปรเปิดร้าน'),b(2,'https://shop.test/x','เว็บ'),b(3,'Test3',''),b(4,'','Test9'),b(5,'#orders','ใบจอง')];g.gridBanners=[];g.popupBanners=[];a.pos.renderPosHeroAndVouchers();return true})()`);
+      const click = async (kind, i) => { await ev(kind === 'hero' ? `document.querySelectorAll('#posHeroTrack > div')[${i}].click();true` : `window.app.pos.openPromoHub();document.querySelectorAll('#promoHubBody .sf-camp')[${i}].click();true`); await sleep(kind === 'hero' ? 250 : 450); };
+      const state = async () => JSON.parse(await ev("JSON.stringify([document.getElementById('searchProduct').value,window.app.pos.storeFilters.category,document.querySelectorAll('#productGrid .pos-card').length>0,location.hash])"));
+      try {
+        for (const kind of ['hero', 'camp']) {
+          await ev("(()=>{const p=window.app.pos;p.storeFilters.category='แท็บเล็ต';p.applyBannerSearch('zzz');window.scrollTo(0,0);return true})()"); await sleep(150);
+          eq((await state())[2], false, kind + ': fixture shows no product');
+          await click(kind, 0); eq(await state(), ['', '', true, '#pos'], kind + ' with #pos'); await sleep(700);
+          ok(await ev("(()=>{const y=document.getElementById('storeFilterBar').getBoundingClientRect().top;return y>=-5&&y<innerHeight*0.6})()"), kind + ' with #pos: the product list is on screen');
+          await ev("window.app.pos.storeFilters.category='แท็บเล็ต';true"); await click(kind, 2); eq(await state(), ['Test3', '', true, '#pos'], kind + ' with a search word, the old filter is dropped');
+          await click(kind, 3); eq(await state(), ['Test9', '', true, '#pos'], kind + ' without a link searches its title');
+          await click(kind, 1); eq(await ev("JSON.stringify(window.__opened.splice(0))"), '["https://shop.test/x"]', kind + ' with http');
+          await click(kind, 4); await waitFor("location.hash==='#orders'"); await goShop(); await ev("window.app.pos.renderPosHeroAndVouchers();true");
+        }
+        ok(await ev("[...document.querySelectorAll('#posHeroTrack > div')].every(d=>!/Test3|Test9|shop.test|#orders/.test(d.getAttribute('onclick')||''))"), 'no banner text inside onclick');
+      } finally { await ev("(()=>{const g=window.app.globalData,b=window.__bn;g.heroBanners=b.h;g.gridBanners=b.g;g.popupBanners=b.p;window.open=b.o;window.app.hideModal('promoHubModal');return true})()"); }
+      await goShop(); await ev("window.app.pos.renderPosHeroAndVouchers();true");
+    });
+
+    // ===== ใบจองที่ยกเลิกแล้ว =====
+    await T('a cancelled booking is shown as cancelled on both tracking screens: no QR, no finished steps, no balance, nothing to print', async () => {
+      await goShop(); const off = book('OFF'), live = book('LIVE'); eq(ctx.apiHandler('SET_ORDER_STATUS', { orderIds: [off], status: 'Cancelled' }, AT).updated, [off]);
+      const look = box => ev(`(()=>{const e=document.getElementById('${box}');return JSON.stringify({off:/ถูกยกเลิก/.test(e.textContent),qr:e.querySelectorAll('img[src*=quickchart]').length,green:e.querySelectorAll('.bg-emerald-500,.text-emerald-700 .fa-check-circle').length>0,pass:/รับเครื่องดิจิทัล|QR รับเครื่อง|ยอดคงเหลือ/.test(e.textContent),print:e.querySelectorAll('[onclick*=printPublicBookingPass]').length,item:/test3/i.test(e.textContent)})})()`).then(JSON.parse);
+      const staff = async id => { await ev(`(async()=>{window.app.pos.openOrderTrackModal();document.getElementById('orderTrackQueryInput').value='${id}';await window.app.pos.searchTrackedOrder();return true})()`); return look('orderTrackResults'); };
+      const pub = async id => { await ev(`(async()=>{window.app.openPublicTrackModal();document.getElementById('publicTrackOrderIdInput').value='${id}';document.getElementById('publicTrackPhoneInput').value='5678';await window.app.searchPublicOrderTrack();return true})()`); return look('publicTrackResultsContainer'); };
+      eq(await staff(off), { off: true, qr: 0, green: false, pass: false, print: 0, item: true }, 'staff, cancelled'); await sleep(300); await shot('track-staff-cancelled');
+      eq(await staff(live), { off: false, qr: 1, green: true, pass: true, print: 0, item: true }, 'staff, live'); await ev("window.app.hideModal('orderTrackModal');true");
+      eq(await pub(off), { off: true, qr: 0, green: false, pass: false, print: 0, item: true }, 'public, cancelled'); await sleep(300); await shot('track-public-cancelled');
+      eq(await ev("(()=>{const o=window.open;let n=0;window.open=()=>{n++;return null};window.app.printPublicBookingPass();window.open=o;return n})()"), 0, 'no pass can be printed');
+      eq(await pub(live), { off: false, qr: 1, green: true, pass: true, print: 1, item: true }, 'public, live'); await ev("window.app.hideModal('publicOrderTrackModal');true"); await sleep(250);
+    });
+
+    // ===== ใบเสนอราคา: ของแถมและเก่าแลกใหม่ =====
+    const cart = (...skus) => ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();p._companionPrompted={};p.appliedCoupons=[];document.getElementById('cartPromosContainer').innerHTML='';p.cartData=${JSON.stringify(skus)}.map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()`);
+    const quote = async src => { await ev(`window.app.pos.openQuoteModal('${src || 'cart'}');true`); await sleep(120); return JSON.parse(await ev("(()=>{const c=document.getElementById('quotePrintableCard'),b=document.getElementById('quoteTradeBar');return JSON.stringify({card:c.textContent.replace(/\\s+/g,' '),bar:b&&b.offsetParent?b.textContent.replace(/\\s+/g,' ').trim():'',text:window.app.pos.currentQuoteText,inCard:!!(b&&c.contains(b))})})()")); };
+    const act = async a => { await ev(`document.querySelector('#quoteTradeBar [data-act=${a}]').click();true`); await sleep(150); return JSON.parse(await ev("(()=>{const c=document.getElementById('quotePrintableCard'),b=document.getElementById('quoteTradeBar');return JSON.stringify({card:c.textContent.replace(/\\s+/g,' '),bar:b&&b.offsetParent?b.textContent.replace(/\\s+/g,' ').trim():''})})()")); };
+    const tradeIn = async (sku, old) => { await ev(`(()=>{const p=window.app.pos;p.openTradeInStandalone('${sku}');document.getElementById('tiOldModelSelect').selectedIndex=${old || 0};p.recalcTradeInModal();p.applyTradeInNote();return true})()`); await sleep(100); return ev("window.app.pos.activeTradeIn.totalTradeDiscount"); };
+    const money = n => '฿' + Number(n).toLocaleString('en-US'), remark = () => ev("document.getElementById('coRemark').value");
+    await T('quote from the product page lists the gifts that are ticked there, with their quantity', async () => {
+      await goShop(); await ev("window.app.pos.openAddToCartModal('SKU-S24U');true"); await waitFor("!!document.querySelector('#modalBrandGifts input[type=checkbox]:not(:disabled)')&&!!document.querySelector('#modalChannelGifts input[type=checkbox]:not(:disabled)')");
+      eq(/ของแถมฟรี/.test((await quote('product')).text), false, 'nothing ticked');
+      const names = JSON.parse(await ev("(()=>{const a=document.querySelector('#modalBrandGifts input[type=checkbox]:not(:disabled)'),b=document.querySelector('#modalChannelGifts input[type=checkbox]:not(:disabled)');a.click();b.click();document.getElementById(b.id.replace('cgift','cgiftQty')).value='2';return JSON.stringify([a.value,b.value])})()"));
+      const q = await quote('product'); ok(q.text.includes(names[0]) && q.text.includes(names[1] + ' x2'), 'copied text: ' + q.text);
+      const shown = JSON.parse(await ev(`JSON.stringify(${JSON.stringify(names)}.map(n=>window.app.titleCaseName(n)))`)); ok(q.card.includes(shown[0]) && q.card.includes(shown[1] + ' (x2)'), 'card: ' + q.card);
+      await ev("window.app.hideModal('quoteSummaryModal');window.app.hideModal('addToCartModal');true"); await sleep(250);
+    });
+    await T('quote: a trade-in counts only for the product it was made for, can be taken off or moved, and ends with the booking and the session', async () => {
+      await goShop(); const price = sku => Number(prow(sku)[pcol('Price')]);
+      try {
+        await ev("document.getElementById('coRemark').value='ลูกค้ามารับเอง';true"); const off = await tradeIn('T3-0');
+        await cart('T3-0'); let q = await quote(); ok(q.card.includes('-' + money(off)) && q.card.includes(money(Math.max(0, price('T3-0') - off))) && /เก่าแลกใหม่/.test(q.text), 'same product: ' + q.card); ok(/เก่าแลกใหม่/.test(q.bar) && !q.inCard, 'the button to take it off is not on the printed card'); await shot('quote-trade-in');
+        // ลูกค้าคนถัดไป ดูอีกรุ่น
+        await cart('T9-0'); q = await quote(); ok(!/เก่าแลกใหม่/.test(q.card + q.text) && q.card.includes(money(price('T9-0'))), 'another product: ' + q.card); ok(/test3/i.test(q.bar), 'staff see that a trade-in of another product is not counted: ' + q.bar); await shot('quote-trade-in-other');
+        let r = await act('use'); ok(r.card.includes('-' + money(off)), 'staff can use it for this product: ' + r.card);
+        r = await act('drop'); eq([/เก่าแลกใหม่/.test(r.card), r.bar, await remark()], [false, '', 'ลูกค้ามารับเอง'], 'taken off, the note in the remark too');
+        // ลูกค้าคนก่อนไปโดยไม่ได้จอง: ข้อความประเมินต้องไม่ติดไปกับใบจองของรุ่นอื่น แต่ยังเลือกใช้กับใบเสนอราคาได้
+        await tradeIn('T3-0'); await cart('T3-0'); const checkout = async () => { await ev("window.app.hideModal('quoteSummaryModal');window.app.pos.openCheckoutModal();true"); await sleep(250); const r = [/\[เทรดอิน/.test(await remark()), /^ลูกค้ามารับเอง/.test(await remark()), await swal()]; await ev("window.app.hideModal('checkoutModal');true"); return r; };
+        eq(await checkout(), [true, true, ''], 'checkout of the product it was made for keeps the note');
+        await cart('T9-0'); const other = await checkout(); eq([other[0], other[1], /test3/i.test(other[2])], [false, true, true], 'checkout of another product: the note is taken out and staff are told: ' + other[2]);
+        r = await quote(); ok(/test3/i.test(r.bar), 'still there to use: ' + r.bar);
+        // ประเมินใหม่ = แทนที่ของเดิม
+        await tradeIn('T3-0'); const off2 = await tradeIn('T3-0', 2), note = await remark(); eq([(note.match(/\[เทรดอิน/g) || []).length, /^ลูกค้ามารับเอง\n/.test(note), note.includes(money(off2))], [1, true, true], 'one note only: ' + note);
+        // บันทึกใบจองแล้ว ผลประเมินไม่ค้างไปถึงลูกค้าคนถัดไป
+        await cart('T3-0');
+        await ev("(()=>{window.app.hideModal('quoteSummaryModal');window.app.pos.openCheckoutModal();const set=(id,v)=>{document.getElementById(id).value=v};set('coCustomer','ลูกค้า ทดสอบ');set('coPhone','0812345678');set('coEmail','a@b.co');set('coIdCard','AB123456');set('bkStaffName','พนักงาน');set('bkPhone','0899999999');document.getElementById('radResF').checked=true;document.getElementById('coConsent').checked=true;window.app.pos.submitCheckout();return true})()");
+        await waitFor("Swal.isVisible()&&/ยืนยัน/.test(Swal.getConfirmButton().textContent)&&!!Swal.getCancelButton()&&Swal.getCancelButton().offsetParent!==null"); await ev("Swal.getConfirmButton().click();true"); await waitFor("!document.getElementById('orderDoneModal').classList.contains('hidden')"); await sleep(400);
+        ok(/\[เทรดอิน/.test(sheets.Orders.rows[sheets.Orders.rows.length - 1].join('|')), 'the booking keeps the note'); await ev("window.app.hideModal('orderDoneModal');true");
+        await cart('T3-0'); q = await quote(); eq([/เก่าแลกใหม่/.test(q.card + q.text), q.bar], [false, ''], 'after the booking');
+      } finally { await cart(); await ev("window.app.hideModal('quoteSummaryModal');window.app.hideModal('orderDoneModal');document.getElementById('coRemark').value='';true"); await sleep(250); }
+    });
+
+    // ===== ตั้งค่าระบบโหลดไม่สำเร็จ =====
+    await T('settings: a failed load draws no empty boxes - message and retry instead, the tools of the system tab stay, a late answer changes nothing', async () => {
+      const keep = JSON.stringify(st.rows), has = id => ev(`(()=>{const e=document.querySelector('${id}');return !!e&&e.offsetParent!==null})()`);
+      try {
+        eq(ctx.apiHandler('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { PolicyBooking: 'เงื่อนไขเดิม', ContactPhone: '021234567', LogoUrl: 'https://img.test/logo.png', WebhookUrl: 'https://hook.test/x', LowStockThreshold: '4' } }, AT).status, 'success');
+        await ev("(()=>{const a=window.app;window.__api27=a.api;window.__bad='';a.api=function(act){if(act==='GET_SETTINGS_LIST'&&window.__bad)return window.__bad==='throw'?Promise.reject(new Error('เครือข่ายขัดข้อง')):Promise.resolve({status:'error',message:'<b>ชีตไม่ตอบ</b>'});return window.__api27.apply(a,arguments)};return true})()");
+        for (const [hash, box, value, how] of [['#ss_docs', '#policyBookingInput', 'เงื่อนไขเดิม', 'error'], ['#ss_shop', '#contactPhoneInput', '021234567', 'throw'], ['#bookingsettings', '#lowStockThresholdInput', '4', 'error']]) {
+          await ev(`window.Swal&&Swal.close();window.__bad='${how}';window.location.hash='${hash}';true`); await waitFor("!!document.getElementById('ssLoadError')");
+          eq([await has(box), /<b>ชีตไม่ตอบ<\/b>|เครือข่ายขัดข้อง/.test(await ev("document.getElementById('ssLoadError').textContent")), await ev("[...document.querySelectorAll('#ssTabContent button')].filter(b=>/บันทึก/.test(b.textContent)&&b.offsetParent).length")], [false, true, 0], hash + ' failed'); if (hash === '#ss_docs') await shot('settings-load-error');
+          await ev("window.__bad='';document.querySelector('#ssLoadError button').click();true"); await waitFor(`!document.getElementById('ssLoadError')&&!!document.querySelector('${box}')`); eq(await ev(`document.querySelector('${box}').value`), value, hash + ' after retry');
+        }
+        await ev("window.__bad='error';window.location.hash='#autosetup';true"); await waitFor("!!document.getElementById('ssLoadError')"); await ev("document.querySelector('[data-sec=adv]').open=true;document.querySelector('[data-sec=setup]').open=true;true"); await sleep(150);
+        eq([await has('[data-sec=setup] button'), await has('[data-sec=backup]'), await has('#webhookUrlInput'), await has('#driveFolderIdInput')], [true, true, false, false], 'system tab: tools stay, boxes that hold a stored value do not'); await shot('settings-load-error-system');
+        // บันทึกได้ แต่โหลดหน้าใหม่ไม่ได้
+        await ev("window.__bad='';window.location.hash='#ss_shop';true"); await waitFor("!!document.getElementById('contactPhoneInput')&&!document.getElementById('ssLoadError')");
+        await ev("(async()=>{document.getElementById('contactPhoneInput').value='029999999';window.__bad='error';await window.app.settingsManager.saveContactInfo();return true})()"); await sleep(150);
+        eq([kv('ContactPhone'), kv('LogoUrl'), await has('#contactPhoneInput'), await has('#ssLoadError')], ['029999999', 'https://img.test/logo.png', false, true], 'saved, reload failed'); ok(/บันทึกข้อมูลติดต่อแล้ว/.test(await swal()), 'the save is still confirmed: ' + await swal());
+        // กดบันทึกการ์ดเดิมระหว่างที่แท็บกำลังโหลดใหม่ โลโก้ต้องไม่หาย และคำตอบเก่าที่มาช้าต้องไม่ล้างหน้าที่กำลังพิมพ์
+        await ev("window.Swal&&Swal.close();window.__bad='';document.querySelector('#ssLoadError button').click();true"); await waitFor("!!document.getElementById('webAppNameInput')&&!document.getElementById('ssLoadError')");
+        await ev("(async()=>{const s=window.app.settingsManager;s.init('autosetup');document.getElementById('webAppNameInput').value='ร้านทดสอบ';await s.saveAppName();return true})()"); eq([kv('SystemName'), kv('LogoUrl')], ['ร้านทดสอบ', 'https://img.test/logo.png'], 'the logo stays');
+        await ev("(async()=>{window.Swal&&Swal.close();const a=window.app,s=a.settingsManager,real=a.api;let n=0;a.api=function(act){if(act==='GET_SETTINGS_LIST'&&++n===1)return new Promise(r=>setTimeout(()=>r({status:'error',message:'ช้า'}),700));return real.apply(a,arguments)};s.init('autosetup');await s.init('autosetup');document.getElementById('contactPhoneInput').value='กำลังพิมพ์';await new Promise(r=>setTimeout(r,900));a.api=real;return true})()");
+        eq([await has('#ssLoadError'), await ev("(document.getElementById('contactPhoneInput')||{}).value")], [false, 'กำลังพิมพ์'], 'a late answer');
+      } finally { await ev("window.app.api=window.__api27;window.app.systemSettings.dirty=false;window.Swal&&Swal.close();true"); st.rows = JSON.parse(keep); await ev("window.app.refreshGlobalData().then(()=>true)"); }
+    });
+    // keep last: it ends the session
+    await T('logging out drops the trade-in of the customer before', async () => {
+      await goShop(); await tradeIn('T3-0'); await ev("window.app.logout();true"); await waitFor("!!document.getElementById('loginUsername')"); eq(await ev("String(window.app.pos.activeTradeIn)+'|'+window.app.pos.cartData.length"), 'null|0');
+    });
+  }
+
   section('SALES USER', 5);
   curPhase = 'sales';
   await ev("window.app.logout ? window.app.logout() : (window.app.user=null,true)"); await sleep(600);

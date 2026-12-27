@@ -72,37 +72,32 @@ window.app.settingsManager = {
       const content = document.getElementById(this.containerId);
       if(!content) return;
       
-      if (type === 'autosetup') {
-        // ถ้าโหลด settings ไม่ได้ (เช่นยังไม่เคย Auto Setup จึงไม่มีชีต UI_Banners) ต้อง render ต่อด้วยค่าว่าง
-        // — ปุ่ม Auto Setup ต้องกดได้เสมอ ห้าม block ด้วย error
-        this.data = {};
-        try {
-          const res = await window.app.api('GET_SETTINGS_LIST');
-          if (res && res.status === 'success') this.data = res.data;
-          else console.warn('GET_SETTINGS_LIST:', res && res.message);
-        } catch(e) { console.warn('GET_SETTINGS_LIST:', e.message); }
-        this.render();
-        return;
-      }
-      
-      window.app.showLoading('กำลังโหลดข้อมูล...');
+      // this.data คงค่าชุดเดิมไว้จนกว่าคำตอบใหม่จะมา (การ์ดเดิมยังอยู่บนจอและกดบันทึกได้ ถ้าล้างก่อน โลโก้จะถูกบันทึกเป็นค่าว่าง)
+      // และคำตอบที่มาช้ากว่าการโหลดครั้งใหม่กว่าถูกทิ้ง ไม่วาดทับหน้าที่กำลังกรอกอยู่
+      const seq = this.loadSeq = (this.loadSeq || 0) + 1, overlay = type !== 'autosetup';
+      let err = '';
+      if (overlay) window.app.showLoading('กำลังโหลดข้อมูล...');
       try {
         const res = await window.app.api('GET_SETTINGS_LIST');
-        Swal.close();
-        if (res && res.status === 'success') {
-          this.data = res.data;
-          this.render();
-        } else {
-          window.app.alertError('ข้อผิดพลาด', res ? res.message : 'ไม่สามารถโหลดข้อมูลได้');
-        }
-      } catch(e) {
-        Swal.close();
-        window.app.alertError('ข้อผิดพลาด', e.message || 'ไม่สามารถโหลดข้อมูลได้');
-      }
+        if (!res || res.status !== 'success') err = (res && res.message) || 'ไม่สามารถโหลดข้อมูลได้';
+        else if (seq === this.loadSeq) this.data = res.data;
+      } catch (e) { err = e.message || 'ไม่สามารถโหลดข้อมูลได้'; }
+      if (overlay) Swal.close();
+      if (seq === this.loadSeq) this.render(err);
     },
-    
-    render: function() {
+
+    // โหลดค่าที่ตั้งไว้ไม่ได้: ห้ามวาดช่องกรอกเปล่า เพราะกดบันทึกแล้วค่าที่เก็บไว้จะหาย แสดงข้อความกับปุ่มลองใหม่แทน
+    // การ์ดที่ไม่มีค่าจากชีต (TOOL_SECS) ยังใช้ได้ — ปุ่ม Auto Setup ต้องกดได้เสมอ แม้ชีตตั้งค่ายังไม่มี
+    TOOL_SECS: ['backup', 'audit', 'adv', 'cache', 'tidy', 'setup'],
+    loadErrorHtml: function(msg) {
+      return '<div id="ssLoadError" role="alert"><i class="fas fa-triangle-exclamation"></i><div><b>โหลดค่าที่ตั้งไว้ไม่สำเร็จ</b><p>' + window.app.esc(msg) + '</p>'
+        + '<p>ค่าที่บันทึกไว้ยังอยู่ครบ ระบบซ่อนช่องกรอกไว้จนกว่าจะโหลดได้ เพื่อไม่ให้บันทึกทับด้วยช่องว่าง</p></div>'
+        + '<button type="button" class="cms-btn cms-btn-line" onclick="window.app.settingsManager.init(window.app.settingsManager.currentType)"><i class="fas fa-rotate-right"></i> ลองใหม่</button></div>';
+    },
+
+    render: function(err) {
       const content = document.getElementById(this.containerId);
+      if (err && !this.data) this.data = {};
       if(!content || !this.data) return;
       
       let html = '';
@@ -485,7 +480,8 @@ window.app.settingsManager = {
       }
       
       const adv = content.querySelector('[data-sec="adv"]'), advOpen = !!(adv && adv.open); // บันทึกการ์ดในส่วน "ขั้นสูง" แล้ววาดใหม่ ต้องยังกางอยู่
-      content.innerHTML = html;
+      content.innerHTML = !err ? html : this.loadErrorHtml(err) + (this.currentType === 'autosetup' ? html : '');
+      if (err) content.querySelectorAll('[data-sec]').forEach(el => { if (this.TOOL_SECS.indexOf(el.getAttribute('data-sec')) === -1) el.remove(); });
       if (advOpen && content.querySelector('[data-sec="adv"]')) content.querySelector('[data-sec="adv"]').open = true;
       // หน้า "ตั้งค่าระบบ": ชนิด autosetup มีหลายการ์ด แบ่งไปอยู่ 3 แท็บ — แสดงเฉพาะการ์ดของแท็บที่เปิดอยู่
       const ss = window.app.systemSettings, secs = (this.containerId === 'ssTabContent' && ss) ? ss.activeSecs() : null;
