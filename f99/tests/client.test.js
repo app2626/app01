@@ -568,14 +568,14 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       return JSON.stringify(out); })()`));
     ok(r.hot[0] === true && r.hot[1] === false && r.none, JSON.stringify(r));
   });
-  await T('promo hub: entry points (topbar, category menu, voucher "ดูทั้งหมด"); lists unique campaigns + coupons + bundle rules; campaign click closes and searches; Esc closes', async () => {
+  await T('promo hub: entry points (topbar, category menu, voucher "ดูทั้งหมด"); lists unique promotion banners + coupons + bundle rules; campaign click closes and searches; Esc closes', async () => {
     const r = JSON.parse(await P(`(()=>{ const a=window.app,pos=a.pos,g=a.globalData,out={};
       const savedGrid=g.gridBanners; g.gridBanners=[{url:'https://example.invalid/x.png',title:'แคมเปญทดสอบ',details:'รายละเอียด',link:''}].concat(g.gridBanners||[],[{url:'https://example.invalid/x.png',title:'ซ้ำ'}]);
       pos.clearStoreFilters(true);
       out.entry=[!!document.querySelector('#sfTopbar button[onclick*="openPromoHub"]'),!!document.querySelector('#sfCatNav .sf-nav-promo'),!!document.querySelector('.pm-sec-more')];
       pos.openPromoHub();
       const m=document.getElementById('promoHubModal'); out.open=!m.classList.contains('hidden');
-      const uniq=new Set([].concat(g.heroBanners||[],g.gridBanners||[],g.popupBanners||[]).map(b=>typeof b==='string'?b:(b.url||'')).filter(Boolean)).size;
+      const uniq=new Set((g.gridBanners||[]).map(b=>typeof b==='string'?b:(b.url||'')).filter(Boolean)).size;
       out.camps=m.querySelectorAll('.sf-camp').length; out.uniq=uniq;
       out.coupons=m.querySelectorAll('.sf-promo-coupon').length; out.promos=(g.promotions||[]).filter(p=>String(p.Status||'').trim()==='เปิด').length;
       out.firstTitle=m.querySelector('.sf-camp-cap b')&&m.querySelector('.sf-camp-cap b').textContent;
@@ -1898,7 +1898,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.location.hash='#members';true"); await sleep(1500);
     await ev("window.app.grid.openForm();true"); await sleep(400); eq(await ev("document.querySelector('#dynamicForm .fm-more').open"), false); await closeForm();
     await ev("window.app.grid.openForm(window.app.grid.dataList.find(r=>r['Accessible Menus']));true"); await sleep(400); eq(await ev("document.querySelector('#dynamicForm .fm-more').open"), true); await shot('member-form'); await closeForm();
-    const h = JSON.parse(await ev("JSON.stringify(window.app.cms.IMG_HINT)")); ok(/1800 x 600/.test(h.herobanner) && /1280 x 720/.test(h.promogrid) && /1080 x 1350/.test(h.popupbanner));
+    const h = JSON.parse(await ev("JSON.stringify(window.app.cms.IMG_HINT)")); ok(/1800 x 600/.test(h.herobanner) && /1280 x 720/.test(h.promogrid) && /1080 x 1350/.test(h.popupbanner)); ok(/โปรโมชั่นทั้งหมด/.test(h.promogrid) && !/โปรโมชั่นทั้งหมด/.test(h.herobanner + h.popupbanner), 'the form says where each type is shown: ' + JSON.stringify(h));
   });
   await T('first run: an empty shop shows the opening form, checks it, creates the admin and lands on the setup guide in basic mode', async () => {
     const M = sheets.Members, keepM = M.rows.map(r => r.slice()), keepS = st.rows.map(r => r.slice()), props = ctx.PropertiesService.getScriptProperties();
@@ -2083,7 +2083,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       await goShop();
       await ev(`(()=>{const a=window.app,g=a.globalData;window.__bn={h:g.heroBanners,g:g.gridBanners,p:g.popupBanners,o:window.open};window.__opened=[];window.open=u=>{window.__opened.push(u);return null};
         const b=(n,link,title)=>({url:'https://img.test/bn'+n+'.png',link:link,title:title||''});
-        g.heroBanners=[b(1,'#pos','โปรเปิดร้าน'),b(2,'https://shop.test/x','เว็บ'),b(3,'Test3',''),b(4,'','Test9'),b(5,'#orders','ใบจอง')];g.gridBanners=[];g.popupBanners=[];a.pos.renderPosHeroAndVouchers();return true})()`);
+        g.heroBanners=[b(1,'#pos','โปรเปิดร้าน'),b(2,'https://shop.test/x','เว็บ'),b(3,'Test3',''),b(4,'','Test9'),b(5,'#orders','ใบจอง')];g.gridBanners=g.heroBanners;g.popupBanners=[];a.pos.renderPosHeroAndVouchers();return true})()`);
       const click = async (kind, i) => { await ev(kind === 'hero' ? `document.querySelectorAll('#posHeroTrack > div')[${i}].click();true` : `window.app.pos.openPromoHub();document.querySelectorAll('#promoHubBody .sf-camp')[${i}].click();true`); await sleep(kind === 'hero' ? 250 : 450); };
       const state = async () => JSON.parse(await ev("JSON.stringify([document.getElementById('searchProduct').value,window.app.pos.storeFilters.category,document.querySelectorAll('#productGrid .pos-card').length>0,location.hash])"));
       try {
@@ -2101,6 +2101,21 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       } finally { await ev("(()=>{const g=window.app.globalData,b=window.__bn;g.heroBanners=b.h;g.gridBanners=b.g;g.popupBanners=b.p;window.open=b.o;window.app.hideModal('promoHubModal');return true})()"); }
       await goShop(); await ev("window.app.pos.renderPosHeroAndVouchers();true");
     });
+    await T('promotions page: of the banners only the promotion type is listed; one without a link is a picture, not a button; with nothing to show it says so', async () => {
+      await goShop();
+      const pic = n => 'https://img.test/' + n + '.png', isOpen = () => ev("!document.getElementById('promoHubModal').classList.contains('hidden')"), press = async i => { await ev("document.querySelectorAll('#promoHubBody .sf-camp')[" + i + "].click();true"); await sleep(400); };
+      // read in the same step as opening: a picture that cannot be loaded is replaced a moment later
+      const show = async o => JSON.parse(await ev(`JSON.stringify((()=>{const a=window.app;Object.assign(a.globalData,${JSON.stringify(o)});a.hideModal('promoHubModal');a.pos.openPromoHub();const b=document.getElementById('promoHubBody');return {pics:[...b.querySelectorAll('.sf-camp img')].map(i=>i.src),button:[...b.querySelectorAll('.sf-camp')].map(c=>c.matches('button,[onclick]')),name:[...b.querySelectorAll('.sf-camp')].map(c=>c.getAttribute('aria-label')),text:b.textContent.replace(/\\s+/g,' ').trim()}})())`));
+      await ev("(()=>{const g=window.app.globalData;window.__hub={};['heroBanners','gridBanners','popupBanners','promotions','publicCoupons','autoPromotions','news'].forEach(k=>{window.__hub[k]=g[k]});return true})()");
+      try {
+        let r = await show({ heroBanners: [{ url: pic('hero'), link: '#pos', title: 'รูปหน้าแรก' }], popupBanners: [{ url: pic('popup'), link: '#pos', title: 'รูปเด้ง' }], gridBanners: [{ url: pic('promo1'), link: '#pos', details: 'ลดทั้งร้าน' }, { url: pic('promo2'), link: '', details: '' }], promotions: [{ 'Promo Name': 'ลดท้ายบิล', 'Discount Type': 'Fixed', Value: 500, Status: 'เปิด' }] });
+        eq(r.pics, [pic('promo1'), pic('promo2')], 'pictures on the page'); ok(/ลดทั้งร้าน/.test(r.text) && /2 รายการ/.test(r.text) && !/รูปหน้าแรก|รูปเด้ง/.test(r.text), r.text);
+        eq(r.button, [true, false], 'which pictures can be pressed'); eq(r.name, ['ลดทั้งร้าน', 'แคมเปญ 2'], 'names for screen readers'); await sleep(400); await shot('promo-page'); await press(1); eq(await isOpen(), true, 'pressing a picture without a link leaves the page open');
+        await press(0); eq(await isOpen(), false, 'a banner with a link still goes there');
+        r = await show({ gridBanners: [] }); eq(r.pics, [], 'no promotion banner: main banners and popups do not fill in'); ok(/ลดท้ายบิล/.test(r.text) && !/แคมเปญ|ยังไม่มีโปรโมชั่น/.test(r.text), r.text);
+        r = await show({ promotions: [], publicCoupons: [], autoPromotions: [], news: [] }); ok(/ยังไม่มีโปรโมชั่น/.test(r.text), 'nothing at all: ' + JSON.stringify(r.text)); await sleep(400); await shot('promo-page-empty');
+      } finally { await ev("Object.assign(window.app.globalData,window.__hub);window.app.hideModal('promoHubModal');true"); }
+    });
 
     // ===== ใบจองที่ยกเลิกแล้ว =====
     await T('a cancelled booking is shown as cancelled on both tracking screens: no QR, no finished steps, no balance, nothing to print', async () => {
@@ -2116,7 +2131,8 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     });
 
     // ===== ใบเสนอราคา: ของแถมและเก่าแลกใหม่ =====
-    const cart = (...skus) => ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();p._companionPrompted={};p.appliedCoupons=[];document.getElementById('cartPromosContainer').innerHTML='';p.cartData=${JSON.stringify(skus)}.map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()`);
+    // the message of the step before must be gone, not just told to close: with a slow screen it is still there 0.3 seconds later
+    const cart = async (...skus) => { await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();p._companionPrompted={};p.appliedCoupons=[];document.getElementById('cartPromosContainer').innerHTML='';p.cartData=${JSON.stringify(skus)}.map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()`); await waitFor("!window.Swal||!Swal.isVisible()"); };
     const quote = async src => { await ev(`window.app.pos.openQuoteModal('${src || 'cart'}');true`); await sleep(120); return JSON.parse(await ev("(()=>{const c=document.getElementById('quotePrintableCard'),b=document.getElementById('quoteTradeBar');return JSON.stringify({card:c.textContent.replace(/\\s+/g,' '),bar:b&&b.offsetParent?b.textContent.replace(/\\s+/g,' ').trim():'',text:window.app.pos.currentQuoteText,inCard:!!(b&&c.contains(b))})})()")); };
     const act = async a => { await ev(`document.querySelector('#quoteTradeBar [data-act=${a}]').click();true`); await sleep(150); return JSON.parse(await ev("(()=>{const c=document.getElementById('quotePrintableCard'),b=document.getElementById('quoteTradeBar');return JSON.stringify({card:c.textContent.replace(/\\s+/g,' '),bar:b&&b.offsetParent?b.textContent.replace(/\\s+/g,' ').trim():''})})()")); };
     const tradeIn = async (sku, old) => { await ev(`(()=>{const p=window.app.pos;p.openTradeInStandalone('${sku}');document.getElementById('tiOldModelSelect').selectedIndex=${old || 0};p.recalcTradeInModal();p.applyTradeInNote();return true})()`); await sleep(100); return ev("window.app.pos.activeTradeIn.totalTradeDiscount"); };
@@ -2217,8 +2233,9 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
         return JSON.parse(await ev('JSON.stringify((()=>{' + js + '})())'));
       } finally { await send('Emulation.setEmulatedMedia', { media: '' }); await send('Emulation.setScrollbarsHidden', { hidden: false }); await send('Emulation.clearDeviceMetricsOverride'); await sleep(200); }
     };
+    // pages of a real PDF, A4 unless told otherwise
+    const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.assign({ printBackground: true, paperWidth: 8.27, paperHeight: 11.69, marginTop: 0.4, marginBottom: 0.4, marginLeft: 0.4, marginRight: 0.4 }, more))).data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
     await T('documents: on A4 the whole sheet is printed - nothing cut off on the right, one page when it is short, the next pages when it is long', async () => {
-      const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.assign({ printBackground: true, paperWidth: 8.27, paperHeight: 11.69, marginTop: 0.4, marginBottom: 0.4, marginLeft: 0.4, marginRight: 0.4 }, more))).data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
       // every box must lie inside the paper and inside whatever clips it
       const look = `const p=document.getElementById('invoice-paper'),q=i=>document.getElementById(i).getBoundingClientRect(),paper=document.documentElement.clientWidth,cut=[];
         p.querySelectorAll('input,select,textarea,th,td,span,h4').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width)return;let right=paper;for(let a=e.parentElement;a;a=a.parentElement)if(getComputedStyle(a).overflowX!=='visible')right=Math.min(right,a.getBoundingClientRect().right);if(r.right>right+1||r.left<-1)cut.push((e.id||e.textContent.trim()||e.className)+' '+Math.round(r.right)+'>'+Math.round(right))});
@@ -2237,6 +2254,21 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       eq(await onPaper(717, `return ${boxes}.filter(i=>{const e=document.getElementById(i);return e.scrollHeight>e.clientHeight+1})`), [], 'boxes that hide lines on paper');
       await put(1); const high = `return ${boxes}.map(i=>document.getElementById(i).offsetHeight)`, screen = JSON.parse(await ev(`JSON.stringify((()=>{${high}})())`)), paper = await onPaper(717, high);
       ok(paper.every((h, i) => Math.abs(h - screen[i]) <= 2), 'one line: ' + paper + ' on paper, ' + screen + ' on the screen');
+    });
+    await T('documents: an item name longer than its box goes on on the next line, on the screen and on paper; a short one stays one line high', async () => {
+      const names = ['ค่าบริการ', 'Samsung Galaxy Z Fold8 512GB Silver Shadow', 'เคสกันกระแทกสำหรับ Galaxy S26 Ultra สีดำ พร้อมสายคล้องและฟิล์มกระจก ติดตั้งให้ฟรีที่สาขา', 'X'.repeat(120)];
+      const look = "const b=[...document.querySelectorAll('#invTbody .inv-desc')];return {cut:b.filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1).map(e=>e.value.slice(0,24)),taller:b.map(e=>Math.round((e.offsetHeight-e.closest('tr').querySelector('.inv-qty').offsetHeight)/20)),out:Math.max(0,Math.round(document.getElementById('invTable').getBoundingClientRect().right-document.getElementById('invoice-paper').getBoundingClientRect().right))}";
+      await goDoc(); await fillDoc('QT-NAME', 'ลูกค้า'); await ev(`(()=>{document.getElementById('invTbody').innerHTML='';${JSON.stringify(names)}.forEach(d=>window.app.invoice.addRow({desc:d,qty:1,price:100}));return true})()`);
+      const screen = JSON.parse(await ev(`JSON.stringify((()=>{${look}})())`)), paper = await onPaper(717, look); await ev("document.getElementById('invTable').scrollIntoView({block:'center'});true"); await sleep(200); await shot('invoice-long-names');
+      eq([screen.cut, paper.cut, screen.out, paper.out], [[], [], 0, 0], 'names that are cut (screen, paper), how far the table runs off the sheet');
+      [screen, paper].forEach((r, i) => ok(r.taller[0] === 0 && r.taller.slice(1).every(n => n > 0), (i ? 'paper' : 'screen') + ', lines more than the amount beside it: ' + r.taller));
+      await ev(`(()=>{document.getElementById('invTbody').innerHTML='';[1,2,3].forEach(()=>window.app.invoice.addRow({desc:${JSON.stringify(names[1])},qty:1,price:100}));return true})()`); eq(await pages(), 1, 'three items with two lines each and the signature: pages');
+    });
+    await T('documents: a second line in an item (Enter) is kept when the document is saved and opened again; no more can be typed than is kept', async () => {
+      const text = 'Samsung Galaxy S26 Ultra\nIMEI 350000000000001'; await goDoc(); await fillDoc('QT-LINE', 'สองบรรทัด'); eq(await ev("document.querySelector('#invTbody .inv-desc').maxLength"), 500, 'longest text');
+      await ev(`document.querySelector('#invTbody .inv-desc').value=${JSON.stringify(text)};true`); await saveDoc(); await goDoc(); eq(await ev("document.querySelector('#invTbody .inv-desc').value"), '', 'a new document is empty');
+      await waitFor("window.app.invoice.list.some(r=>r['Invoice No']==='QT-LINE')"); await ev("(()=>{const i=window.app.invoice;i.openDoc(i.list.find(r=>r['Invoice No']==='QT-LINE')['Invoice ID']);return true})()"); eq(await ev("document.querySelector('#invTbody .inv-desc').value"), text);
+      await ev("window.Swal&&Swal.close();true");
     });
 
     // ===== ลบใบจองจากตารางละเอียด =====

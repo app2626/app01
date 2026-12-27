@@ -70,7 +70,7 @@ window.app.invoice = {
         tr.className = "border-b border-slate-100 hover:bg-slate-50";
         tr.innerHTML = `
            <td class="p-2 text-center text-slate-500 font-bold inv-row-num text-sm">1</td>
-           <td class="p-2"><input type="text" class="inv-desc w-full border-none outline-none focus:bg-white text-sm p-1 placeholder-slate-300" placeholder="รายละเอียด"></td>
+           <td class="p-2"><textarea rows="2" maxlength="500" class="inv-desc w-full border-none outline-none focus:bg-white text-sm p-1 placeholder-slate-300" placeholder="รายละเอียด"></textarea></td>
            <td class="p-2"><input type="number" class="inv-qty w-full border-none outline-none focus:bg-white text-center text-sm p-1" value="1" min="1" onchange="window.app.invoice.calc()" onkeyup="window.app.invoice.calc()"></td>
            <td class="p-2"><input type="number" class="inv-price w-full border-none outline-none focus:bg-white text-right text-sm p-1" value="0" min="0" onchange="window.app.invoice.calc()" onkeyup="window.app.invoice.calc()"></td>
            <td class="p-2 text-right font-bold text-slate-800 text-sm"><span class="inv-line-total">0.00</span></td>

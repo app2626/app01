@@ -559,6 +559,10 @@
     /* กล่องข้อความหลายบรรทัด: บนจอเลื่อนดูได้แต่กระดาษเลื่อนไม่ได้ จึงให้สูงตามข้อความ (สั้น = เท่าบนจอ) */
     #invoice-paper textarea { field-sizing: content; height: auto; min-height: 3rem; }
     #invoice-paper #invRemarks { min-height: 8rem; }
+    #invoice-paper .inv-desc { min-height: 0; }
+    /* ชื่อสองบรรทัดทำให้ใบสูงขึ้น จึงลดช่องว่างระหว่างส่วนบนกระดาษ ให้เอกสารสามสี่รายการยังจบในหน้าเดียวพร้อมลายเซ็น */
+    #invoice-paper > .mb-8 { margin-bottom: 1.25rem; }
+    #invoice-paper > .mt-12 { margin-top: 1.5rem; }
     #invoice-paper > .flex { break-inside: avoid; } /* หมายเหตุกับกล่องยอดเงินไม่ถูกผ่าคนละหน้า */
     .no-print, .no-print * { display: none !important; }
     /* invWhtPctPrint คือ % หัก ณ ที่จ่ายแบบข้อความล้วน (คู่กับ input#invWhtPct ที่ถูกซ่อนด้วย .no-print ตอนพิมพ์) — JS.html อัปเดตแค่ innerText ไม่เคยปลด class="hidden" เลย
@@ -2042,11 +2046,12 @@
   .sf-nav-promo i { margin-right: 6px; color: #FF6B00; }
   .sf-promo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .sf-promo-grid-sm { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-  .sf-camp { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; padding: 0; border-radius: 18px; overflow: hidden; cursor: pointer; background: var(--pm-well); text-align: left; box-shadow: 0 14px 28px -20px rgba(15, 42, 67, .7); transition: transform .25s var(--ease-out), box-shadow .25s; animation: pmRise .45s var(--ease-out) backwards; }
+  .sf-camp { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; padding: 0; border-radius: 18px; overflow: hidden; background: var(--pm-well); text-align: left; box-shadow: 0 14px 28px -20px rgba(15, 42, 67, .7); transition: transform .25s var(--ease-out), box-shadow .25s; animation: pmRise .45s var(--ease-out) backwards; }
   .sf-camp:nth-child(2) { animation-delay: 50ms; } .sf-camp:nth-child(3) { animation-delay: 100ms; } .sf-camp:nth-child(n+4) { animation-delay: 150ms; }
   .sf-camp img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s var(--ease-out); }
-  .sf-camp:hover { transform: translateY(-4px); box-shadow: 0 22px 34px -22px rgba(15, 42, 67, .7); }
-  .sf-camp:hover img { transform: scale(1.06); }
+  button.sf-camp { cursor: pointer; } /* ไม่มีลิงก์ = เป็นรูปเฉยๆ (div) */
+  button.sf-camp:hover { transform: translateY(-4px); box-shadow: 0 22px 34px -22px rgba(15, 42, 67, .7); }
+  button.sf-camp:hover img { transform: scale(1.06); }
   .sf-camp-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 12px; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(to top, rgba(15, 42, 67, .88), transparent); color: #fff; }
   .sf-camp-cap b { font-size: 14px; font-weight: 700; }
   .sf-camp-cap span { font-size: 12px; opacity: .85; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
@@ -3704,6 +3709,10 @@
   .lg-note { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: #475569; }
   .lg-err { margin: 0; font-size: 13px; color: #b91c1c; }
   .inv-logo-add { display: none; font-size: 13px; color: #475569; }
+  /* ชื่อรายการในเอกสาร: ยาวแล้วขึ้นบรรทัดใหม่ กล่องสูงตามข้อความ (เบราว์เซอร์เก่าที่ไม่รู้จัก field-sizing สูง 2 บรรทัดตาม rows)
+     ตารางต้องเป็น fixed ไม่งั้นช่องจะกว้างตามข้อความแทน จนตารางล้นออกนอกใบ */
+  #invTable { table-layout: fixed; }
+  .inv-desc { display: block; resize: none; field-sizing: content; }
   .inv-nologo .inv-logo-add { display: inline; }
   html.dark #ssTabContent .ss-more, html.dark #dynamicForm .fm-more, html.dark #ssTabContent .mm-opt { border-color: #334155; }
   html.dark #ssTabContent .ss-more > summary, html.dark #dynamicForm .fm-more > summary, html.dark .mm-opt b { color: #f1f5f9; }

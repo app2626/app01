@@ -1624,9 +1624,10 @@ window.app.pos = {
     },
     // ===== หน้าโปรโมชั่นทั้งหมด (ไอเดียจากหน้า /promotions + /vouchers ของ jaymartstore.com): แคมเปญ(แบนเนอร์) + คูปอง + โปรซื้อคู่ ในหน้าต่างเดียว =====
     // ข้อมูลทั้งหมดมาจากที่หน้าร้านโหลดอยู่แล้ว (แบนเนอร์ที่ server กรองเฉพาะช่วงวันที่แสดงอยู่ / Promotions / AutoPromotions) — ไม่มีการเรียก server เพิ่ม
+    // เฉพาะประเภท "แบนเนอร์โปรโมชัน" (gridBanners) — แบนเนอร์หลักกับป๊อปอัปมีที่แสดงของตัวเองแล้ว (เจ้าของร้าน 2026-12-27)
     promoCampaigns_: function() {
-      const g = window.app.globalData || {}, seen = {}, out = [];
-      [].concat(g.heroBanners || [], g.gridBanners || [], g.popupBanners || []).forEach(b => {
+      const seen = {}, out = [];
+      ((window.app.globalData || {}).gridBanners || []).forEach(b => {
         if (!b) return;
         const o = (typeof b === 'string') ? { url: b } : b;
         const url = String(o.url || o['Image URL'] || '').trim();
@@ -1646,10 +1647,12 @@ window.app.pos = {
       if (this._promoCamps.length) {
         html += '<section><div class="pm-sec-head"><h3 class="pm-sec-title">แคมเปญ</h3><span class="pm-sec-sub">' + this._promoCamps.length + ' รายการที่เปิดอยู่</span></div><div class="sf-promo-grid">';
         this._promoCamps.forEach((c, i) => {
-          html += '<button type="button" class="sf-camp" onclick="window.app.pos.openPromoCampaign(' + i + ')" aria-label="' + esc(c.title || 'แคมเปญ ' + (i + 1)) + '">'
+          // ไม่มีลิงก์และไม่มีหัวข้อให้ค้น = รูปเฉยๆ ไม่ใช่ปุ่ม (เดิมกดแล้วหน้าต่างปิดโดยไม่ไปไหน)
+          const go = !!(c.link || c.title), name = esc(c.title || c.sub || 'แคมเปญ ' + (i + 1));
+          html += (go ? '<button type="button" class="sf-camp" onclick="window.app.pos.openPromoCampaign(' + i + ')" aria-label="' + name + '">' : '<div class="sf-camp" role="img" aria-label="' + name + '">')
             + '<img src="' + esc(window.app.formatImageUrl(c.url)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=window.app.NO_IMG;">'
             + ((c.title || c.sub) ? '<span class="sf-camp-cap">' + (c.title ? '<b>' + esc(c.title) + '</b>' : '') + (c.sub ? '<span>' + esc(c.sub) + '</span>' : '') + '</span>' : '')
-            + '</button>';
+            + (go ? '</button>' : '</div>');
         });
         html += '</div></section>';
       }
@@ -1716,7 +1719,7 @@ window.app.pos = {
         });
         html += '</div></section>';
       }
-      body.innerHTML = html;
+      body.innerHTML = html || '<div class="sf-blank"><i class="fas fa-tags" aria-hidden="true"></i><p class="sf-blank-t">ยังไม่มีโปรโมชั่นในตอนนี้</p><button type="button" class="sf-btn-2 sf-blank-btn" onclick="window.app.hideModal(\'promoHubModal\')">เลือกสินค้าต่อ</button></div>';
       window.app.showModal('promoHubModal');
     },
     // กดการ์ดโค้ดส่วนลดในหน้าโปรโมชั่นทั้งหมด — index ชี้ไปที่ globalData.publicCoupons (ไม่ฝังข้อความจากชีตใน onclick)
