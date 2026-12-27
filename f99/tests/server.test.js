@@ -1957,5 +1957,64 @@ t('roles: saving a member stores the exact spelling, an unknown role can be corr
   s.put('admin', 'ADMIN'); const r = save('admin', 'Sales'); ok(r.status === 'error' && /Admin อย่างน้อย 1/.test(r.message), JSON.stringify(r)); s.put('sale', ' admin'); unwrap(save('admin', 'Manager')); eq(s.role('admin'), 'Manager');
 });
 
+// ----- ข้อ 12: หนึ่งเลขที่ต่อหนึ่งเอกสาร -----
+const docShop = () => {
+  const s = roundShop(), sale = addMember(s, 'sale', 'Sales', s.g.ctx.getTableDataAsJson_(s.g.sheets.Branches, true)[0]['Branch Code']), day = s.g.ctx.Utilities.formatDate(new Date(), 'GMT+7', 'yyMMdd');
+  const save = (invoiceNo, u, more) => s.call('SAVE_INVOICE', { data: Object.assign({ invoiceNo: invoiceNo, custName: 'ลูกค้า', itemsJson: JSON.stringify([{ desc: 'x', qty: 1, price: 1 }]) }, more) }, u);
+  return Object.assign(s, { sale, save, made: (no, u) => unwrap(save(no, u)).invoiceNo, nos: () => s.col('Invoices', 'Invoice No'), no: n => 'INV-' + day + '-' + n });
+};
+t('documents: one saved without a number gets the next number of the day, whoever saves it', () => {
+  const s = docShop(); eq([s.made(''), s.made('', s.sale), s.made('  ')], ['001', '002', '003'].map(s.no)); eq(s.nos(), ['001', '002', '003'].map(s.no), 'the answer is what the sheet holds');
+  ['INV-200101-950', 'QT-77', s.no('009').toLowerCase()].forEach(n => s.made(n)); eq(s.made(''), s.no('010'), 'numbers of other days and other forms do not count');
+  s.made(s.no('999')); eq([s.made(''), s.made('')], [s.no('1000'), s.no('1001')]);
+  s.made(s.no('999999')); for (let i = 0; i < 3; i++) s.made(''); const all = s.nos(); eq(new Set(all).size, all.length, 'never twice, even after a number typed far ahead');
+});
+t('documents: the number of a deleted document is not given again (it may be printed already), but may be typed by hand', () => {
+  const s = docShop(), del = d => unwrap(s.call('DELETE_INVOICE', { invoiceId: d.invoiceId })), a = [1, 2, 3].map(() => unwrap(s.save('')));
+  del(a[2]); eq(s.made(''), s.no('004')); del(a[0]); del(a[1]); eq([s.made(''), s.nos()], [s.no('005'), ['004', '005'].map(s.no)]); eq(s.made(s.no('002')), s.no('002'));
+  const bad = s.save('', undefined, { itemsJson: '[]' }); eq([bad.status, s.made('')], ['error', s.no('006')], 'a refused document uses no number');
+});
+t('documents: a typed number that another document has is refused for everyone and nothing is written', () => {
+  const s = docShop(); s.made('QT-1'); s.made(''); const before = JSON.stringify(s.g.sheets.Invoices.rows);
+  ['QT-1', ' qt-1 ', s.no('001')].forEach(n => [undefined, s.sale].forEach(u => { const r = s.save(n, u); ok(r.status === 'error' && /ใช้แล้ว/.test(r.message) && r.message.includes(n.trim()), JSON.stringify([n, r])); }));
+  eq(JSON.stringify(s.g.sheets.Invoices.rows), before);
+});
+t('documents: an edit keeps its number, may take a free one but not a used one; old documents that share a number can still be edited', () => {
+  const s = docShop(), a = unwrap(s.save('')), b = unwrap(s.save('QT-2', s.sale)), edit = (d, no, u) => s.save(no, u, { invoiceId: d.invoiceId, custName: 'แก้แล้ว' });
+  eq([unwrap(edit(a, a.invoiceNo)).invoiceNo, unwrap(edit(b, 'qt-2', s.sale)).invoiceNo], [a.invoiceNo, 'qt-2'], 'its own number');
+  [[a, 'QT-2'], [a, ''], [b, a.invoiceNo, s.sale]].forEach(x => eq(edit(...x).status, 'error', JSON.stringify(x[1]))); eq(s.nos(), [a.invoiceNo, 'qt-2']);
+  eq(unwrap(edit(b, 'QT-3', s.sale)).invoiceNo, 'QT-3'); eq(s.made('QT-2'), 'QT-2', 'a number nobody has any more is free');
+  const R = s.g.sheets.Invoices.rows, c = R[0].indexOf('Invoice No'); R[1][c] = R[2][c] = 'OLD-1'; unwrap(edit(a, 'OLD-1')); unwrap(edit(b, 'OLD-1', s.sale)); eq(s.nos(), ['OLD-1', 'OLD-1', 'QT-2']);
+});
+
+// ----- ข้อ 13: เลขที่ขึ้นต้นด้วย 0 และรอบรับเครื่องแบบ 1-5 ต้องเก็บตามที่พิมพ์ -----
+const NO_COLS = { contactPhone: 'Contact Number', bkPhone: 'Booking Phone', codeHandraiser: 'Code Handraiser', receiptNo: 'Receipt No', preOrderNo: 'Pre Order No', pickupDate: 'Pickup Date' };
+const typedShop = typed => {
+  const s = strictShop(), o = bookOne(s.asSale, typed), row = () => s.g.sheets.Orders.rows.find(r => r[0] === o.id), seen = () => unwrap(s.call('GET_TABLE', { tableName: 'Orders' })).data.find(r => r.OrderID === o.id);
+  // แบบเดียวกับฟอร์ม "ตารางละเอียด": ส่งทุกช่องของแถวตามที่ตารางแสดง
+  const form = over => { const r = seen(); return { data: Object.assign({}, r, { _rowIndex: String(r._rowIndex), _orig: { id: o.id, sku: r.SKU } }, over) }; };
+  return Object.assign(s, { o, row, seen, form, cells: () => Object.fromEntries(Object.keys(NO_COLS).map(k => [k, row()[OC(NO_COLS[k])]])) });
+};
+t('booking numbers: the sheet keeps them as typed (leading zeros, 1-5, -, +66) after booking, a status change and an edit', () => {
+  [{ contactPhone: '0812345678', bkPhone: '0899999999', codeHandraiser: '007', receiptNo: '00123', preOrderNo: '0045', pickupDate: '1-5' },
+    { contactPhone: '+66812345678', bkPhone: '-', codeHandraiser: '-', receiptNo: '+5', preOrderNo: '@7', pickupDate: '5-1' }].forEach(typed => {
+    const s = typedShop(typed); eq(s.cells(), typed, 'booked'); s.o.set('Paid'); eq(s.cells(), typed, 'status changed');
+    s.good('UPDATE_FULL_ORDER', s.form({ Remark: 'แก้หมายเหตุ' })); eq(s.cells(), typed, 'another field edited');
+    s.good('UPDATE_FULL_ORDER', s.form({ 'Receipt No': '000777', 'Pre Order No': '-', 'Pickup Date': '2-6' })); eq(s.cells(), Object.assign({}, typed, { receiptNo: '000777', preOrderNo: '-', pickupDate: '2-6' }), 'edited');
+    eq(s.g.formulas(), []);
+  });
+});
+t('booking numbers: an older booking whose cells the sheet already turned into a number or a date is left alone, and looks the same after a failed edit', () => {
+  const s = typedShop({ preOrderNo: '15555', pickupDate: '1-5' }), old = new Date(2026, 4, 1); old.display = '1-5'; s.row()[OC('Pre Order No')] = 15555; s.row()[OC('Pickup Date')] = old;
+  ['Pre Order No', 'Pickup Date'].forEach(c => { delete s.g.sheets.Orders.fmt['2:' + (OC(c) + 1)]; });
+  s.good('UPDATE_FULL_ORDER', s.form({ Remark: 'x' })); eq([s.row()[OC('Pre Order No')], s.row()[OC('Pickup Date')] === old], [15555, true]);
+  const before = JSON.stringify(s.seen()), edit = s.form({ 'Pre Order No': '0015555', 'Pickup Date': '2-5' });
+  ok(failEverywhere(s.g, ['Orders'], () => s.call('UPDATE_FULL_ORDER', edit), (r, why) => { eq(JSON.stringify(s.seen()) === before, r.status === 'error', why); }) >= 3); eq([s.row()[OC('Pre Order No')], s.row()[OC('Pickup Date')]], ['0015555', '2-5']);
+});
+t('booking numbers: a branch code such as 001 stays 001 in the booking, so the staff of that branch see it', () => {
+  const s = strictShop(); ['Branches', 'Members'].forEach(n => { const R = s.g.sheets[n].rows, c = R[0].indexOf('Branch Code'), code = s.sale['Branch Code']; R.forEach(r => { if (r[c] === code) r[c] = '001'; }); s.g.cache.remove('TABLE_' + n); });
+  const o = bookOne(s.asSale); eq(unwrap(s.call('GET_TABLE', { tableName: 'Orders' }, s.sale)).data.map(r => [r.OrderID, r['Branch Code']]), [[o.id, '001']]);
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

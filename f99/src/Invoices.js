@@ -31,14 +31,34 @@ function getInvoices_(secureUser, ss) {
   return { status: 'success', data: rows };
 }
 
+// หนึ่งเลขที่ต่อหนึ่งเอกสาร (2026-12-27; เดิมหน้าเว็บสุ่มเลขท้าย 3 หลักและไม่มีใครตรวจซ้ำ) — ออกเลขและตรวจที่นี่ใต้ล็อกเท่านั้น
+// เพราะคนที่ไม่ใช่ Admin/Manager เห็นเฉพาะเอกสารของตัวเอง; used = เลขที่ของทุกเอกสารในชีต
+// typed ว่าง = เลขรันของวัน INV-yyMMdd-001 (เลขสูงสุดที่มีอยู่หรือเคยออกไป + 1); พิมพ์เอง = ต้องยังไม่มีใครใช้
+// MPOS_INVOICE_LAST_NO (Script property) = เลขล่าสุดที่ระบบออก: ใบที่ลบไปแล้วอาจพิมพ์ให้ลูกค้าไปก่อน จึงไม่ออกเลขเดิมซ้ำ
+function invoiceNoKey_(v) { return cellText_(v).replace(/^'/, '').toLowerCase(); }
+
+function pickInvoiceNo_(typed, used, isNew) {
+  const keys = used.map(invoiceNoKey_);
+  if (typed) {
+    if (keys.indexOf(invoiceNoKey_(typed)) > -1) throw new Error('เลขที่ "' + typed + '" มีเอกสารอื่นใช้แล้ว กรุณาเปลี่ยนเลขที่' + (isNew ? ' หรือเว้นว่างไว้ให้ระบบออกเลขให้' : ''));
+    return typed;
+  }
+  const prefix = 'INV-' + Utilities.formatDate(new Date(), "GMT+7", "yyMMdd") + '-', props = PropertiesService.getScriptProperties();
+  let n = 0, no = '';
+  keys.concat(invoiceNoKey_(props.getProperty('MPOS_INVOICE_LAST_NO'))).forEach(k => { const tail = k.indexOf(prefix.toLowerCase()) === 0 ? k.slice(prefix.length) : ''; if (/^\d{1,6}$/.test(tail)) n = Math.max(n, Number(tail)); });
+  do { n++; no = prefix + String(n).padStart(3, '0'); } while (keys.indexOf(no.toLowerCase()) > -1);
+  props.setProperty('MPOS_INVOICE_LAST_NO', no);
+  return no;
+}
+
 function saveInvoice_(payload, secureUser, ss) {
   const lock = writeLock_();
   try {
     const sheet = getOrCreateInvoicesSheet_(ss);
     const d = payload.data || {};
 
-    const invoiceNo = (d.invoiceNo || '').toString().trim();
-    if (!invoiceNo) throw new Error("กรุณาระบุเลขที่เอกสาร");
+    let invoiceNo = cellText_(d.invoiceNo), invoiceId = cellText_(d.invoiceId);
+    if (!invoiceNo && invoiceId) throw new Error("กรุณาระบุเลขที่เอกสาร"); // เอกสารใหม่เว้นว่างได้: ระบบออกเลขให้
 
     let items;
     try { items = JSON.parse((d.itemsJson || '[]').toString()); } catch (e) { throw new Error("รูปแบบรายการสินค้าไม่ถูกต้อง"); }
@@ -56,7 +76,6 @@ function saveInvoice_(payload, secureUser, ss) {
 
     // sanitizeSheetText_ กัน formula injection — setNumberFormat('@') ด้านล่างกันแค่การแปลงชนิดตัวเลข/วันที่ ไม่กัน "=..." ตีความเป็นสูตร
     const values = {
-      "Invoice No": sanitizeSheetText_(invoiceNo),
       "Type": sanitizeSheetText_(d.type || 'ใบเสนอราคา (Quotation)'),
       "Invoice Date": sanitizeSheetText_(d.invoiceDate || ''),
       "Customer Name": sanitizeSheetText_(d.custName || ''),
@@ -86,8 +105,8 @@ function saveInvoice_(payload, secureUser, ss) {
 
     const data = sheet.getDataRange().getValues();
     const headers = data[0].map(h => h.toString());
-    const idCol = headers.indexOf("Invoice ID");
-    let invoiceId = (d.invoiceId || '').toString().trim();
+    const idCol = headers.indexOf("Invoice ID"), noCol = headers.indexOf("Invoice No");
+    const usedNos = data.slice(1).map(r => r[noCol]);
 
     if (invoiceId) {
       // แก้ไขเอกสารเดิม — ได้เฉพาะของตัวเอง (หรือ Admin) และต้องยังไม่อนุมัติ
@@ -98,6 +117,9 @@ function saveInvoice_(payload, secureUser, ss) {
       headers.forEach((h, c) => existing[h] = data[rowIdx][c]);
       if (existing["Status"] === 'อนุมัติแล้ว') throw new Error("เอกสารนี้อนุมัติแล้ว ไม่สามารถแก้ไขได้");
       if (secureUser.Role !== 'Admin' && existing["Requested By"] !== secureUser.Username) throw new Error("แก้ไขได้เฉพาะเอกสารที่ตนเองสร้าง");
+      // ไม่ได้เปลี่ยนเลข = ไม่ตรวจซ้ำ: เอกสารเก่าที่เลขซ้ำกันอยู่แล้วยังแก้ไขได้
+      if (invoiceNoKey_(invoiceNo) !== invoiceNoKey_(existing["Invoice No"])) invoiceNo = pickInvoiceNo_(invoiceNo, usedNos, false);
+      values["Invoice No"] = sanitizeSheetText_(invoiceNo);
       values["Invoice ID"] = invoiceId;
       values["Requested By"] = existing["Requested By"];
       values["Requested At"] = existing["Requested At"];
@@ -107,6 +129,8 @@ function saveInvoice_(payload, secureUser, ss) {
       range.setValues([rowArr]);
       logAudit_(secureUser.Username, "INVOICE_UPDATE", "Updated invoice " + invoiceNo + " (" + invoiceId + ")");
     } else {
+      invoiceNo = pickInvoiceNo_(invoiceNo, usedNos, true);
+      values["Invoice No"] = sanitizeSheetText_(invoiceNo);
       invoiceId = generateId_('INVD');
       values["Invoice ID"] = invoiceId;
       values["Requested By"] = secureUser.Username;
@@ -119,7 +143,7 @@ function saveInvoice_(payload, secureUser, ss) {
       logAudit_(secureUser.Username, "INVOICE_CREATE", "Created invoice " + invoiceNo + " (" + invoiceId + ")");
     }
 
-    return { status: 'success', invoiceId: invoiceId };
+    return { status: 'success', invoiceId: invoiceId, invoiceNo: invoiceNo };
   } finally {
     lock.releaseLock();
   }

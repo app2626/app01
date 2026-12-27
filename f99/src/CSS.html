@@ -542,17 +542,24 @@
   @media print {
     body * { visibility: hidden; }
     #invoice-paper, #invoice-paper * { visibility: visible; }
+    /* ใบเอกสารต้องกว้างเท่าพื้นที่พิมพ์ของกระดาษพอดี: ขอบกระดาษที่เครื่องพิมพ์เว้นไว้ทำหน้าที่แทนขอบในของใบ (p-10) และขอบของกรอบหน้าเว็บ
+       !important จำเป็น เพราะ width 210mm กับ min-height 297mm ฝังอยู่ใน style ของใบ — เดิมไม่มี ด้านขวาของใบ (เลขที่ วันที่ ยอดเงิน) จึงถูกตัดหาย (2026-12-27)
+       อย่าใช้ position: absolute: ใบที่ยาวเกินหนึ่งหน้าจะไม่ไหลไปหน้าถัดไป */
     #invoice-paper {
-      position: absolute;
-      left: 0;
-      top: 0;
-      width: 100%;
-      height: 100%;
+      width: 100% !important;
+      min-height: 0 !important;
       margin: 0;
       padding: 0 !important;
       border: none !important;
       box-shadow: none !important;
     }
+    #invoice-paper > .absolute { top: 0; right: 0; }
+    #page-content, #page-content > div { padding: 0 !important; max-width: none !important; }
+    #desktopSidebar, #workspaceTopBar { display: none !important; }
+    /* กล่องข้อความหลายบรรทัด: บนจอเลื่อนดูได้แต่กระดาษเลื่อนไม่ได้ จึงให้สูงตามข้อความ (สั้น = เท่าบนจอ) */
+    #invoice-paper textarea { field-sizing: content; height: auto; min-height: 3rem; }
+    #invoice-paper #invRemarks { min-height: 8rem; }
+    #invoice-paper > .flex { break-inside: avoid; } /* หมายเหตุกับกล่องยอดเงินไม่ถูกผ่าคนละหน้า */
     .no-print, .no-print * { display: none !important; }
     /* invWhtPctPrint คือ % หัก ณ ที่จ่ายแบบข้อความล้วน (คู่กับ input#invWhtPct ที่ถูกซ่อนด้วย .no-print ตอนพิมพ์) — JS.html อัปเดตแค่ innerText ไม่เคยปลด class="hidden" เลย
        ถ้าไม่บังคับ display ที่นี่ ตอนพิมพ์จะไม่เห็น % หัก ณ ที่จ่ายเลยทั้งที่ยอดเงินหักด้านล่างยังคำนวณ/แสดงอยู่ตามปกติ */
@@ -560,7 +567,7 @@
   }
 
   /* === Cross-device: กัน iOS Safari auto-zoom เมื่อ focus input ที่ font-size < 16px === */
-  @media (max-width: 767px) {
+  @media screen and (max-width: 767px) { /* screen: กระดาษ A4 ก็กว้างไม่ถึง 767px ตัวอักษรในเอกสารที่พิมพ์ต้องเท่ากับบนจอ */
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
     select,
     textarea {

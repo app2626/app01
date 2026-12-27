@@ -8,9 +8,10 @@ var ORDERS_HEADERS_ = [
   "SKU", "Product Name", "Qty", "Unit Price", "Promo", "Reservation Status", "Staff", "Booking Phone",
   "Customer Interests", "Remark", "Row Total", "Order Status", "Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign"
 ];
-// คอลัมน์ Orders ที่ต้องเป็น text cell ('@') ก่อนเขียน — ไม่งั้น Sheets แปลงเบอร์/เลขบัตรเป็นตัวเลขและเลข 0 นำหน้าหาย
-// (Booking Phone เพิ่ม 2026-12-19: พบ 79 ใบจองบนชีตจริงที่เบอร์พนักงานหาย 0) — ใช้ทั้งตอน checkout และ updateFullOrder_
-var ORDER_TEXT_COLS_ = ["Contact Number", "ID Card_Passport", "Booking Phone"];
+// คอลัมน์ที่ต้องเป็นเซลล์ข้อความ (@) ทุกครั้งที่เขียนใบจอง = text ของ Orders ใน TABLES_ (Tables.js) — ห้ามแยกรายการไว้ตรงนี้อีก:
+// เดิมรายการนี้มีแค่เบอร์โทรกับเลขบัตร ชีตจึงตัดเลข 0 นำหน้าของเลขที่ใบเสร็จ/เลขที่ Pre Booking และแปลงรอบรับเครื่อง "1-5" เป็นวันที่ (2026-12-27)
+// ค่าของคอลัมน์พวกนี้เก็บตามที่พิมพ์ กันสูตรด้วย keepText_(v, true) — sanitizeSheetText_ จะทำให้เห็น ' หน้า +66 หรือ -
+function orderTextCols_() { return TABLES_.Orders.text; }
 // ประวัติการเปลี่ยนสถานะออเดอร์ (ชีตแยก — ไม่แตะ Orders ที่เขียนแบบ positional) สร้างเองอัตโนมัติเมื่อมีการเขียนครั้งแรก
 var ORDER_STATUS_LOG_HEADERS_ = ["OrderID", "Timestamp", "From", "To", "By"];
 
@@ -283,25 +284,25 @@ function checkoutLocked_(payload, secureUser, ss, after) {
 
       invRows.push([generateId_('INV'), now, item.SKU, "SALE", -qty, actualBranch, secureUser.Username]);
       
-      // sanitizeSheetText_ กัน formula injection (=,+,-,@ นำหน้า) — ทุกฟิลด์นี้เป็นข้อความที่ user พิมพ์เองล้วนๆ
+      // ทุกฟิลด์นี้เป็นข้อความที่ user พิมพ์เอง: sanitizeSheetText_ กัน formula injection (=,+,-,@ นำหน้า); คอลัมน์ใน orderTextCols_ เก็บตามที่พิมพ์ (กันสูตรที่จุดเขียนด้านล่าง)
       let fCustName = isFirstRow ? sanitizeSheetText_(payload.customerName) : "";
       // นโยบายเจ้าของระบบ 2026-07-05 (รอบ 7.1): PII เขียน plain text เพื่ออ่านในชีตตรงๆ ได้
       // ฝั่งอ่าน (GET_TABLE/Dashboard) ยังผ่าน deobfuscate_ ซึ่งมี digit-passthrough — อ่านแถวเก่าที่เข้ารหัสไว้ได้ ห้ามลบ
-      let fContact = isFirstRow ? sanitizeSheetText_(payload.contactPhone) : "";
+      let fContact = isFirstRow ? cellText_(payload.contactPhone) : "";
       let fEmail = isFirstRow ? sanitizeSheetText_(payload.email) : "";
-      let fIdCard = isFirstRow ? sanitizeSheetText_(payload.idCard) : "";
-      let fCodeHand = isFirstRow ? sanitizeSheetText_(payload.codeHandraiser) : "";
+      let fIdCard = isFirstRow ? cellText_(payload.idCard) : "";
+      let fCodeHand = isFirstRow ? cellText_(payload.codeHandraiser) : "";
       let fPromo = isFirstRow ? sanitizeSheetText_(payload.promo || "-") : "";
       let fResStatus = isFirstRow ? sanitizeSheetText_(payload.resStatus) : "";
       let fBkStaff = isFirstRow ? sanitizeSheetText_(payload.bkStaffName) : "";
-      let fBkPhone = isFirstRow ? sanitizeSheetText_(payload.bkPhone) : "";
+      let fBkPhone = isFirstRow ? cellText_(payload.bkPhone) : "";
       let fInterests = isFirstRow ? sanitizeSheetText_(payload.customerInterests) : "";
       let fRemark = isFirstRow ? sanitizeSheetText_(payload.remark) : "";
-      let fReceiptNo = isFirstRow ? sanitizeSheetText_(payload.receiptNo || "") : "";
+      let fReceiptNo = isFirstRow ? cellText_(payload.receiptNo) : "";
       let fDeposit = isFirstRow ? (parseFloat(payload.depositAmount) || 0) : "";
       let fReqId = isFirstRow ? clientRequestId : "";
-      let fPreOrderNo = isFirstRow ? sanitizeSheetText_(payload.preOrderNo || "") : "";
-      let fPickupDate = isFirstRow ? sanitizeSheetText_(payload.pickupDate || "") : "";
+      let fPreOrderNo = isFirstRow ? cellText_(payload.preOrderNo) : "";
+      let fPickupDate = isFirstRow ? cellText_(payload.pickupDate) : "";
 
       orderRows.push([
         orderId, now, actualChannel, actualBranch, fCustName, fContact,
@@ -497,14 +498,10 @@ function checkoutLocked_(payload, secureUser, ss, after) {
     if (orderRows.length > 0) {
       orderStartRow = orderSheet.getLastRow() + 1;
       // กันสูตรอีกชั้นที่จุดเขียน: ชื่อสินค้า ช่องทาง สาขา อ่านมาจากชีต และ Client Request ID มาจากหน้าเว็บ — ยังไม่มี ' นำหน้า (SKU ต้องตรงกับหน้าสินค้าทุกตัวอักษร จึงไม่แตะ)
-      const skuCi = orderHeaders.indexOf('SKU');
-      orderRows.forEach(r => r.forEach((v, c) => { if (c !== skuCi) r[c] = keepText_(v); }));
+      const skuCi = orderHeaders.indexOf('SKU'), textCols = orderTextCols_(), isText = orderHeaders.map(h => textCols.indexOf(h) > -1);
+      orderRows.forEach(r => r.forEach((v, c) => { if (c !== skuCi) r[c] = keepText_(v, isText[c]); }));
       growSheet_(orderSheet, orderStartRow + orderRows.length - 1);
-      // บังคับ format '@' ที่ ORDER_TEXT_COLS_ กัน Sheets ตีความเบอร์/เลขบัตรเป็นตัวเลข (เลข 0 นำหน้าหาย) และ Timestamp เป็นวันที่ (วัน/เดือนสลับ)
-      ORDER_TEXT_COLS_.concat(["Timestamp"]).forEach(col => {
-        const ci = orderHeaders.indexOf(col);
-        if (ci > -1) orderSheet.getRange(orderStartRow, ci + 1, orderRows.length, 1).setNumberFormat('@');
-      });
+      isText.forEach((yes, c) => { if (yes) orderSheet.getRange(orderStartRow, c + 1, orderRows.length, 1).setNumberFormat('@'); });
       skuAsText_(orderSheet, orderRows, orderStartRow, orderHeaders.indexOf('SKU'));
       orderSheet.getRange(orderStartRow, 1, orderRows.length, orderRows[0].length).setValues(orderRows);
       SpreadsheetApp.flush(); // ให้ error ของการเขียนใบจองเกิดตรงนี้ (คืนสต็อกได้) ไม่ใช่ไปเกิดตอนเขียนประวัติสต็อก
@@ -1082,7 +1079,7 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
     };
     
     let orderUpdates = [];
-    const textCols = ORDER_TEXT_COLS_.concat(["SKU", "Timestamp"]);
+    const textCols = orderTextCols_();
     
     matchingRows.forEach(item => {
       let r = item.rowIndex;
@@ -1142,6 +1139,8 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
         oHeaders.forEach((h, c) => {
           if (h === "_rowIndex" || h === "Order Status" || dataObj[h] === undefined || cellText_(dataObj[h]) === cellText_(shownRow[c])) return;
           next[h] = dataObj[h];
+          // เซลล์เก่าที่ชีตแปลงเป็นวันที่/ตัวเลขไปแล้ว: บันทึกไม่ครบต้องคืนเป็นข้อความที่เคยเห็น เพราะเซลล์ถูกตั้งเป็นข้อความแล้ว
+          if (textCols.indexOf(h) > -1) rData[c] = shownRow[c];
         });
       } else {
         newSkuVal = oldSkuVal;

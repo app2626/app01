@@ -6,7 +6,7 @@ window.app.invoice = {
      currentStatus: null,
      init: function() {
         // ห้ามใช้ flag กันรันซ้ำ — ทุกครั้งที่เข้าหน้า template ถูกฉีดใหม่ ต้อง init ใหม่เสมอ
-        // (เดิมมี this.initialized ทำให้เข้าหน้าครั้งที่ 2 ตารางว่าง/เลขที่เอกสารไม่ถูกสร้าง)
+        // (เดิมมี this.initialized ทำให้เข้าหน้าครั้งที่ 2 ตารางว่าง)
         this.currentId = null;
         this.currentStatus = null;
         this.addRow();
@@ -20,14 +20,10 @@ window.app.invoice = {
            });
         }
 
+        // เลขที่เอกสารเว้นว่างไว้ server ออกเลขรันให้ตอนบันทึก (pickInvoiceNo_) — เลขที่หน้าเว็บคิดเองอาจซ้ำกับใบที่คนอื่นกำลังทำอยู่
         const d = new Date();
-        const yy = d.getFullYear().toString().slice(-2);
         const mm = (d.getMonth()+1).toString().padStart(2,'0');
         const dd = d.getDate().toString().padStart(2,'0');
-        const rand = Math.floor(Math.random() * 1000).toString().padStart(3,'0');
-
-        const invNoEl = document.getElementById('invNoInput');
-        if(invNoEl) invNoEl.value = 'INV-' + yy + mm + dd + '-' + rand;
 
         const dateEl = document.getElementById('invDateInput');
         if(dateEl) {
@@ -240,7 +236,7 @@ window.app.invoice = {
            return;
         }
         const data = this.collect();
-        if(!data.invoiceNo) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาระบุเลขที่เอกสาร', 'warning'); return; }
+        if(!data.invoiceNo && data.invoiceId) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาระบุเลขที่เอกสาร', 'warning'); return; }
         let items = [];
         try { items = JSON.parse(data.itemsJson); } catch(e) {}
         if(!items.length) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเพิ่มรายการอย่างน้อย 1 รายการ (ระบุรายละเอียดหรือราคา)', 'warning'); return; }
@@ -252,7 +248,9 @@ window.app.invoice = {
            if(res && res.status === 'success') {
               this.currentId = res.invoiceId;
               this.currentStatus = 'รออนุมัติ';
-              Swal.fire({ icon: 'success', title: 'บันทึกเอกสารแล้ว', text: 'สถานะ: รออนุมัติ', showConfirmButton: false, timer: 1800 });
+              const noEl = document.getElementById('invNoInput');
+              if(noEl) noEl.value = res.invoiceNo;
+              Swal.fire({ icon: 'success', title: 'บันทึกเอกสารแล้ว', text: 'เลขที่ ' + res.invoiceNo + ' · สถานะ: รออนุมัติ', showConfirmButton: false, timer: 2400 });
               this.loadList();
            } else {
               window.app.alertError('ผิดพลาด', res ? res.message : 'Error');
@@ -263,8 +261,20 @@ window.app.invoice = {
            restore();
         }
      },
+     // เอกสารที่ยังไม่บันทึกยังไม่มีเลขที่ — ถามก่อนพิมพ์ จะได้ไม่มีใบที่ไม่มีเลขออกไปโดยไม่รู้ตัว
+     // รอ didClose: ระหว่างที่กล่องถามยังเปิดหรือกำลังปิด SweetAlert ซ่อนทั้งหน้าจากเครื่องพิมพ์ (พิมพ์ออกมาเป็นใบว่าง)
+     print: async function() {
+        const noEl = document.getElementById('invNoInput');
+        if(noEl && !noEl.value.trim()) {
+           let r = {};
+           await new Promise(done => Swal.fire({ icon: 'question', title: 'เอกสารนี้ยังไม่มีเลขที่', text: 'ระบบออกเลขที่ให้เมื่อบันทึก ต้องการบันทึกก่อนพิมพ์ไหม', showCancelButton: true, confirmButtonText: 'บันทึก/ส่งขออนุมัติ', cancelButtonText: 'พิมพ์โดยไม่มีเลขที่', didClose: done }).then(x => { r = x; }));
+           if(r.isConfirmed) return this.save();
+           if(r.dismiss !== Swal.DismissReason.cancel) return; // ปิดกล่องเฉยๆ = ยังไม่พิมพ์
+        }
+        window.print();
+     },
      newDoc: function() {
-        // re-render ทั้งหน้า (template ถูกฉีดใหม่ + init รีเซ็ตทุกฟิลด์/เลขที่เอกสารใหม่)
+        // re-render ทั้งหน้า (template ถูกฉีดใหม่ + init รีเซ็ตทุกฟิลด์ เลขที่เอกสารกลับไปว่าง)
         window.app.route();
      },
      openDoc: function(invoiceId) {

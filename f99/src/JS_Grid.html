@@ -280,7 +280,7 @@ window.app.grid = {
             }
             if (!(window.app.user.Role === 'Manager' && this.tableName === 'Orders')) {
                 const safeId = window.app.esc(String(row[this.idField] || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-                act+=`<button type="button" class="cms-ico cms-ico-red" onclick="window.app.grid.deleteRecord('${safeId}')" title="ลบ" aria-label="ลบรายการ"><i class="fas fa-trash"></i></button>`;
+                act+=`<button type="button" class="cms-ico cms-ico-red" onclick="window.app.grid.deleteRecord('${safeId}')" title="${this.tableName === 'Orders' ? 'ลบใบจองทั้งใบ' : 'ลบ'}" aria-label="${this.tableName === 'Orders' ? 'ลบใบจองทั้งใบ' : 'ลบรายการ'}"><i class="fas fa-trash"></i></button>`;
             }
             tr += `<td class="cms-c-act">${act}</td>`;
         }
@@ -949,8 +949,21 @@ window.app.grid = {
          finally { restoreBtn(); }
       }, 350);
     },
+    // ตารางละเอียดแสดงหนึ่งแถวต่อรายการ แต่กดลบแถวเดียว = ลบทั้งใบจอง (deleteOrder_ ที่ server) — บอกให้ครบก่อนกด: ใบไหน ของใคร กี่แถว สต๊อกเป็นอย่างไร
+    askDeleteOrder: function(id) {
+      const od = window.app.orders, esc = window.app.esc, o = od.group(this.dataList.filter(r => od.clean(r.OrderID) === od.clean(id)))[0];
+      if (!o) return null;
+      const kinds = [['สินค้า', o.items], ['ของแถม', o.gifts], ['ส่วนลด', o.discounts]].filter(k => k[1].length);
+      const n = kinds.reduce((sum, k) => sum + k[1].length, 0), off = o.status === 'Cancelled';
+      return { title: 'ลบใบจองทั้งใบ?', confirmButtonText: 'ลบทั้งใบ', cancelButtonText: 'ไม่ลบ',
+        html: '<b>' + esc(o.id) + '</b>' + (o.customer ? ' · ' + esc(o.customer) : '')
+          + '<br>ใบนี้มี ' + n + ' แถว (' + kinds.map(k => k[0] + ' ' + k[1].length).join(' · ') + ')' + (n > 1 ? ' จะถูกลบทั้งหมด ไม่ใช่เฉพาะแถวที่กด' : '')
+          + '<br>' + (off ? 'ใบนี้ยกเลิกไว้ สต๊อกคืนไปแล้ว' : 'สต๊อกของสินค้าในใบนี้จะถูกคืนเข้าระบบ')
+          + '<br>ลบแล้วกู้คืนไม่ได้' + (off ? '' : ' ถ้าต้องการเก็บประวัติไว้ ให้เปลี่ยนสถานะเป็น "ยกเลิก" แทน') };
+    },
     deleteRecord: async function(id) {
-      if((await Swal.fire({ title: 'คุณต้องการลบข้อมูลนี้?', text: "การดำเนินการนี้ไม่สามารถย้อนกลับได้ประจำระบบล็อกไฟล์", icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48', confirmButtonText: 'ลบถาวร', cancelButtonText: 'ยกเลิก' })).isConfirmed){
+      const ask = (this.tableName === 'Orders' && this.askDeleteOrder(id)) || { title: 'คุณต้องการลบข้อมูลนี้?', text: 'ลบแล้วกู้คืนไม่ได้', confirmButtonText: 'ลบถาวร', cancelButtonText: 'ยกเลิก' };
+      if((await Swal.fire(Object.assign({ icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48' }, ask))).isConfirmed){
         window.app.showLoading('กำลังลบข้อมูล...');
         try {
           const res = await this.deleteApi('DELETE_RECORD', { tableName:this.tableName, idField:this.idField, idValue:id });

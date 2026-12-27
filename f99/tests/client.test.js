@@ -610,6 +610,8 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     eq(r.modalTitle, '<img src=x onerror=1>ข่าวหนึ่ง', 'modal title is text, not HTML');
     ok(r.confirmShown && !r.detailInjected && r.badLinkNoConfirm, JSON.stringify(r));
   });
+  // waits until the open message shows this text: on a busy machine the answer of the server takes longer than any fixed time (the check that follows reports what was really there)
+  const swalHas = (re, part) => waitFor(`${re}.test((Swal.get${part || 'HtmlContainer'}()||{}).textContent||'')`).catch(() => {});
   await T('csv import: parser handles quotes/BOM/CRLF/newlines; file -> preview -> confirm adds only new SKUs', async () => {
     const pr = JSON.parse(await P(`(()=>{const pg=window.app.productGroup;const a=pg.parseCsv('\\uFEFFa,b\\r\\n"x,1","he said ""hi"""\\r\\n"l1\\nl2",z\\r\\n');return JSON.stringify({a:a,bad:pg.parseCsv('a,"b'),empty:pg.parseCsv('')})})()`));
     eq(JSON.stringify(pr.a), JSON.stringify([['a', 'b'], ['x,1', 'he said "hi"'], ['l1\nl2', 'z']]));
@@ -617,17 +619,17 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     const exSku = await P("window.app.globalData.products[0].SKU");
     const csv = 'SKU,Model,Marketing Model,Capacity,Color,Price,Stock,Category\r\nIMP-UI-1,IMP UI Model,"Import, UI",256GB,Black,"12,900",4,โมบาย\r\n' + exSku + ',IMP UI Model,,,,,1,\r\n,,,,,,,\r\n';
     await P(`window.__imp=window.app.productGroup.handleImportFile(new File([${JSON.stringify(csv)}],'t.csv'));true`);
-    await sleep(900);
+    await swalHas(/เพิ่ม SKU ใหม่/);
     const prev = await P("(Swal.getHtmlContainer()||{}).textContent||''");
     ok(/เพิ่ม SKU ใหม่ 1 รายการ/.test(prev) && /ข้าม/.test(prev) && prev.includes(exSku) && !prev.includes('ไม่ถูกต้อง'), 'preview text: ' + prev);
     ok(!sheets.Products.rows.some(r => r.includes('IMP-UI-1')), 'preview must not write');
-    await P("Swal.clickConfirm();true"); await sleep(1200);
+    await P("Swal.clickConfirm();true"); await swalHas(/นำเข้าสำเร็จ/, 'Title');
     ok(/นำเข้าสำเร็จ/.test(await P("(Swal.getTitle()||{}).textContent||''")), 'success dialog');
     await P("Swal.clickConfirm();true"); await sleep(600); await P("window.__imp");
     ok(sheets.Products.rows.some(r => r.includes('IMP-UI-1')), 'row written to sheet');
     ok(await P("window.app.globalData.products.some(p=>p.SKU==='IMP-UI-1')"), 'globalData refreshed with new SKU');
     // ไฟล์ไม่มีคอลัมน์ SKU ต้องแจ้งผิดพลาด ไม่ยิง API
-    await P(`window.__imp2=window.app.productGroup.handleImportFile(new File(['a,b\\r\\n1,2\\r\\n'],'bad.csv'));true`); await sleep(500);
+    await P(`window.__imp2=window.app.productGroup.handleImportFile(new File(['a,b\\r\\n1,2\\r\\n'],'bad.csv'));true`); await swalHas(/SKU/);
     ok(/SKU/.test(await P("(Swal.getHtmlContainer()||{}).textContent||''")), 'missing SKU header message');
     await P("Swal.close();true");
     // cleanup: ไม่ให้สินค้าทดสอบรบกวนเทสต์ถัดไป
@@ -638,18 +640,18 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('records import UI: Branches file -> preview -> confirm; bad header rejected; channel/member buttons route to the generic importer', async () => {
     const exCh = await P("window.app.globalData.branches[0].Channel");
     const csv = 'Channel,Branch Code,Branch Name,Area\r\n' + exCh + ',UI-B1,สาขาทดสอบนำเข้า,กทม\r\n' + exCh + ',' + (await P("window.app.globalData.branches[0]['Branch Code']")) + ',dup,x\r\n';
-    await P(`window.__ib=window.app.importer.handleFile('Branches',new File([${JSON.stringify(csv)}],'b.csv'));true`); await sleep(900);
+    await P(`window.__ib=window.app.importer.handleFile('Branches',new File([${JSON.stringify(csv)}],'b.csv'));true`); await swalHas(/เพิ่มสาขาใหม่/);
     const prev = await P("(Swal.getHtmlContainer()||{}).textContent||''");
     ok(/เพิ่มสาขาใหม่ 1 รายการ/.test(prev) && /ข้าม/.test(prev), 'preview: ' + prev);
     ok(!sheets.Branches.rows.some(r => r.includes('UI-B1')), 'preview must not write');
-    await P("Swal.clickConfirm();true"); await sleep(1200);
+    await P("Swal.clickConfirm();true"); await swalHas(/นำเข้าสำเร็จ/, 'Title');
     ok(/นำเข้าสำเร็จ/.test(await P("(Swal.getTitle()||{}).textContent||''")), 'success dialog');
     await P("Swal.clickConfirm();true"); await sleep(600); await P("window.__ib");
     ok(sheets.Branches.rows.some(r => r.includes('UI-B1')), 'branch written');
     ok(await P("window.app.globalData.branches.some(b=>b['Branch Code']==='UI-B1')"), 'globalData refreshed');
     const bi = sheets.Branches.rows.findIndex(r => r.includes('UI-B1')); if (bi > 0) sheets.Branches.rows.splice(bi, 1);
     ctx.CacheService.getScriptCache().remove('TABLE_Branches'); await ev("window.app.refreshGlobalData().then(()=>true)");
-    await P(`window.__ib2=window.app.importer.handleFile('Channels',new File(['Foo,Bar\\r\\n1,2\\r\\n'],'x.csv'));true`); await sleep(500);
+    await P(`window.__ib2=window.app.importer.handleFile('Channels',new File(['Foo,Bar\\r\\n1,2\\r\\n'],'x.csv'));true`); await swalHas(/Channel Name/);
     ok(/Channel Name/.test(await P("(Swal.getHtmlContainer()||{}).textContent||''")), 'missing required header message');
     await P("Swal.close();true");
     for (const [tb, hd] of [['Channels', 'Channel Name'], ['Members', 'Username'], ['Branches', 'Branch Code']]) {
@@ -660,10 +662,10 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('members import UI: generated password shown once in a non-dismissable dialog, never stored in globalData', async () => {
     const branch = await P("window.app.globalData.branches[0]['Branch Code']");
     const csv = 'Username,Password,Role,Name,Branch Code\r\nui.imp.user,,Sales,UI Import,' + branch + '\r\n';
-    await P(`window.__im=window.app.importer.handleFile('Members',new File([${JSON.stringify(csv)}],'m.csv'));true`); await sleep(900);
+    await P(`window.__im=window.app.importer.handleFile('Members',new File([${JSON.stringify(csv)}],'m.csv'));true`); await swalHas(/สุ่มรหัสผ่านให้/);
     ok(/สุ่มรหัสผ่านให้ 1 คน/.test(await P("(Swal.getHtmlContainer()||{}).textContent||''")), 'preview mentions random password');
     ok(!sheets.Members.rows.some(r => r.includes('ui.imp.user')), 'preview must not write');
-    await P("Swal.clickConfirm();true"); await sleep(1300);
+    await P("Swal.clickConfirm();true"); await swalHas(/บันทึกรหัสผ่าน/, 'Title');
     const dlg = JSON.parse(await P("JSON.stringify({title:(Swal.getTitle()||{}).textContent||'',html:(Swal.getHtmlContainer()||{}).textContent||'',deny:!!(Swal.getDenyButton()&&Swal.getDenyButton().style.display!=='none'),cancel:!!(Swal.getCancelButton()&&Swal.getCancelButton().style.display!=='none')})"));
     ok(/บันทึกรหัสผ่าน/.test(dlg.title) && dlg.html.includes('ui.imp.user') && dlg.deny && !dlg.cancel, JSON.stringify(dlg));
     const shown = (dlg.html.match(/ui\.imp\.user\s*([a-f0-9]{16})/) || [])[1];
@@ -2176,6 +2178,89 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
         eq([await has('#ssLoadError'), await ev("(document.getElementById('contactPhoneInput')||{}).value")], [false, 'กำลังพิมพ์'], 'a late answer');
       } finally { await ev("window.app.api=window.__api27;window.app.systemSettings.dirty=false;window.Swal&&Swal.close();true"); st.rows = JSON.parse(keep); await ev("window.app.refreshGlobalData().then(()=>true)"); }
     });
+    // ===== เลขที่เอกสาร: ออกที่ server ตอนบันทึก =====
+    const goDoc = async () => { await go('#invoice', "window.app.currentRoute==='invoice'&&!!document.querySelector('#invTbody .inv-desc')"); await ev("window.app.invoice.newDoc();true"); await waitFor("!!document.querySelector('#invTbody .inv-desc')"); await sleep(150); };
+    const docNo = () => ev("document.getElementById('invNoInput').value");
+    const fillDoc = (no, who) => ev(`(()=>{const set=(id,v)=>{document.getElementById(id).value=v};set('invNoInput','${no}');set('invCustName','${who}');document.querySelector('#invTbody .inv-desc').value='ค่าบริการ';document.querySelector('#invTbody .inv-price').value='100';window.app.invoice.calc();return true})()`);
+    const saveDoc = async () => { await ev("(async()=>{window.Swal&&Swal.close();await window.app.invoice.save();return true})()"); await sleep(200); return swal(); };
+    const docs = () => { const R = sheets.Invoices ? sheets.Invoices.rows : [['Invoice No', 'Customer Name']], at = n => R[0].indexOf(n); return R.slice(1).map(r => r[at('Invoice No')] + '/' + r[at('Customer Name')]); };
+    await T('documents: the number is given when the document is saved and kept after that; a number in use is refused and the form loses nothing', async () => {
+      await goDoc(); const had = docs();
+      eq([await docNo(), await ev("document.getElementById('invNoInput').placeholder")], ['', 'ออกให้เมื่อบันทึก'], 'before saving');
+      await fillDoc('', 'ก'); let m = await saveDoc(); const n1 = await docNo(); ok(/^INV-\d{6}-\d{3}$/.test(n1) && m.includes(n1), 'number in the box and in the message: ' + n1 + ' | ' + m); await shot('invoice-saved');
+      await saveDoc(); eq([await docNo(), docs()], [n1, had.concat(n1 + '/ก')], 'saved again: the same document with the same number');
+      await goDoc(); await fillDoc(n1.toLowerCase(), 'ข'); m = await saveDoc(); ok(/ใช้แล้ว/.test(m) && m.includes(n1.toLowerCase()), 'refused: ' + m); await shot('invoice-number-in-use');
+      eq([await docNo(), await ev("document.getElementById('invCustName').value+'|'+document.querySelector('#invTbody .inv-desc').value"), docs().length], [n1.toLowerCase(), 'ข|ค่าบริการ', had.length + 1], 'the form is as typed, nothing is written');
+      await fillDoc('', 'ข'); await saveDoc(); const n2 = await docNo(); eq([Number(n2.slice(-3)) - Number(n1.slice(-3)), docs().slice(-1)[0]], [1, n2 + '/ข'], 'the next number');
+      await waitFor(`window.app.invoice.list.some(r=>r['Invoice No']==='${n2}')`); await ev(`(()=>{const i=window.app.invoice;i.openDoc(i.list.find(r=>r['Invoice No']==='${n1}')['Invoice ID']);return true})()`); eq(await docNo(), n1);
+      await fillDoc('', 'ค'); m = await saveDoc(); ok(/ระบุเลขที่/.test(m), 'a saved document cannot lose its number: ' + m); eq(docs().slice(-2), [n1 + '/ก', n2 + '/ข']); await ev("window.Swal&&Swal.close();true");
+    });
+    await T('documents: printing one that has no number asks first, one that has a number prints at once', async () => {
+      await goDoc(); await ev("window.__print=window.print;window.__n=0;window.__clean=[];window.print=()=>{window.__n++;window.__clean.push(!document.querySelector('.swal2-container')&&!document.getElementById('invoice-paper').closest('[aria-hidden=true]'))};true");
+      // wait for what happens, not for a fixed time: on a busy machine a message takes longer to close
+      const gone = () => waitFor("!document.querySelector('.swal2-container')");
+      const press = async () => { const n = await ev('window.__n'); await ev("[...document.querySelectorAll('.cms-actions button')].find(b=>/พิมพ์/.test(b.textContent)).click();true"); await waitFor('window.__n>' + n + '||Swal.isVisible()'); return [await ev('window.__n'), await swal()]; };
+      const answer = async how => { await ev(`Swal.${how}();true`); await gone(); await sleep(300); return ev('window.__n'); };
+      try {
+        const r = await press(); eq(r[0], 0, 'not printed yet'); ok(/ยังไม่มีเลขที่/.test(r[1]), 'question: ' + r[1]); await shot('invoice-print-question');
+        eq(await answer('close'), 0, 'question closed: nothing is printed'); await press(); eq(await answer('clickCancel'), 1, 'printed without a number');
+        await fillDoc('', 'พิมพ์'); await press(); await ev('Swal.clickConfirm();true'); await waitFor("!!document.getElementById('invNoInput').value"); await sleep(300); eq(await ev('window.__n'), 1, 'save first: not printed'); ok(/^INV-\d{6}-\d{3}$/.test(await docNo()), 'the document has its number now: ' + await docNo());
+        await ev("window.Swal&&Swal.close();true"); await gone(); eq(await press(), [2, ''], 'a saved document'); await goDoc(); await fillDoc('QT-9', 'เลขของร้าน'); eq(await press(), [3, ''], 'a number typed by hand');
+        eq(await ev('JSON.stringify(window.__clean)'), '[true,true,true]', 'the question is closed before printing (SweetAlert hides the page from the printer while it is open)');
+      } finally { await ev("window.print=window.__print;window.Swal&&Swal.close();true"); }
+    });
+
+    // what the printer gets: print styles in a window as wide as the printable part of the paper (717 = A4 upright, 1045 = A4 on its side), without scrollbars
+    const onPaper = async (width, js) => {
+      try {
+        await send('Emulation.setEmulatedMedia', { media: 'print' }); await send('Emulation.setScrollbarsHidden', { hidden: true }); await send('Emulation.setDeviceMetricsOverride', { width, height: 1046, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+        return JSON.parse(await ev('JSON.stringify((()=>{' + js + '})())'));
+      } finally { await send('Emulation.setEmulatedMedia', { media: '' }); await send('Emulation.setScrollbarsHidden', { hidden: false }); await send('Emulation.clearDeviceMetricsOverride'); await sleep(200); }
+    };
+    await T('documents: on A4 the whole sheet is printed - nothing cut off on the right, one page when it is short, the next pages when it is long', async () => {
+      const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.assign({ printBackground: true, paperWidth: 8.27, paperHeight: 11.69, marginTop: 0.4, marginBottom: 0.4, marginLeft: 0.4, marginRight: 0.4 }, more))).data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+      // every box must lie inside the paper and inside whatever clips it
+      const look = `const p=document.getElementById('invoice-paper'),q=i=>document.getElementById(i).getBoundingClientRect(),paper=document.documentElement.clientWidth,cut=[];
+        p.querySelectorAll('input,select,textarea,th,td,span,h4').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width)return;let right=paper;for(let a=e.parentElement;a;a=a.parentElement)if(getComputedStyle(a).overflowX!=='visible')right=Math.min(right,a.getBoundingClientRect().right);if(r.right>right+1||r.left<-1)cut.push((e.id||e.textContent.trim()||e.className)+' '+Math.round(r.right)+'>'+Math.round(right))});
+        const s=p.getBoundingClientRect(),net=document.getElementById('invNet').parentElement.getBoundingClientRect();
+        return {cut,top:Math.round(s.top+scrollY),left:Math.round(s.left),free:Math.round(paper-s.right),edges:[q('invNoInput'),q('invDateInput'),net].map(r=>Math.round(q('invTable').right-r.right)),title:getComputedStyle(document.getElementById('invType')).fontSize}`;
+      await goDoc(); await fillDoc('QT-A4', 'บริษัท ตัวอย่าง จำกัด');
+      const title = await ev("getComputedStyle(document.getElementById('invType')).fontSize");
+      for (const width of [717, 1045]) eq(await onPaper(width, look), { cut: [], top: 0, left: 0, free: 0, edges: [0, 0, 0], title }, (width < 800 ? 'upright' : 'on its side') + ': the sheet fills the paper');
+      eq([await pages(), await pages({ paperWidth: 8.5, paperHeight: 11 })], [1, 1], 'a short document is one page, on Letter as well');
+      await ev("for(let i=0;i<45;i++)window.app.invoice.addRow({desc:'รายการ '+i,qty:1,price:100});true"); const n = await pages(); ok(n === 2 || n === 3, 'a long document goes on on the next page: ' + n);
+      eq(await onPaper(717, "return ['invNet','invApproverName'].map(i=>getComputedStyle(document.getElementById(i).closest('#invoice-paper > *')).breakInside)"), ['avoid', 'avoid'], 'totals and signature are not split over two pages');
+    });
+    await T('documents: remarks and addresses longer than their box are printed in full, short ones keep the size they have on the screen', async () => {
+      const boxes = "['invRemarks','invCustAddress','invCompanyAddressField']", put = n => ev(`${boxes}.forEach(i=>{document.getElementById(i).value=Array.from({length:${n}},(_,k)=>'บรรทัด '+(k+1)).join('\\n')});true`);
+      await goDoc(); await fillDoc('QT-TEXT', 'ลูกค้า'); await put(12);
+      eq(await onPaper(717, `return ${boxes}.filter(i=>{const e=document.getElementById(i);return e.scrollHeight>e.clientHeight+1})`), [], 'boxes that hide lines on paper');
+      await put(1); const high = `return ${boxes}.map(i=>document.getElementById(i).offsetHeight)`, screen = JSON.parse(await ev(`JSON.stringify((()=>{${high}})())`)), paper = await onPaper(717, high);
+      ok(paper.every((h, i) => Math.abs(h - screen[i]) <= 2), 'one line: ' + paper + ' on paper, ' + screen + ' on the screen');
+    });
+
+    // ===== ลบใบจองจากตารางละเอียด =====
+    await T('detailed table: the question before deleting a row says that the whole booking goes, what is in it and what happens to the stock', async () => {
+      const O = sheets.Orders, H = O.rows[0], keep = JSON.stringify(O.rows), keepP = JSON.stringify(sheets.Products.rows);
+      const put = (id, o) => { const r = H.map(() => ''), v = Object.assign({ OrderID: id, Timestamp: ctx.nowText_(), Channel: 'Retail', 'Branch Code': 'B01', Qty: 1 }, o); Object.keys(v).forEach(k => { r[H.indexOf(k)] = v[k]; }); O.rows.push(r); };
+      const main = (id, who, st) => put(id, { 'Customer Name': who, SKU: 'T3-0', 'Product Name': 'Test3', 'Unit Price': 8000, 'Row Total': 8000, 'Order Status': st });
+      const bill = (id, who, st) => { main(id, who, st); put(id, { SKU: 'GIFT', 'Product Name': 'ของแถม', 'Unit Price': 0, 'Row Total': 0, 'Order Status': st }); put(id, { SKU: 'DISCOUNT', 'Product Name': 'ส่วนลด', 'Unit Price': -500, 'Row Total': -500, 'Order Status': st }); };
+      const left = () => ['A', 'B', 'C'].map(x => O.rows.filter(r => r[0] === 'ORD-DEL-' + x).length).concat(Number(got('T3-0', 'Stock')[0]));
+      const ask = async id => { await ev(`(()=>{const b=[...document.querySelectorAll('#dataGridBody tr')].find(x=>x.textContent.includes('${id}')).querySelector('.cms-ico-red');window.__tip=b.title+'|'+b.getAttribute('aria-label');b.click();return true})()`); await waitFor('Swal.isVisible()'); await sleep(300); return swal(); };
+      const no = async () => { await ev('Swal.clickCancel();true'); await sleep(350); };
+      try {
+        bill('ORD-DEL-A', 'คุณ <i>เอ</i>', 'Pending'); bill('ORD-DEL-B', 'คุณบี', 'Cancelled'); main('ORD-DEL-C', 'คุณซี', 'Paid'); const was = left();
+        await go('#orders', "window.app.currentRoute==='orders'&&!!document.getElementById('odBody')"); await ev("window.app.orders.showTable('ORD-DEL');true"); await waitFor("window.app.grid.tableName==='Orders'&&/ORD-DEL-C/.test((document.getElementById('dataGridBody')||{}).textContent||'')");
+        let m = await ask('ORD-DEL-A'); await shot('order-delete-question'); eq(await ev('window.__tip'), 'ลบใบจองทั้งใบ|ลบใบจองทั้งใบ');
+        [/ลบใบจองทั้งใบ/, /ORD-DEL-A/, /คุณ <i>เอ<\/i>/, /3 แถว/, /สินค้า 1 · ของแถม 1 · ส่วนลด 1/, /ไม่ใช่เฉพาะแถว/, /คืนเข้าระบบ/, /กู้คืนไม่ได้/, /"ยกเลิก" แทน/].forEach(re => ok(re.test(m), re + ' missing in: ' + m));
+        await no(); eq(left(), was, 'answered no: nothing is deleted');
+        m = await ask('ORD-DEL-B'); ok(/3 แถว/.test(m) && /สต๊อกคืนไปแล้ว/.test(m) && !/คืนเข้าระบบ|แทน/.test(m), 'a cancelled booking: ' + m); await no();
+        m = await ask('ORD-DEL-C'); ok(/1 แถว/.test(m) && !/ไม่ใช่เฉพาะแถว|ของแถม|ส่วนลด/.test(m), 'one row only: ' + m); await no();
+        await ask('ORD-DEL-A'); await ev('Swal.clickConfirm();true'); await waitFor("/แล้ว/.test(document.querySelector('.swal2-title')?document.querySelector('.swal2-title').textContent:'')"); eq(left(), [0, was[1], was[2], was[3] + 1], 'the whole booking and nothing else, its stock is back');
+        await go('#branches', "window.app.grid.tableName==='Branches'&&(window.app.grid.dataList||[]).length>0"); await ev("window.app.grid.deleteRecord('B01');true"); await waitFor('Swal.isVisible()'); await sleep(200); m = await swal(); ok(/กู้คืนไม่ได้/.test(m) && !/ใบจอง|ล็อกไฟล์/.test(m), 'another table: ' + m); await no();
+      } finally { await ev('window.Swal&&Swal.close();true'); O.rows = JSON.parse(keep); await restoreProducts(keepP); }
+    });
+
     // keep last: it ends the session
     await T('logging out drops the trade-in of the customer before', async () => {
       await goShop(); await tradeIn('T3-0'); await ev("window.app.logout();true"); await waitFor("!!document.getElementById('loginUsername')"); eq(await ev("String(window.app.pos.activeTradeIn)+'|'+window.app.pos.cartData.length"), 'null|0');

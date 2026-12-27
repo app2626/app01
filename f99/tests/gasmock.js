@@ -29,7 +29,7 @@ const showFormula = f => { const m = /^=([A-Za-z_]+)!([A-Z])(\d+)$/.exec(f); ret
 const cellValue = (v, fmt) => {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string' && /^\s*=./.test(v)) return { formula: v.trim() };
-  if (fmt === '@') return v instanceof Date ? v : String(v);
+  if (fmt === '@') return String(v); // a date written into a text cell does not come back the way the sheet showed it
   if (typeof v !== 'string') return v;
   if (v[0] === "'") return v.slice(1);
   if (/^[+-]?\d+(\.\d+)?$/.test(v) && v.length < 16) return Number(v);
