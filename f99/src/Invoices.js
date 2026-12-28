@@ -137,7 +137,7 @@ function saveInvoice_(payload, secureUser, ss) {
       values["Requested By"] = secureUser.Username;
       values["Requested At"] = now;
       const rowArr = headers.map(h => (h in values) ? values[h] : '');
-      const newRow = sheet.getLastRow() + 1;
+      const newRow = newRow_(sheet);
       const range = sheet.getRange(newRow, 1, 1, headers.length);
       range.setNumberFormat('@');
       range.setValues([rowArr]);

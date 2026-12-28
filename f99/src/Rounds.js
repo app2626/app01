@@ -29,9 +29,8 @@ function writeRound_(ss, r) {
     'Products': json(r.products), 'Gift Rules': json(r.gifts), 'Targets': json(r.targets), 'Applied At': r.appliedAt || '', 'Closed At': r.closedAt || '', 'Created By': sanitizeSheetText_(r.by) };
   const h = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(cellText_);
   Object.keys(map).forEach(k => { if (h.indexOf(k) === -1) throw new Error('ชีต Rounds ไม่มีคอลัมน์ ' + k); });
-  const row = r.row || sheet.getLastRow() + 1;
+  const row = r.row || newRow_(sheet);
   const old = r.row ? sheet.getRange(row, 1, 1, h.length).getDisplayValues()[0] : [];
-  growSheet_(sheet, row);
   sheet.getRange(row, 1, 1, h.length).setNumberFormat('@').setValues([h.map((k, i) => k in map ? map[k] : (old[i] || ''))]);
   r.row = row;
 }

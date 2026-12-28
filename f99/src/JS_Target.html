@@ -184,7 +184,7 @@ window.app.target = {
                  <td class="py-4 px-4 text-center font-bold text-indigo-600">${actualVal.toLocaleString()}</td>
                  <td class="py-4 px-4 text-center"><span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${diffClass}">${diffIcon}${diffVal > 0 ? '+' : ''}${diffVal.toLocaleString()}</span></td>
                  <td class="py-4 px-4 text-center font-bold text-amber-500">${forecastVal.toLocaleString()}</td>
-                 ${isAdmin ? `<td class="py-4 px-4 text-center whitespace-nowrap"><button type="button" class="cms-ico" title="แก้ไข" onclick="window.app.target.openForm(${Number(t._rowIndex || 0)})"><i class="fas fa-pen"></i></button><button type="button" class="cms-ico cms-ico-red ml-1" title="ลบ" onclick="window.app.target.deleteRow('${window.app.escAttrJs(name)}')"><i class="fas fa-trash"></i></button></td>` : ''}
+                 ${isAdmin ? `<td class="cms-c-act py-4 px-4 text-center"><button type="button" class="cms-ico" title="แก้ไข" onclick="window.app.target.openForm(${Number(t._rowIndex || 0)})"><i class="fas fa-pen"></i></button><button type="button" class="cms-ico cms-ico-red ml-1" title="ลบ" onclick="window.app.target.deleteRow('${window.app.escAttrJs(name)}')"><i class="fas fa-trash"></i></button></td>` : ''}
               </tr>
               `;
           });
@@ -199,7 +199,7 @@ window.app.target = {
                  <td class="py-4 px-4 text-center font-black text-indigo-700">${totalActualSum.toLocaleString()}</td>
                  <td class="py-4 px-4 text-center font-black ${tDiffClass}">${tDiffIcon}${tDiff > 0 ? '+' : ''}${tDiff.toLocaleString()}</td>
                  <td class="py-4 px-4 text-center font-black text-amber-600">${totalForecastSum.toLocaleString()}</td>
-                 ${isAdmin ? '<td></td>' : ''}
+                 ${isAdmin ? '<td class="cms-c-act"></td>' : ''}
               </tr>
           `;
       }

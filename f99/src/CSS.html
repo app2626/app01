@@ -255,7 +255,7 @@
   .cms-hint { font-size: 11px; color: #878a99; margin: 2px 0 0; }
   .cms-imgrow { display: flex; gap: 10px; align-items: flex-start; }
   .cms-prev { width: 96px; height: 60px; object-fit: cover; border-radius: 4px; border: 1px solid #e9ebec; }
-  .cms-imgctl { flex: 1; display: grid; gap: 6px; font-size: 12px; }
+  .cms-imgctl { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 12px; } /* ช่องเลือกไฟล์กว้างกว่าจอมือถือ ถ้าไม่จำกัดจะดันช่องลิงก์ล้นฟอร์ม */
   @media (max-width: 640px) { .cms-card { padding: 14px 12px; } .cms-two { grid-template-columns: 1fr; } }
 
   /* === UI Input Focus Effects === */
@@ -540,7 +540,8 @@
   }
 
   @media print {
-    body * { visibility: hidden; }
+    /* หน้าใบเสนอราคา/ใบแจ้งหนี้พิมพ์เฉพาะตัวใบ ส่วนหน้าอื่น (รายงาน ใบจอง ฯลฯ) พิมพ์เนื้อหาของหน้านั้น — เดิมกฎนี้ใช้กับทุกหน้า กด Ctrl+P แล้วได้กระดาษเปล่า */
+    body:where(:has(#invoice-paper)) * { visibility: hidden; }
     #invoice-paper, #invoice-paper * { visibility: visible; }
     /* ใบเอกสารต้องกว้างเท่าพื้นที่พิมพ์ของกระดาษพอดี: ขอบกระดาษที่เครื่องพิมพ์เว้นไว้ทำหน้าที่แทนขอบในของใบ (p-10) และขอบของกรอบหน้าเว็บ
        !important จำเป็น เพราะ width 210mm กับ min-height 297mm ฝังอยู่ใน style ของใบ — เดิมไม่มี ด้านขวาของใบ (เลขที่ วันที่ ยอดเงิน) จึงถูกตัดหาย (2026-12-27)
@@ -555,11 +556,24 @@
     }
     #invoice-paper > .absolute { top: 0; right: 0; }
     #page-content, #page-content > div { padding: 0 !important; max-width: none !important; }
-    #desktopSidebar, #workspaceTopBar { display: none !important; }
+    #desktopSidebar, #workspaceTopBar, #pageTabs, #backToTopBtn, #cmdk, html:not(.sf-site) #page-content :is(.fixed, .od-drawer),
+    #page-content :is(button:not(.dash-todo-card), .cms-actions, .cms-bar, .cms-pager, .cms-search, .cms-c-chk, .cms-c-act) { display: none !important; }
+    /* ตารางที่เลื่อนดูบนจอ: กระดาษเลื่อนไม่ได้ จึงแสดงครบทุกแถว ข้อความในช่องขึ้นบรรทัดใหม่ได้ ที่ยังกว้างเกินกระดาษเบราว์เซอร์ย่อให้เอง (ต้องไม่มีกล่องไหนตัดขอบ) */
+    #mainContentWrapper, #page-content :is(.cms-wrap, .overflow-auto, .overflow-x-auto, .overflow-y-auto, .overflow-hidden:has(table)) { overflow: visible !important; max-height: none !important; }
+    #page-content table:not(#invTable) :is(th, td) { white-space: normal !important; position: static !important; padding: 8px !important; } /* ช่องไฟแคบกว่าบนจอ ให้ตารางหลายคอลัมน์มีที่พอ */
+    #page-content table:not(#invTable) :is(th, td):first-child { padding-left: 16px !important; } /* ตรงกับหัวข้อของกล่อง */
+    /* ตารางรายงานบนจอยื่นเลยขอบหน้าด้วย margin ติดลบ — บนกระดาษส่วนที่ยื่นคือคอลัมน์ที่หายไป */
+    #page-content :is(.tbleed-head, .tbleed-head-col3, .tbleed-body, .tbleed-body-col3, .tbleed-foot) { margin-left: 0 !important; margin-right: 0 !important; scrollbar-gutter: auto; }
+    /* ตารางกลางมีได้ถึง 25 คอลัมน์ กระดาษรับไม่ไหว: พิมพ์คอลัมน์แรกๆ ให้ครบช่อง ดีกว่าโดนตัดกลางคำ (ข้อมูลครบอยู่ในไฟล์ CSV) */
+    #page-content .cms-grid table :is(th, td):nth-child(n+13) { display: none; }
+    #page-content canvas { max-width: 100% !important; height: auto !important; } /* กราฟวาดไว้ตามความกว้างจอ */
+    #page-content :is(tr, .dash-kpi, .dash-todo-card, .chart-card:not(.tbleed-outer)) { break-inside: avoid; }
+    #page-content .tbleed-head { break-after: avoid; }
+    #page-content tfoot { display: table-row-group; } /* แถวรวมพิมพ์ครั้งเดียวท้ายตาราง ไม่ซ้ำทุกหน้า */
     /* กล่องข้อความหลายบรรทัด: บนจอเลื่อนดูได้แต่กระดาษเลื่อนไม่ได้ จึงให้สูงตามข้อความ (สั้น = เท่าบนจอ) */
     #invoice-paper textarea { field-sizing: content; height: auto; min-height: 3rem; }
     #invoice-paper #invRemarks { min-height: 8rem; }
-    #invoice-paper .inv-desc { min-height: 0; }
+    #invoice-paper :is(.inv-desc, #invCompanyNameField) { min-height: 0; }
     /* ชื่อสองบรรทัดทำให้ใบสูงขึ้น จึงลดช่องว่างระหว่างส่วนบนกระดาษ ให้เอกสารสามสี่รายการยังจบในหน้าเดียวพร้อมลายเซ็น */
     #invoice-paper > .mb-8 { margin-bottom: 1.25rem; }
     #invoice-paper > .mt-12 { margin-top: 1.5rem; }
@@ -924,6 +938,11 @@
     html.dark .bg-amber-100 { background-color: rgba(245, 158, 11, 0.22) !important; }
     html.dark .bg-blue-50 { background-color: rgba(59, 130, 246, 0.14) !important; }
     html.dark .bg-pink-50 { background-color: rgba(236, 72, 153, 0.14) !important; }
+    /* กล่องสีอ่อนแบบโปร่ง (bg-amber-50/70 ฯลฯ) ต้องมืดด้วย ไม่งั้นกล่องยังสว่างทั้งที่ตัวหนังสือข้างในเป็นสีอ่อนแล้ว — เว้นวรรคหน้า bg- กันไม่ให้โดน hover:bg-… */
+    html.dark :is([class^="bg-amber-50/"], [class*=" bg-amber-50/"]) { background-color: rgba(245, 158, 11, 0.14) !important; }
+    html.dark :is([class^="bg-emerald-50/"], [class*=" bg-emerald-50/"]) { background-color: rgba(16, 185, 129, 0.14) !important; }
+    html.dark :is([class^="bg-rose-50/"], [class*=" bg-rose-50/"]) { background-color: rgba(244, 63, 94, 0.14) !important; }
+    html.dark .bg-amber-200 { background-color: rgba(245, 158, 11, 0.3) !important; }
 
     /* Text */
     html.dark .text-slate-900 { color: #f8fafc !important; }
@@ -943,6 +962,10 @@
     html.dark .text-blue-500 { color: #bfdbfe !important; }
     html.dark .text-red-700 { color: #fca5a5 !important; }
     html.dark .text-red-500 { color: #fecaca !important; }
+    /* ตัวหนังสือสีเข้มของกล่องเตือน/สำเร็จ/ส่วนลด อยู่บนกล่องที่มืดแล้ว (กฎ .bg-*-50 ด้านบน) */
+    html.dark :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900) { color: #fcd34d !important; }
+    html.dark :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900) { color: #6ee7b7 !important; }
+    html.dark :is(.text-rose-600, .text-rose-700, .bg-rose-50.text-\[\#E11D48\]) { color: #fda4af !important; }
 
     /* Borders & dividers */
     html.dark .border-slate-100, html.dark .border-slate-100\/50, html.dark .border-slate-100\/60 { border-color: #263449 !important; }
@@ -954,6 +977,9 @@
     html.dark .border-slate-800 { border-color: var(--color-border) !important; }
     html.dark .border-blue-200 { border-color: rgba(59, 130, 246, 0.35) !important; }
     html.dark .border-red-200 { border-color: rgba(248, 113, 113, 0.35) !important; }
+    html.dark :is(.border-amber-200, [class*=" border-amber-200/"]) { border-color: rgba(251, 191, 36, 0.4) !important; }
+    html.dark :is(.border-emerald-200, [class*=" border-emerald-200/"]) { border-color: rgba(52, 211, 153, 0.4) !important; }
+    html.dark .border-rose-200 { border-color: rgba(251, 113, 133, 0.4) !important; }
     html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #263449 !important; }
     html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: #334155 !important; }
     html.dark .border-indigo-100, html.dark .border-indigo-100\/50, html.dark .border-indigo-100\/80 { border-color: rgba(84, 133, 173, 0.3) !important; }
@@ -2055,6 +2081,7 @@
   .sf-camp-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 12px; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(to top, rgba(15, 42, 67, .88), transparent); color: #fff; }
   .sf-camp-cap b { font-size: 14px; font-weight: 700; }
   .sf-camp-cap span { font-size: 12px; opacity: .85; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  html.sf-site .sf-promo-coupon { width: 100%; } /* กว้าง 250px ของ .bnn-voucher-card มีไว้สำหรับแถวคูปองที่เลื่อนข้างในหน้าแรก */
   .sf-promo-coupon { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 12px 20px; border-radius: 14px; cursor: pointer; }
   .sf-promo-coupon .pm-v-name { white-space: normal; }
   .sf-promo-code .pm-v-code { display: inline-block; margin: 4px 0 2px; padding: 2px 8px; border: 1px dashed #0f2a43; border-radius: 6px; background: #ffffff; font-size: 13px; font-weight: 700; letter-spacing: .04em; color: #0f2a43; }
@@ -3718,7 +3745,10 @@
      ตารางต้องเป็น fixed ไม่งั้นช่องจะกว้างตามข้อความแทน จนตารางล้นออกนอกใบ */
   #invTable { table-layout: fixed; }
   .inv-desc { display: block; resize: none; field-sizing: content; }
+  /* ชื่อบริษัทยาวขึ้นบรรทัดใหม่ ไม่วิ่งไปทับหัวเอกสารที่ลอยอยู่ขวาบน (หัวเริ่มที่ 426px ของใบ โลโก้กับช่องว่างใช้ไป 128px) */
+  #invCompanyNameField { display: block; max-width: 290px; resize: none; field-sizing: content; }
   .inv-nologo .inv-logo-add { display: inline; }
+  html.dark .inv-logo-add { color: #cbd5e1; }
   html.dark #ssTabContent .ss-more, html.dark #dynamicForm .fm-more, html.dark #ssTabContent .mm-opt { border-color: #334155; }
   html.dark #ssTabContent .ss-more > summary, html.dark #dynamicForm .fm-more > summary, html.dark .mm-opt b { color: #f1f5f9; }
   html.dark #ssTabContent .ss-more > summary small, html.dark #dynamicForm .fm-more > summary small, html.dark .mm-opt small, html.dark .lg-note { color: #cbd5e1; }

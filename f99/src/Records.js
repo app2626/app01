@@ -158,16 +158,13 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
       const numGoal = Number(rawGoal);
       if (rawGoal === '' || isNaN(numGoal) || numGoal < 0) throw new Error("เป้าต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป");
     }
-    const freeTextCols = TABLES_[tableName].free || [];
-    let rowData = headers.map(h => dataObj[h] !== undefined ? (freeTextCols.includes(h) ? sanitizeSheetText_(dataObj[h]) : dataObj[h]) : "");
-    const skuCi = headers.indexOf('SKU');
-    if (skuCi > -1) skuAsText_(sheet, [rowData], rowIndex > -1 ? rowIndex : sheet.getLastRow() + 1, skuCi);
-    if (rowIndex > -1) { sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]); logAudit_(secureUser.Username, "UPDATE", "Updated " + tableName); } else { sheet.appendRow(rowData); logAudit_(secureUser.Username, "INSERT", "Added to " + tableName); }
-    // วันที่ของคูปองต้องเป็นเซลล์ข้อความ — ไม่งั้น Sheets แปลงเป็น Date แล้วอ่านกลับเป็นรูปแบบตามภาษาของชีต (แบบเดียวกับ writeBannerDates_)
-    if (couponDateCols.length) {
-      const wRow = rowIndex > -1 ? rowIndex : sheet.getLastRow();
-      couponDateCols.forEach(k => { const ci = headers.indexOf(k); if (ci > -1 && dataObj[k]) { const cell = sheet.getRange(wRow, ci + 1); cell.setNumberFormat('@'); cell.setValue(dataObj[k]); } });
-    }
+    // รหัส วันที่ และ SKU (text ของทะเบียน) เป็นเซลล์ข้อความก่อนเขียนเสมอ — ไม่งั้น 0012 กลายเป็น 12 และ 1-5 กลายเป็นวันที่ (2026-12-28)
+    const freeTextCols = TABLES_[tableName].free || [], textCols = TABLES_[tableName].text || [], isNew = rowIndex === -1;
+    const rowData = headers.map(h => dataObj[h] === undefined ? "" : textCols.includes(h) ? keepText_(String(dataObj[h] === null ? '' : dataObj[h]), true) : freeTextCols.includes(h) ? sanitizeSheetText_(dataObj[h]) : dataObj[h]);
+    if (isNew) rowIndex = newRow_(sheet);
+    textCols.forEach(h => skuAsText_(sheet, [rowData], rowIndex, headers.indexOf(h)));
+    sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+    logAudit_(secureUser.Username, isNew ? "INSERT" : "UPDATE", (isNew ? "Added to " : "Updated ") + tableName);
     clearTableCache_(tableName);
     return generatedPassword ? { status: 'success', generatedPassword: generatedPassword } : { status: 'success' };
   } catch(e) {

@@ -109,6 +109,16 @@ function channelOk_(prodChannel, current) {
 
 function priceNumber_(v) { return parseFloat(cellText_(v).replace(/[^\d.\-]/g, '')); }
 
+// เลขใบจองล่าสุดที่ออก (Script property — ลบใบจองหรือแถวในชีตแล้วยังอยู่): ส่งเลขมา = จำไว้, ไม่ส่ง = อ่าน
+// อ่านหรือเขียนไม่ได้ต้องไม่ทำให้การจองล้ม — เลขจะนับต่อจากใบที่มีในชีตแทน
+function lastOrderNo_(made) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (made) props.setProperty('MPOS_ORDER_LAST_NO', made);
+    return made || props.getProperty('MPOS_ORDER_LAST_NO');
+  } catch (e) { console.error('The last order number was not ' + (made ? 'saved' : 'read') + ': ' + e); return ''; }
+}
+
 // แจ้งเตือนเข้าแชตทีมส่งหลังปล่อยล็อกแล้วเท่านั้น — แชตตอบช้าต้องไม่ทำให้คนอื่นรอคิวจอง
 function processCheckout_(payload, secureUser, ss) {
   const after = {};
@@ -170,28 +180,24 @@ function checkoutLocked_(payload, secureUser, ss, after) {
 
     // เลขรันต้องมาจาก "เลขสูงสุดที่มีจริง + 1" — เดิมใช้จำนวนออเดอร์ของวัน +1 ซึ่งถ้ามีการลบออเดอร์กลางลำดับ
     // (เช่นมี 001,002,003 แล้วลบ 002) ออเดอร์ใหม่จะได้เลข 003 ชนกับที่มีอยู่ ทำให้ลบ/พิมพ์ใบจองเหมารวมสองออเดอร์
-    let maxSeq = 0;
-    if (idIndex > -1) {
-      for (let i = 1; i < orderData.length; i++) {
-        const oid = (orderData[i][idIndex] || '').toString();
-        if (oid.startsWith('ORD-' + dateStr)) {
-          const mm = oid.match(/-(\d+)$/);
-          if (mm) maxSeq = Math.max(maxSeq, parseInt(mm[1], 10));
-        }
-      }
-    }
-    const orderId = 'ORD-' + dateStr + '-' + (maxSeq + 1).toString().padStart(3, '0');
+    // และต้องไม่ต่ำกว่าเลขล่าสุดที่เคยออก (lastOrderNo_): ใบสุดท้ายของวันที่ถูกลบไปอาจพิมพ์หรือส่งลิงก์ให้ลูกค้าแล้ว (2026-12-28)
+    const prefix = 'ORD-' + dateStr + '-';
+    const seqOf = id => { const m = /^\d+$/.exec(cellText_(id).slice(prefix.length)); return m && cellText_(id).indexOf(prefix) === 0 ? parseInt(m[0], 10) : 0; };
+    let maxSeq = seqOf(lastOrderNo_());
+    if (idIndex > -1) for (let i = 1; i < orderData.length; i++) maxSeq = Math.max(maxSeq, seqOf(orderData[i][idIndex]));
+    const orderId = prefix + (maxSeq + 1).toString().padStart(3, '0');
     const now = nowText_();
     
     let actualBranch = payload.branch;
     let actualChannel = payload.channel;
 
+    const branches = getTableDataAsJson_(ss.getSheetByName("Branches"));
     if (secureUser.Role === 'Sales') {
        actualBranch = secureUser['Branch Code'];
-       actualChannel = secureUser.Channel;
+       // สาขาที่ขายหลายช่องทาง (รหัสเดียวหลายแถวใน Branches) ใช้ช่องทางที่เลือก เฉพาะช่องทางของสาขาตัวเอง นอกนั้น = ช่องทางแรกของสาขา
+       if (!branches.some(b => b['Branch Code'] === actualBranch && b.Channel === actualChannel)) actualChannel = secureUser.Channel;
     }
 
-    const branches = getTableDataAsJson_(ss.getSheetByName("Branches"));
     const branchInfo = branches.find(b => b['Branch Code'] === actualBranch && (b.Channel === actualChannel || actualChannel === 'ALL'));
     if (actualBranch !== 'ALL' && !branchInfo) throw new Error("Invalid branch or channel.");
     // branch === 'ALL' ข้ามการเช็คคู่ branch/channel ด้านบนไปเลย — ต้องเช็ค channel แยกว่ามีอยู่จริงในชีต Channels
@@ -383,8 +389,9 @@ function checkoutLocked_(payload, secureUser, ss, after) {
       const giftNamesOf = (arr) => (Array.isArray(arr) ? arr : []).filter(g => g && g.name).map(g => cellText_(g.name));
       giftNamesOf(item.brandGifts).forEach(n => { if (!giftInList(allowedGifts.brand, n)) throw new Error("Gift is not allowed for this product/channel: " + n); });
       const chGiftNames = giftNamesOf(item.channelGifts);
-      if (chGiftNames.length > 0 && chGiftNames.every(n => giftInList(allowedGifts.channel, n)) &&
-          !allowedGifts.channelSets.some(set => set.length > 0 && chGiftNames.every(n => giftInList(set, n)))) {
+      // ของแถมแบรนด์ที่ปนมาในช่องนี้ก็ไม่รับ (2026-12-28) — เดิมปนมาชิ้นเดียว กฎชุดเดียวไม่ถูกตรวจเลย
+      chGiftNames.forEach(n => { if (!giftInList(allowedGifts.channel, n)) throw new Error("Gift is not allowed for this product/channel: " + n); });
+      if (chGiftNames.length > 0 && !allowedGifts.channelSets.some(set => chGiftNames.every(n => giftInList(set, n)))) {
         throw new Error("ของแถมช่องทางเลือกได้เพียงชุดเดียว (ชุดที่ 1, 2 หรือ 3) ต่อสินค้า 1 รายการ");
       }
 
@@ -503,6 +510,7 @@ function checkoutLocked_(payload, secureUser, ss, after) {
       skuAsText_(orderSheet, orderRows, orderStartRow, orderHeaders.indexOf('SKU'));
       orderSheet.getRange(orderStartRow, 1, orderRows.length, orderRows[0].length).setValues(orderRows);
       SpreadsheetApp.flush(); // ให้ error ของการเขียนใบจองเกิดตรงนี้ (คืนสต็อกได้) ไม่ใช่ไปเกิดตอนเขียนประวัติสต็อก
+      lastOrderNo_(orderId);
     }
     } catch (orderWriteErr) {
       const stuck = [];

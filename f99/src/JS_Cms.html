@@ -332,7 +332,7 @@
         + cfg.columns.map(function(c, i) {
           const on = st.sort && st.sort.col === i;
           return '<th' + (c.sort ? ' class="cms-sortable' + (on ? (st.sort.dir === 1 ? ' cms-asc' : ' cms-desc') : '') + '" data-act="sort" data-col="' + i + '"' : '') + '>' + this.esc(c.label) + '</th>';
-        }, this).join('') + '<th>จัดการ</th></tr>';
+        }, this).join('') + '<th class="cms-c-act">จัดการ</th></tr>';
       document.getElementById('cmsBody').innerHTML = slice.length ? slice.map(function(r) {
         return '<tr' + (st.selected[r.key] ? ' class="cms-sel-row"' : '') + '><td class="cms-c-chk"><input type="checkbox" data-act="sel" data-id="' + this.esc(r.key) + '"' + (st.selected[r.key] ? ' checked' : '') + '></td>'
           + cfg.columns.map(function(c, ci) { return '<td' + (ci === 0 ? ' class="cms-first"' : '') + ' data-label="' + this.esc(c.label) + '">' + c.cell(r) + '</td>'; }, this).join('')

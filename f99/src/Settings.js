@@ -190,7 +190,7 @@ function putSettings_(sheet, values) {
       }
     }
     if (!found) {
-      const newRow = sheet.getLastRow() + 1;
+      const newRow = newRow_(sheet);
       sheet.getRange(newRow, 2).setNumberFormat('@');
       sheet.getRange(newRow, 1, 1, 3).setValues([[key, val, rule.label]]);
     }

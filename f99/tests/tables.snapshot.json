@@ -409,7 +409,8 @@
   "Branches": {
    "idField": "Branch Code",
    "textCols": [
-    "Branch Code"
+    "Branch Code",
+    "Area"
    ],
    "free": [
     "Channel",
@@ -441,7 +442,8 @@
   "Members": {
    "idField": "Username",
    "textCols": [
-    "Username"
+    "Username",
+    "Branch Code"
    ],
    "free": [
     "Name"

@@ -165,7 +165,7 @@ function importProducts_(payload, secureUser, ss) {
       logAudit_(secureUser.Username, "IMPORT_PRODUCTS", "Updated " + edits.length + " SKU(s) from import: " + edits.slice(0, 10).map(e => cellText_(data[e.row - 1][skuIdx])).join(','));
     }
     if (!dryRun && outRows.length > 0) {
-      const startRow = sheet.getLastRow() + 1;
+      const startRow = newRow_(sheet, outRows.length);
       // SKU/Model เป็นข้อความเสมอ — ไม่ให้ Sheets ตีความรหัสตัวเลขยาวเป็นตัวเลข (ปัดเป็น 8.65E+13 / เสียความแม่นยำเกิน 15 หลัก)
       textCols.map(c => headers.indexOf(c)).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
       skuAsText_(sheet, outRows, startRow, headers.indexOf('SKU'));
@@ -235,6 +235,7 @@ function importRecords_(payload, secureUser, ss) {
       const ci = hs.indexOf(col);
       return ci === -1 ? [] : sh.getRange(2, ci + 1, sh.getLastRow() - 1, 1).getDisplayValues().map(r => r[0].toString().trim()).filter(Boolean);
     };
+    const clean = (h, v) => spec.textCols.indexOf(h) > -1 ? keepText_(v, true) : sanitizeSheetText_(v); // คอลัมน์รหัสเก็บตามที่พิมพ์
     const knownBranches = {}, knownChannels = {}, knownChannelNames = {};
     if (table === 'Members') colValues('Branches', 'Branch Code').forEach(v => { knownBranches[v] = true; });
     if (table === 'Branches' || table === 'GiftMappings') {
@@ -260,7 +261,7 @@ function importRecords_(payload, secureUser, ss) {
       if (seen[seenKey]) { skippedCount = note(skipped, skippedCount, { line: line, sku: id, reason: spec.idField + ' ซ้ำกันในไฟล์' }); return; }
       const i = hits[0], vals = {}, diffs = [];
       const put = (h, v) => { if (headers.indexOf(h) > -1 && importTextDiffers_(v, at(i, h))) { vals[h] = v; diffs.push({ col: h, from: at(i, h), to: v }); } };
-      spec.free.forEach(h => { if (get(h) !== '') put(h, sanitizeSheetText_(get(h))); });
+      spec.free.forEach(h => { if (get(h) !== '') put(h, clean(h, get(h))); });
       if (table === 'GiftMappings') {
         if (get('Status') !== '') {
           const st = statusFromInput_(get('Status'));
@@ -296,7 +297,7 @@ function importRecords_(payload, secureUser, ss) {
       if (!needsAutoId && !replace && existing[key]) { skippedCount = note(skipped, skippedCount, { line: line, sku: id, reason: 'มี ' + spec.idField + ' นี้ในระบบแล้ว' + (spec.ciId ? ' (ไม่สนตัวพิมพ์เล็ก/ใหญ่)' : '') }); return; }
 
       const obj = {};
-      spec.free.forEach(f => { obj[f] = sanitizeSheetText_(get(f)); });
+      spec.free.forEach(f => { obj[f] = clean(f, get(f)); });
       obj[spec.idField] = id;
 
       if (table === 'Branches') {
@@ -360,7 +361,7 @@ function importRecords_(payload, secureUser, ss) {
     });
 
     if (!dryRun && edits.length > 0) {
-      writeCells_(sheet, headers, edits, []);
+      writeCells_(sheet, headers, edits, spec.textCols);
       clearTableCache_(table);
       logAudit_(secureUser.Username, "IMPORT_" + table.toUpperCase(), "Updated " + edits.length + " " + table + " row(s) from import: " + edits.slice(0, 10).map(e => e.id).join(','));
     }
@@ -368,7 +369,7 @@ function importRecords_(payload, secureUser, ss) {
       if (replace) {
         for (let r = sheet.getLastRow(); r >= 2; r--) sheet.deleteRow(r);
       }
-      const startRow = sheet.getLastRow() + 1;
+      const startRow = newRow_(sheet, outRows.length);
       spec.textCols.forEach(c => { const ci = headers.indexOf(c); if (ci > -1) sheet.getRange(startRow, ci + 1, outRows.length, 1).setNumberFormat('@'); });
       skuAsText_(sheet, outRows, startRow, headers.indexOf('SKU'));
       sheet.getRange(startRow, 1, outRows.length, headers.length).setValues(outRows);

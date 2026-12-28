@@ -47,13 +47,13 @@ class Sheet {
   getName() { return this.name; } getId() { return 1; }
   getLastRow() { let n = this.rows.length; while (n > 0 && this.rows[n - 1].every(v => v === '' || v === undefined)) n--; return n; }
   getLastColumn() { return this.rows.reduce((m, r) => Math.max(m, r.length), 0); }
-  // a range past the last column of the grid cannot be used (a new sheet has 26 columns): growSheet_ or insertColumnAfter first
-  getRange(r, c, nr, nc) { if (c + (nc || 1) - 1 > this.getMaxColumns()) throw new Error('The coordinates of the range are outside the dimensions of the sheet.'); return new Range(this, r, c, nr || 1, nc || 1); }
+  // a range past the last column or row of the grid cannot be used (a new sheet has 26 columns and 1000 rows, deleted rows are gone from the grid): growSheet_ or insertColumnAfter first
+  getRange(r, c, nr, nc) { if (c + (nc || 1) - 1 > this.getMaxColumns() || r + (nr || 1) - 1 > this.getMaxRows()) throw new Error('The coordinates of the range are outside the dimensions of the sheet.'); return new Range(this, r, c, nr || 1, nc || 1); }
   getDataRange() { return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   appendRow(a) { if (!strict) { this.rows.push(a.slice()); return; } const r = this.getLastRow() + 1; a.forEach((v, i) => this._set(r, i + 1, v)); }
   deleteRow(i) { Sheet.prototype.deleteRows.call(this, i, 1); }
   deleteRows(i, n) {
-    this.rows.splice(i - 1, n);
+    this.maxRows = Math.max(1, this.getMaxRows() - n); this.rows.splice(i - 1, n);
     if (!strict) return;
     const fmt = {}; // formats move up with their rows
     Object.keys(this.fmt).forEach(k => { const [r, c] = k.split(':').map(Number); if (r < i) fmt[k] = this.fmt[k]; else if (r >= i + n) fmt[(r - n) + ':' + c] = this.fmt[k]; });
@@ -74,7 +74,7 @@ class Sheet {
   _protect(type, range) { const p = { type, range, warn: false, setDescription(d) { this.desc = d; return this; }, setWarningOnly(w) { this.warn = w; return this; }, getRange() { return this.range; } }; (this.prot = this.prot || []).push(p); return p; }
   protect() { return this._protect('SHEET', this.getDataRange()); }
   getProtections(t) { return (this.prot || []).filter(p => p.type === t); }
-  getMaxRows() { return this.maxRows || 1000; }
+  getMaxRows() { return Math.max(this.maxRows || 1000, this.getLastRow()); }
   insertRowsAfter(after, n) { this.maxRows = this.getMaxRows() + n; return this; } insertColumnsAfter(after, n) { this.maxCols = this.getMaxColumns() + n; return this; }
 }
 const sheets = {};

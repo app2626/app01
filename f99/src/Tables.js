@@ -15,7 +15,7 @@ var PRODUCT_SALE_COLS_ = ["Sale Start", "Sale End"];
 //   id         คอลัมน์รหัส; edit = SAVE_RECORD / DELETE_RECORD แตะได้ (ชีตประวัติและ Settings ไม่ใส่โดยตั้งใจ)
 //   cache      อ่านผ่านแคช TABLE_<ชื่อ>; bulkDelete / bulkStatus = ทำหลายรายการพร้อมกันได้
 //   free       คอลัมน์ข้อความอิสระที่ต้องกันสูตร (ห้ามใส่คอลัมน์ตัวเลข/ตัวเลือก)
-//   text       คอลัมน์ที่ต้องเป็นเซลล์ข้อความเมื่อกู้ข้อมูลสำรอง (รหัส / เบอร์ / วันที่แบบข้อความ)
+//   text       คอลัมน์ที่ต้องเป็นเซลล์ข้อความทุกครั้งที่เขียน (รหัส / เบอร์ / วันที่แบบข้อความ) — บันทึกจากฟอร์ม นำเข้า และกู้ข้อมูลสำรอง
 //   importCsv  นำเข้า CSV / วางจาก Excel ได้ + กติกาเฉพาะ (free ในนี้ = ใช้แทน free ของตาราง, allowUpdate = แก้ไขรายการเดิมได้เมื่อผู้ใช้เลือก)
 var ROLES_ALL_ = ['Admin', 'Manager', 'Sales'];
 var TABLES_ = {
@@ -111,7 +111,7 @@ var BACKUP_TEXT_COLS_ = Object.keys(TABLES_).reduce((all, n) => all.concat((TABL
 var RECORD_TABLES_ = tableMap_(d => d.edit, d => d.id);
 var BULK_DELETE_TABLES_ = tableMap_(d => d.bulkDelete, d => ({ idField: d.id }));
 var BULK_STATUS_TABLES_ = tableMap_(d => d.bulkStatus, d => ({ idField: d.id }));
-var IMPORT_RECORD_TABLES_ = tableMap_(d => d.importCsv, d => Object.assign({ idField: d.id, textCols: [d.id], free: d.free }, d.importCsv));
+var IMPORT_RECORD_TABLES_ = tableMap_(d => d.importCsv, d => Object.assign({ idField: d.id, textCols: d.text, free: d.free }, d.importCsv));
 var IMPORT_MEMBER_ROLES_ = ROLES_ALL_;
 var PRODUCT_IMPORT_SHARED_FIELDS_ = ['Marketing Model', 'Product Group', 'Capacity', 'Price', 'Original Price', 'Unit', 'Category', 'Channel', 'Image URL', 'Brand'].concat(PRODUCT_SPEC_COLS_);
 // คอลัมน์ของสินค้าเดิมที่แก้ผ่านการนำเข้าได้ — ไม่มี Stock (อาจทับยอดที่เพิ่งถูกจอง ใช้หน้าแก้ราคา/สต๊อกด่วน) และเปลี่ยน Model ไม่ได้

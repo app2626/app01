@@ -222,9 +222,12 @@ window.app.pos = {
       if(!chSel || !bSel) return;
       
       if(window.app.user.Role === 'Sales') {
-        chSel.innerHTML = '<option value="' + window.app.esc(window.app.user.Channel) + '">' + window.app.esc(window.app.user.Channel) + '</option>';
-        bSel.innerHTML = '<option value="' + window.app.esc(window.app.user['Branch Code']) + '">' + window.app.esc(window.app.user['Branch Name']) + ' (' + window.app.esc(window.app.user['Branch Code']) + ')</option>';
-        chSel.disabled = true; bSel.disabled = true;
+        // สาขาเปลี่ยนไม่ได้; สาขาที่ขายหลายช่องทาง (รหัสเดียวหลายแถวใน Branches) เลือกช่องทางเองได้ (2026-12-28) — ช่องที่เลือกจำไว้ใน ownChannel จนออกจากระบบ
+        const u = window.app.user, own = [...new Set([u.Channel].concat(window.app.globalData.branches.filter(b => b['Branch Code'] === u['Branch Code']).map(b => b.Channel)))].filter(Boolean);
+        chSel.innerHTML = (own.length ? own : ['']).map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
+        if (own.includes(this.ownChannel)) chSel.value = this.ownChannel;
+        bSel.innerHTML = '<option value="' + window.app.esc(u['Branch Code']) + '">' + window.app.esc(u['Branch Name']) + ' (' + window.app.esc(u['Branch Code']) + ')</option>';
+        chSel.disabled = own.length < 2; bSel.disabled = true;
       } else {
         const channels = [...new Set(window.app.globalData.branches.map(b => b.Channel))].filter(Boolean);
         let chHtml = '<option value="">-- เลือกช่องทาง --</option>';
@@ -251,10 +254,7 @@ window.app.pos = {
     populateSelects: function() {
       const pContainer = document.getElementById('cartPromosContainer');
       if(pContainer) {
-        // ส่วนลดท้ายบิลพับไว้: แถวเลือกจะเพิ่มเมื่อกดปุ่ม และไม่มีปุ่มถ้าไม่มีโปรที่เปิดอยู่
-        pContainer.innerHTML = '';
-        const addBtn = document.getElementById('cartAddPromo');
-        if (addBtn) addBtn.classList.toggle('hidden', !(window.app.globalData.promotions || []).some(p => this.promoOpen_(p)));
+        pContainer.innerHTML = ''; // ส่วนลดท้ายบิลพับไว้: แถวเลือกจะเพิ่มเมื่อกดปุ่ม
         this.updateTotal();
       }
       const intContainer=document.getElementById('dynamicInterests'); 
@@ -265,6 +265,13 @@ window.app.pos = {
       }
     },
     promoOpen_: function(p) { return ['เปิด','open','active','on','true'].includes((p.Status || '').toString().trim().toLowerCase()); },
+    // โปรท้ายบิลใช้ได้บิลละครั้ง (server ไม่รับซ้ำ): โปรที่แถวอื่นเลือกแล้วกดเลือกอีกไม่ได้ ปุ่มเพิ่มซ่อนเมื่อมีแถวครบทุกโปรที่เปิดอยู่ (ไม่มีโปร = ไม่มีปุ่ม)
+    syncPromoRows_: function() {
+      const rows = [...document.querySelectorAll('#cartPromosContainer .cart-promo-select')], nameOf = s => s.value ? s.selectedOptions[0].getAttribute('data-name') : null;
+      rows.forEach(s => { const taken = rows.filter(x => x !== s).map(nameOf); [...s.options].forEach(o => { o.disabled = !!o.value && taken.includes(o.getAttribute('data-name')); }); });
+      const add = document.getElementById('cartAddPromo'), open = new Set((window.app.globalData.promotions || []).filter(p => this.promoOpen_(p)).map(p => p['Promo Name']));
+      if (add) add.classList.toggle('hidden', rows.length >= open.size);
+    },
     addPromoRow: function() {
       const container = document.getElementById('cartPromosContainer');
       if(!container) return;
@@ -409,17 +416,18 @@ window.app.pos = {
     onChannelChange: function() {
       const ch = document.getElementById('posChannelSelect').value; const bSel = document.getElementById('posBranchSelect');
       if(!bSel) return;
-      let bHtml = '<option value="">-- กรุณาเลือกสาขา --</option>';
-      if(ch) { window.app.globalData.branches.filter(b => b.Channel === ch).forEach(b => { bHtml += '<option value="' + window.app.esc(b['Branch Code']) + '">' + window.app.esc(b['Branch Name']) + ' (' + window.app.esc(b['Branch Code']) + ')</option>'; }); }
-      bSel.innerHTML = bHtml;
-      
-      
+      if (window.app.user.Role === 'Sales') this.ownChannel = ch; // สาขายังเป็นของตัวเอง
+      else {
+        let bHtml = '<option value="">-- กรุณาเลือกสาขา --</option>';
+        if(ch) { window.app.globalData.branches.filter(b => b.Channel === ch).forEach(b => { bHtml += '<option value="' + window.app.esc(b['Branch Code']) + '">' + window.app.esc(b['Branch Name']) + ' (' + window.app.esc(b['Branch Code']) + ')</option>'; }); }
+        bSel.innerHTML = bHtml;
+      }
       this.checkCriteria(); this.renderVoucherStrip(); this.filter();
     },
     checkCriteria: function() {
       const ch = document.getElementById('posChannelSelect'); const br = document.getElementById('posBranchSelect'); const ov = document.getElementById('criteriaOverlay');
       if(!ch || !br || !ov) return;
-      if(ch.value && br.value) {
+      if((ch.value && br.value) || !(window.app.globalData.products || []).length) { // ร้านที่ยังไม่มีสินค้า: ไม่มีอะไรให้เลือก ให้เห็นข้อความบอกวิธีเพิ่มสินค้าเลย
           ov.style.opacity = '0'; setTimeout(()=>ov.classList.add('hidden'), 300);
       } else {
           ov.classList.remove('hidden'); setTimeout(()=>ov.style.opacity = '1', 10);
@@ -1114,10 +1122,7 @@ window.app.pos = {
     printCompareTable: function() {
       const area = document.getElementById('comparePrintableArea');
       if (!area) return;
-      const win = window.open('', '_blank', 'width=960,height=720');
-      if (!win) return Swal.fire('แจ้งเตือน', 'กรุณาอนุญาต Pop-up เพื่อพิมพ์ตารางเปรียบเทียบ', 'info');
-      win.document.write('<html><head><title>ตารางเปรียบเทียบสเปคสินค้า Pre Booking</title><link href="https:\/\/fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet"><script src="https:\/\/cdn.tailwindcss.com"><\/script><style>body{font-family:IBM Plex Sans Thai,Roboto,Helvetica Neue,Helvetica,Tahoma,Arial,sans-serif;padding:20px;}</style></head><body><h2 class="text-lg font-black mb-3">⚡ ตารางเปรียบเทียบสเปค ราคา และของแถม Pre Booking</h2>' + area.outerHTML + '<script>setTimeout(()=>window.print(),600);<\/script></body></html>');
-      win.document.close();
+      window.app.printCard('ตารางเปรียบเทียบสเปคสินค้า Pre Booking', '<h2 class="text-lg font-black mb-3">⚡ ตารางเปรียบเทียบสเปค ราคา และของแถม Pre Booking</h2>' + area.outerHTML, 'width=960,height=720', 'ตารางเปรียบเทียบ');
     },
     filterTimer: null,
     // 5B.1 — debounce 250ms กันการ render การ์ดใหม่ทุก keystroke (ปุ่มล้างคำค้นเรียก filter() ตรงได้เลย)
@@ -1965,8 +1970,19 @@ window.app.pos = {
         });
         return;
       }
-      if(products.length === 0 && searchEl && searchEl.value === '') {
-         row.innerHTML = window.app.skelCardsHtml(10); return;
+      // ร้านที่ยังไม่มีสินค้าเลย: หน้านี้ถูกวาดหลังข้อมูลมาถึงแล้วเสมอ จึงไม่ใช่กำลังโหลด (เดิมโชว์โครงโหลดค้างตลอดไป)
+      if (products.length === 0) {
+        if (resultCountEl) resultCountEl.textContent = '0 รายการ';
+        this.syncSheetCount();
+        const isAdmin = window.app.user && window.app.user.Role === 'Admin';
+        row.innerHTML = window.app.emptyState({
+          icon: 'fa-box-open',
+          title: 'ยังไม่มีสินค้าในร้าน',
+          subtitle: isAdmin ? 'เพิ่มสินค้าที่หน้า "สินค้า" แล้วสินค้าจะแสดงที่นี่' : 'ผู้ดูแลร้านยังไม่ได้เพิ่มสินค้า กรุณากลับมาใหม่ภายหลัง',
+          actionLabel: isAdmin ? 'เพิ่มสินค้า' : '',
+          onclick: "window.location.hash='#products'"
+        });
+        return;
       }
 
       // Group products
@@ -2633,7 +2649,7 @@ window.app.pos = {
 
         // แท็บสเปค: ทุกหัวข้อที่มีข้อมูล (ค่าจากคอลัมน์สเปคในชีต Products)
         const sp = isGiftProd ? {} : this.getDeviceSpecs({ variant: prod, variants: this.currentGroupProducts || [prod] });
-        const specRows = [['หน้าจอ', sp.display], ['ชิปเซ็ต', sp.chipset], ['หน่วยความจำ', sp.memory], ['กล้องหลัง', sp.rearCamera], ['กล้องหน้า', sp.frontCamera], ['แบตเตอรี่', sp.battery], ['ระบบปฏิบัติการ', sp.osAi], ['การเชื่อมต่อ', sp.connectivity], ['การรับประกัน', sp.warranty]]
+        const specRows = [['หน้าจอ', sp.display], ['ชิปเซ็ต', sp.chipset], ['หน่วยความจำ', sp.memory], ['กล้องหลัง', sp.rearCamera], ['กล้องหน้า', sp.frontCamera], ['แบตเตอรี่', sp.battery], ['ระบบปฏิบัติการ', sp.osAi], ['การเชื่อมต่อ', sp.connectivity], ['การรับประกัน', sp.buildWarranty]]
           .filter(r => r[1] && String(r[1]).trim() !== '' && String(r[1]).trim() !== '-');
         setHtml('pdSpecs', specRows.length
           ? '<dl class="pd-spec">' + specRows.map(r => '<div><dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>'
@@ -3137,6 +3153,7 @@ window.app.pos = {
         }
     },
     updateTotal: function() {
+      this.syncPromoRows_();
       const s = this.getCartSubtotal();
       this.cartAutoDiscount = this.checkAutoPromotions();
       const list = this.capDiscounts(), sum = auto => list.reduce((n, x) => n + (!!x.auto === auto ? x.value : 0), 0);
@@ -3817,11 +3834,7 @@ window.app.pos = {
     printQuoteCard: function() {
       const card = document.getElementById('quotePrintableCard');
       if (!card) return;
-      const win = window.open('', '_blank', 'width=800,height=700');
-      if (!win) return Swal.fire('แจ้งเตือน', 'กรุณาอนุญาต Pop-up เพื่อพิมพ์ใบเสนอราคา', 'info');
-      const html = '<html><head><title>ใบเสนอราคา Pre Booking</title><link href="https:\/\/fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet"><script src="https:\/\/cdn.tailwindcss.com"><\/script><style>body{font-family:IBM Plex Sans Thai,Roboto,Helvetica Neue,Helvetica,Tahoma,Arial,sans-serif;padding:24px;}</style></head><body>' + card.outerHTML + '<script>setTimeout(function(){window.print();},600);<\/script></body></html>';
-      win.document.write(html);
-      win.document.close();
+      window.app.printCard('ใบเสนอราคา Pre Booking', card.outerHTML, 'width=800,height=700', 'ใบเสนอราคา');
     },
 
     // =========================================================================
@@ -3862,7 +3875,6 @@ window.app.pos = {
           const stepIdx = (stLower.includes('complete') || stLower.includes('deliver') || stLower.includes('สำเร็จ') || stLower.includes('รับเครื่องแล้ว')) ? 4
                         : (stLower.includes('ready') || stLower.includes('พร้อมรับ')) ? 3
                         : (stLower.includes('confirm') || stLower.includes('paid') || stLower.includes('ยืนยัน') || o.deposit > 0) ? 2 : 1;
-          const qrUrl = 'https:\/\/quickchart.io/qr?size=160&margin=1&text=' + encodeURIComponent(o.orderId + '|' + o.branch + '|NET:' + o.netTotal);
           const steps = ['รับคำสั่งจอง', 'ล็อกสิทธิ์/มัดจำ', 'พร้อมรับที่สาขา', 'ส่งมอบสำเร็จ'];
 
           return `
@@ -3907,7 +3919,7 @@ window.app.pos = {
                 ${off ? '' : `<!-- Digital Booking Pass QR Code -->
                 <div class="md:col-span-4 flex flex-col items-center justify-center bg-amber-50/60 border border-amber-200 rounded-2xl p-3 text-center">
                   <div class="text-[10px] font-black text-slate-800 uppercase tracking-wider mb-1"><i class="fas fa-ticket-alt text-[#E11D48] mr-1"></i>QR รับเครื่องที่สาขา</div>
-                  <img src="${qrUrl}" alt="QR Code" class="w-28 h-28 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+                  ${window.app.qrImg(o.orderId + '|' + o.branch + '|NET:' + o.netTotal, 'w-28 h-28 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs')}
                   <div class="text-[10px] font-mono font-bold text-slate-600 mt-1">${esc(o.orderId)}</div>
                 </div>`}
               </div>

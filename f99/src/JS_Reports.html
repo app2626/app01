@@ -751,6 +751,7 @@ window.app.branchBookingSummary = {
   // "โควต้า"/"คงเหลือ" คิดจากสต๊อกของวันนี้ ดูรอบเก่าจึงไม่แสดงสองช่องนี้
 window.app.allBookingSummary = {
     rawOrders: [],
+    products: [], // สินค้าที่มากับใบจองชุดเดียวกัน: โควต้า = คงเหลือ + ยอดจอง จึงต้องเป็นข้อมูลเวลาเดียวกัน (globalData เก่าได้ถ้าเปิดเว็บค้างไว้)
     round: 'ALL', // รอบจองที่เลือก: ALL = รอบปัจจุบัน, * = ทุกรอบ
     init: async function() {
       const content = document.getElementById('page-content');
@@ -763,6 +764,7 @@ window.app.allBookingSummary = {
         Swal.close();
         if (res && res.status === 'success') {
           this.rawOrders = res.data.orders || [];
+          this.products = res.data.products || [];
           this.round = window.app.fillRoundSelect('abRoundWrap', 'abRound', this.rawOrders, 'ALL', true);
           this.render();
         } else {
@@ -790,7 +792,7 @@ window.app.allBookingSummary = {
       const container = document.getElementById('allBookingSummaryTablesContainer');
       if (!container) return;
 
-      const data = window.app.reportData(this.round, this.rawOrders), statusOf = window.app.orderField(this.rawOrders, 'Reservation Status');
+      const data = window.app.reportData(this.round, this.rawOrders, '', this.products), statusOf = window.app.orderField(this.rawOrders, 'Reservation Status');
       const catData = {}; // Category -> { productName: {stock,t,f} }
       const cell = l => { const c = catData[l.category] || (catData[l.category] = {}); return c[l.name] || (c[l.name] = { stock: 0, t: 0, f: 0 }); };
       data.items.forEach(l => { if (l.name && !l.qty) cell(l).stock += parseFloat(String(l.o.Stock || '0').replace(/,/g, '')) || 0; });

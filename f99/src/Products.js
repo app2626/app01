@@ -74,7 +74,7 @@ function setSaleDates_(payload, secureUser, ss) {
 // เขียนแถวสินค้าใหม่ต่อท้ายชีต Products — บังคับคอลัมน์วันขายเป็นข้อความก่อน (กัน Sheets แปลงเป็น Date)
 // ค่าของรุ่นที่คัดลอกมาจากแถวเดิมในชีตไม่มี ' กันสูตรติดมาด้วย จึงกันซ้ำที่นี่ทุกช่อง (ยกเว้น SKU ซึ่งเป็นเซลล์ข้อความและต้องตรงทุกตัวอักษร)
 function writeProductRows_(sheet, headers, newRows) {
-  const startRow = sheet.getLastRow() + 1, skuCi = headers.indexOf('SKU');
+  const startRow = newRow_(sheet, newRows.length), skuCi = headers.indexOf('SKU');
   newRows.forEach(r => r.forEach((v, c) => { if (c !== skuCi) r[c] = keepText_(v, PRODUCT_SALE_COLS_.indexOf(headers[c]) > -1); }));
   PRODUCT_SALE_COLS_.map(c => headers.indexOf(c)).forEach(ci => { if (ci !== -1) sheet.getRange(startRow, ci + 1, newRows.length, 1).setNumberFormat('@'); });
   skuAsText_(sheet, newRows, startRow, skuCi);

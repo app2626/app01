@@ -1,7 +1,7 @@
 <script>
 // Split out of JS.html (core). Attaches to window.app; included by Index.html after JS and before JS_Boot.
 window.app.dashboard = {
-    rawOrders: [], filteredOrders: [], charts: {}, refreshTimer: null, ROUND_SOON_DAYS_: 3,
+    rawOrders: [], products: [], filteredOrders: [], charts: {}, refreshTimer: null, ROUND_SOON_DAYS_: 3,
     
     // ตัวเลข KPI 7 ช่องต่อแถวแคบ — ยอดหลักแสนขึ้นไปเคยโดนตัดเป็น "฿99,4…" (truncate) จึงย่อฟอนต์ลงทีละขั้นจนพอดีช่อง
     // (ไม่ต่ำกว่า 13px) และใส่ title ให้เห็นตัวเลขเต็มเมื่อชี้ — เรียกซ้ำเมื่อเปลี่ยนขนาดหน้าต่าง
@@ -38,7 +38,7 @@ window.app.dashboard = {
         const res = await window.app.api('GET_ADVANCED_DASHBOARD', {});
         Swal.close();
         if(res && res.status === 'success') {
-          this.rawOrders = this.prepRows(res.data.orders);
+          this.rawOrders = this.prepRows(res.data.orders); this.products = res.data.products || []; // สต๊อกล่าสุดมากับใบจองทุกครั้งที่โหลด (globalData เก่าได้ถ้าเปิดหน้านี้ค้างไว้)
           
           this.lastBuiltAt = res.data.builtAt || Date.now(); this.updateFreshness();
 
@@ -90,7 +90,7 @@ window.app.dashboard = {
       try {
         const res = await window.app.api('GET_ADVANCED_DASHBOARD', force ? { refresh: true } : {});
         if(res && res.status === 'success') {
-          this.rawOrders = this.prepRows(res.data.orders);
+          this.rawOrders = this.prepRows(res.data.orders); this.products = res.data.products || [];
           this.lastBuiltAt = res.data.builtAt || Date.now();
           this.populateCampaigns();
           this.applyFilters();
@@ -210,7 +210,7 @@ window.app.dashboard = {
       });
       const settings = (window.app.globalData && window.app.globalData.settings) || {};
       const low = parseInt(settings.LowStockThreshold || '3', 10) || 3;
-      out.lowStock = (window.app.globalData.products || []).filter(p => p.Status === 'เปิด' && !(p.Category || '').includes('ของแถม')
+      out.lowStock = this.products.filter(p => p.Status === 'เปิด' && !(p.Category || '').includes('ของแถม')
         && (parseInt(String(p.Stock || 0).replace(/,/g, ''), 10) || 0) <= low).length;
       return out;
     },
@@ -681,7 +681,7 @@ window.app.dashboard = {
       const topGifts = Object.entries(giftStats).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
       // 3) สินค้าสต๊อกใกล้หมด (Low Stock Alert)
-      const lowStockProducts = (window.app.globalData.products || [])
+      const lowStockProducts = this.products
         .filter(p => p.Status === 'เปิด' && !(p.Category || '').includes('ของแถม'))
         .map(p => ({ sku: p.SKU, name: p['Product Name'] || p.Model, stock: parseInt(String(p.Stock || 0).replace(/,/g, ''), 10) || 0 }))
         .filter(p => p.stock <= lowThreshold)

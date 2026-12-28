@@ -428,13 +428,13 @@ window.app = {
   },
   NO_CATEGORY: 'ไม่ระบุหมวดหมู่',
   // ข้อมูลของหน้าสรุป: lines = แถวสินค้าที่นับ (ไม่รวมส่วนลดและใบที่ยกเลิก), items = สินค้าที่ต้องมีในตาราง (สินค้าของวันนี้ + ที่ลบแล้วแต่มียอด; past = ดูรอบเก่า มีเฉพาะที่มียอด)
-  reportData: function(sel, rows, category) {
+  reportData: function(sel, rows, category, products) {
     const past = sel !== 'ALL' && sel !== '*', of = window.app.orderProducts(), line = (o, qty) => Object.assign({ o: o, sku: String(o.SKU).trim(), qty: qty }, of(o)), mine = l => !category || l.category === category, lines = [];
     window.app.scopeRows(sel, rows).forEach(o => {
       const qty = parseInt(String(o.Qty || 0).replace(/,/g, ''), 10);
       if (qty > 0 && o.SKU !== 'DISCOUNT' && !window.app.isOrderCancelled(o)) lines.push(line(o, qty));
     });
-    const today = past ? [] : ((window.app.globalData || {}).products || []).filter(p => p.SKU).map(p => line(p, 0));
+    const today = past ? [] : (products || (window.app.globalData || {}).products || []).filter(p => p.SKU).map(p => line(p, 0));
     return { past: past, lines: lines.filter(mine), items: today.concat(lines).filter(mine) };
   },
   reportEmpty: function(category) { return window.app.emptyState({ icon: 'fa-calendar-times', title: 'ไม่มียอดจอง' + (category ? 'หมวด' + category : '') + 'ในรอบที่เลือก', subtitle: 'ลองเลือกรอบหรือหมวดหมู่อื่น' }); },
@@ -978,7 +978,7 @@ window.app = {
     const g = window.app.globalData || {};
     (g.heroBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1600'); }); // ต้องเป็นขนาดเดียวกับที่ pos.renderPosHeroAndVouchers ขอ ไม่งั้นพรีโหลดไม่ถูกใช้
     (g.gridBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1000'); });
-    (g.popupBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url); });
+    (g.popupBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1600'); }); // ขนาดเดียวกับ openPopupModal
   },
   
   showModal: function(modalId) {
@@ -1237,9 +1237,6 @@ window.app = {
       const stepIdx = isComplete ? 4 : isReady ? 3 : isConfirmed ? 2 : 1;
       const steps = ['รับคำสั่งจอง', 'ล็อกสิทธิ์/มัดจำ', 'พร้อมรับที่สาขา', 'ส่งมอบสำเร็จ'];
 
-      const qrPayload = encodeURIComponent(o.orderId + '|' + o.branch + '|NET:' + o.netTotal);
-      const qrUrl = 'https:\/\/quickchart.io/qr?size=180&margin=1&text=' + qrPayload;
-
       container.innerHTML = `
         <div ${off ? '' : 'id="publicPrintablePass" '}class="bg-white border-2 border-slate-900 rounded-3xl overflow-hidden shadow-lg animate-fade-in-up">
           <div class="bg-[#141416] text-white p-5 border-b-4 border-[#FF6B00]">
@@ -1282,8 +1279,8 @@ window.app = {
           </div>`}
           ${this.statusHistoryHtml(o.history, false)}
 
-          <div class="p-5 md:p-6 ${off ? '' : 'grid grid-cols-1 md:grid-cols-12 gap-5'}">
-             <div class="${off ? '' : 'md:col-span-7 '}space-y-4">
+          <div class="p-5 md:p-6 ${off ? '' : 'grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-5'}">
+             <div class="${off ? '' : 'md:col-span-7 print:col-span-7 '}space-y-4">
                 <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-1.5 text-xs">
                    <div class="flex justify-between">
                      <span class="text-slate-500 font-bold">ลูกค้า:</span>
@@ -1352,13 +1349,13 @@ window.app = {
                 </div>
              </div>
 
-             ${off ? '' : `<div class="md:col-span-5 flex flex-col items-center justify-between bg-amber-50/70 border-2 border-amber-200 rounded-3xl p-5 text-center">
+             ${off ? '' : `<div class="md:col-span-5 print:col-span-5 flex flex-col items-center justify-between bg-amber-50/70 border-2 border-amber-200 rounded-3xl p-5 text-center">
                 <div class="w-full">
                    <div class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-amber-300 text-[10px] font-black text-slate-800 uppercase mb-3 shadow-2xs">
                      <i class="fas fa-qrcode text-[#E11D48]"></i> บัตรรับเครื่องดิจิทัล
                    </div>
                    <div class="bg-white p-2 rounded-2xl border-2 border-slate-900 shadow-sm inline-block">
-                     <img src="${qrUrl}" alt="Booking Pass QR" class="w-36 h-36 rounded-xl object-contain">
+                     ${this.qrImg(o.orderId + '|' + o.branch + '|NET:' + o.netTotal, 'w-36 h-36 rounded-xl object-contain')}
                    </div>
                    <div class="mt-2 text-xs font-mono font-black text-slate-900 tracking-wider">${esc(o.orderId)}</div>
                    <p class="text-[11px] text-slate-600 font-bold mt-2 leading-relaxed">
@@ -1366,7 +1363,7 @@ window.app = {
                    </p>
                 </div>
 
-                <div class="w-full space-y-2 mt-4 pt-4 border-t border-amber-200/80">
+                <div class="w-full space-y-2 mt-4 pt-4 border-t border-amber-200/80 print:hidden">
                    <button type="button" onclick="window.app.printPublicBookingPass()" class="w-full py-2.5 bg-[#141416] hover:bg-slate-800 text-[#FF6B00] text-xs font-black rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all">
                      <i class="fas fa-print"></i> พิมพ์ / บันทึกบัตรรับเครื่อง
                    </button>
@@ -1386,11 +1383,34 @@ window.app = {
   printPublicBookingPass: function() {
     const card = document.getElementById('publicPrintablePass');
     if (!card) return;
-    const win = window.open('', '_blank', 'width=800,height=750');
-    if (!win) return Swal.fire('แจ้งเตือน', 'กรุณาอนุญาต Pop-up เพื่อพิมพ์บัตรรับเครื่อง', 'info');
-    const html = '<html><head><title>บัตรรับเครื่องดิจิทัล (Digital Booking Pass)</title><link href=\"https:\/\/fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Roboto:wght@400;500;700;900&display=swap\" rel=\"stylesheet\"><script src=\"https:\/\/cdn.tailwindcss.com\"><\/script><style>body{font-family:IBM Plex Sans Thai,Roboto,Helvetica Neue,Helvetica,Tahoma,Arial,sans-serif;padding:24px;background:#f8fafc;}</style></head><body>' + card.outerHTML + '<script>setTimeout(function(){window.print();},600);<\/script></body></html>';
-    win.document.write(html);
+    this.printCard('บัตรรับเครื่องดิจิทัล (Digital Booking Pass)', card.outerHTML, 'width=800,height=750', 'บัตรรับเครื่อง');
+  },
+
+  // หน้าต่างพิมพ์ของบัตรรับเครื่อง / ใบเสนอราคา / ตารางเทียบสเปค: ใช้ฟอนต์ ไอคอน และสไตล์ที่คอมไพล์แล้วของหน้านี้ (#twCss) ไม่มีสคริปต์ในหน้าต่าง
+  // สั่งพิมพ์เมื่อรูปและฟอนต์มาครบ รอไม่เกิน 4 วินาที (2026-12-28: ของเดิมโหลดสคริปต์ Tailwind ที่ไม่ล็อกเวอร์ชันจากเว็บอื่น); title / what เป็นข้อความคงที่
+  printCard: function(title, bodyHtml, size, what) {
+    const win = window.open('', '_blank', size);
+    if (!win) return Swal.fire('แจ้งเตือน', 'กรุณาอนุญาต Pop-up เพื่อพิมพ์' + what, 'info');
+    const copy = sel => { const el = document.querySelector(sel); return el ? el.outerHTML : ''; };
+    win.document.write('<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>' + title + '</title>'
+      + copy('link[href*="fonts.googleapis.com/css2"]') + copy('link[href*="fontawesome"]') + copy('#twCss')
+      + '<style>body{font-family:IBM Plex Sans Thai,Roboto,Helvetica Neue,Helvetica,Tahoma,Arial,sans-serif;padding:24px;}button,.print\\:hidden{display:none !important;}</style></head><body>' + bodyHtml + '</body></html>');
+    let printed = false;
+    const print = () => { if (!printed && !win.closed) { printed = true; win.print(); } };
+    win.addEventListener('load', () => win.document.fonts.ready.then(() => setTimeout(print, 100)));
     win.document.close();
+    setTimeout(print, 4000);
+  },
+
+  // รูป QR วาดในหน้านี้เอง — ห้ามใช้เว็บสร้างรูป QR เพราะเลขใบจอง สาขา และยอดเงินจะถูกส่งออกไปด้วย; ไลบรารีโหลดไม่ได้ = ไม่มีรูป เลขใบจองข้างใต้ยังใช้ได้
+  qrImg: function(text, cls) {
+    const make = window.qrcode;
+    if (typeof make !== 'function') return '';
+    make.stringToBytes = make.stringToBytesFuncs['UTF-8']; // ค่าเริ่มต้นของไลบรารีทำให้อักษรไทยเพี้ยน
+    const q = make(0, 'M');
+    q.addData(String(text));
+    q.make();
+    return '<img src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })) + '" alt="QR ใบจอง" class="' + cls + '">';
   },
 
   copyPublicTrackLink: function(orderId) {
@@ -1438,7 +1458,7 @@ window.app = {
       const isExternal = /^https?:\/\/[^\s<>"']+$/i.test(rawLink);
       const hasSafeLink = isInternal || isExternal;
       const hasCard = !!(item.title || item.details || item.buttonText || item.category);
-      const img = item.url ? this.esc(this.formatImageUrl(item.url)) : '';
+      const img = item.url ? this.esc(this.formatImageUrl(item.url, 'w1600')) : ''; // แสดงกว้างได้ถึง 760px (จอละเอียด 2 เท่า) — preloadBanners ต้องขอขนาดเดียวกัน
 
       if (!hasCard && img) {
         // ไม่มีหัวข้อ/คำอธิบาย/ปุ่ม CTA เลย — พฤติกรรมเดิม 100% (รูปเปล่าคลิกได้)
@@ -2446,7 +2466,7 @@ window.app = {
       localStorage.removeItem('tg_cart'); localStorage.removeItem('tg_work_user');
       sessionStorage.removeItem('tg_bk_staff'); sessionStorage.removeItem('tg_bk_phone');
     } catch (e) {}
-    if (window.app.pos) Object.assign(window.app.pos, { cartData: [], appliedCoupons: [], activeTradeIn: null, coDraft: null, pendingRequestId: null });
+    if (window.app.pos) Object.assign(window.app.pos, { cartData: [], appliedCoupons: [], activeTradeIn: null, coDraft: null, pendingRequestId: null, ownChannel: '' });
   },
   startSession_: function(user) {
     let owner = null; try { owner = localStorage.getItem('tg_work_user'); localStorage.removeItem('tg_work_user'); } catch (e) {}

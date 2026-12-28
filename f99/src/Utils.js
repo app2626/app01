@@ -70,11 +70,17 @@ function growSheet_(sheet, rows, cols) {
   if (cols && cols > c) sheet.insertColumnsAfter(c, cols - c);
 }
 
+// เลขแถวแรกที่ว่างท้ายชีต พร้อมขยายแผ่นให้พอ n แถว — จุดที่เพิ่มแถวด้วย getRange ต้องขอเลขแถวจากตัวนี้ (แผ่นไม่มีแถวว่างเหลือ = เขียนไม่ได้)
+function newRow_(sheet, n) {
+  const row = sheet.getLastRow() + 1;
+  growSheet_(sheet, row + (n || 1) - 1);
+  return row;
+}
+
 // ประวัติสต็อก: ทุกจุดที่ตัด/คืนสต็อกเขียนผ่านตัวนี้ — Timestamp (คอลัมน์ 2) และ SKU (คอลัมน์ 3) เป็นเซลล์ข้อความ
 function appendInventoryLog_(sheet, rows) {
   if (!rows.length) return;
-  const start = sheet.getLastRow() + 1;
-  growSheet_(sheet, start + rows.length - 1);
+  const start = newRow_(sheet, rows.length);
   [1, 2].forEach(ci => skuAsText_(sheet, rows, start, ci));
   sheet.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
 }

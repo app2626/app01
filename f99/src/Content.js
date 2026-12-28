@@ -110,7 +110,7 @@ function getLiveNews_(ss) {
   return rows.map(newsRowToObj_)
     .filter(function(n) { return n.id && n.title && n.status === 'เปิด' && n.schedule === 'live'; })
     .sort(newsSort_).slice(0, 30)
-    .map(function(n) { return { id: n.id, category: n.category, title: n.title, detail: n.detail.slice(0, 600), imageUrl: n.imageUrl, link: n.link, startDate: n.startDate, endDate: n.endDate }; });
+    .map(function(n) { return { id: n.id, category: n.category, title: n.title, detail: n.detail, imageUrl: n.imageUrl, link: n.link, startDate: n.startDate, endDate: n.endDate }; });
 }
 
 function newsList_(secureUser, ss) {
@@ -171,7 +171,7 @@ function saveNews_(payload, secureUser, ss) {
     }
     if (last - 1 >= NEWS_MAX_ROWS_) throw new Error('จำนวนข่าวถึงขีดจำกัด (' + NEWS_MAX_ROWS_ + ') — ลบข่าวเก่าก่อน');
     const id = generateId_('NEWS');
-    const row = last + 1;
+    const row = newRow_(sh);
     sh.getRange(row, 1, 1, 14).setNumberFormat('@');
     sh.getRange(row, 1, 1, 14).setValues([[id, clean[0], clean[1], clean[2], clean[3], clean[4], seq, f.status, f.startDate, f.endDate, now, secureUser.Username, '', '']]);
     sh.getRange(row, 7).setNumberFormat('0');
@@ -262,7 +262,7 @@ function saveNewsCategory_(payload, secureUser, ss) {
     if (id && at === -1) throw new Error('ไม่พบหมวดหมู่นี้ (อาจถูกลบไปแล้ว)');
     if (at === -1) {
       const newId = generateId_('NCAT');
-      const row = last + 1;
+      const row = newRow_(sh);
       sh.getRange(row, 1, 1, 3).setNumberFormat('@').setValues([[newId, clean, status]]);
       logAudit_(secureUser.Username, 'NEWS_CAT_INSERT', 'Added news category: ' + name);
       return { status: 'success', id: newId };

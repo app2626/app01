@@ -139,14 +139,13 @@ function invalidateDashboardCache_() {
 }
 
 function getAdvancedDashboard_(secureUser, ss, payload) {
-  const isAdmin = secureUser.Role === 'Admin';
   const forceRefresh = !!(payload && payload.refresh === true);
   let base = forceRefresh ? null : dashCacheGet_();
   if (!base) {
     base = {
       orders: getTableDataAsJson_(ss.getSheetByName("Orders")),
-      // Admin เห็นข้อมูลสินค้าสดเสมอ (ข้ามแคชตาราง) ตอนสร้างชุดข้อมูลใหม่
-      products: getTableDataAsJson_(ss.getSheetByName("Products"), isAdmin || forceRefresh),
+      // อ่านจากชีตเสมอไม่ว่าใครเป็นคนสร้างชุดข้อมูล (ข้ามแคชตาราง): Admin ได้ชุดเดียวกัน และหน้ารายงานเอาสต๊อกจากตรงนี้
+      products: getTableDataAsJson_(ss.getSheetByName("Products"), true),
       // Dashboard เปิดได้ทุก role — ห้ามส่ง Password hash ออกไปหน้าบ้านเด็ดขาด (ตัดก่อนลงแคชด้วย)
       members: memberDirectory_(ss),
       builtAt: new Date().getTime()

@@ -119,6 +119,13 @@ t('Members password stored hashed, not plaintext', () => { const row = sheets.Me
 t('GET_TABLE Members hides Password', () => ok(tbl('Members').every(m => !('Password' in m))));
 t('Sales cannot read Members/Settings/AuditLog', () => ['Members', 'Settings', 'AuditLog'].forEach(n => eq(api('GET_TABLE', { tableName: n }, sales).status, 'error', n)));
 t('Sales cannot read Target', () => eq(api('GET_TABLE', { tableName: 'Target' }, sales).status, 'error'));
+t('dashboard cache: the stock in it is the one in the sheet, also when a salesperson built it (an Admin is served the same copy)', () => {
+  const P = sheets.Products.rows, si = P[0].indexOf('Stock'), sku = P[0].indexOf('SKU'), row = P[1], keep = row[si], stock = who => api('GET_ADVANCED_DASHBOARD', {}, who).data.products.find(p => p.SKU === String(row[sku])).Stock;
+  try {
+    api('GET_ALL_DATA', {}, sales); row[si] = 777; // typed into the sheet by hand: that clears no cache
+    ctx.invalidateDashboardCache_(); eq([stock(sales), stock(admin)].map(String), ['777', '777']);
+  } finally { row[si] = keep; ctx.clearTableCache_('Products'); ctx.invalidateDashboardCache_(); }
+});
 t('dashboard cache: Sales gets only own-branch orders even when the shared cache was built by Admin', () => {
   const a = api('GET_ADVANCED_DASHBOARD', {}, admin); ok(ctx.dashCacheGet_() !== null, 'admin did not warm cache');
   const r = api('GET_ADVANCED_DASHBOARD', {}, sales); ok(r.status === 'success', JSON.stringify(r).slice(0, 150));
@@ -2098,6 +2105,73 @@ t('orders: another SKU in the detailed table changes category and model with it,
   const O = s.g.sheets.Orders.rows, row = 1 + O.findIndex(r => r[0] === s.last), P = s.g.ctx.getTableDataAsJson_(s.g.sheets.Products, true).find(p => p.SKU === 'SKU-IP15P');
   s.good('UPDATE_FULL_ORDER', { data: { _rowIndex: row, SKU: 'SKU-S24U', Remark: 'x', Category: 'หูฟัง', Model: 'x' } }); eq(kinds(s, s.last), [S24, CAM]);
   s.good('UPDATE_FULL_ORDER', { data: { _rowIndex: row, SKU: 'SKU-IP15P' } }); eq(kinds(s, s.last), [['SKU-IP15P', P.Category, P.Model], CAM]);
+});
+
+// ----- ข้อ 18: จุดเล็กที่เหลือจากการตรวจระบบ (2026-12-28) -----
+t('gifts: one brand gift sent among the channel gifts does not open the other two sets', () => {
+  const s = roundShop(), G = s.g.sheets.GiftMappings, h = G.rows[0], row = G.rows.find(r => r[0] === 'GM-001'); row[h.indexOf('Channel Gifts 2')] = 'powerbank'; s.g.cache.remove('TABLE_GiftMappings');
+  const g = name => ({ name, qty: 1 }), BAG = g('Premium Bag (Canvas)'), PB = g('Powerbank 10000mAh'), ADPT = g(s.g.sheets.Products.rows.find(r => r[0] === 'GF-SAM-ADPT')[1]);
+  const run = (brandGifts, channelGifts) => s.call('CHECKOUT', { channel: 'Retail', branch: 'B01', customerName: 'ก', contactPhone: '0812345678', idCard: 'AB123456', cart: [{ SKU: 'SKU-S24U', qty: 1, Price: 46900, brandGifts, channelGifts }], clientRequestId: 'x' + Math.random() });
+  const n = s.g.sheets.Orders.rows.length;
+  [[ADPT, BAG, PB], [ADPT, BAG], [ADPT]].forEach(list => eq(run([], list).status, 'error', list.map(x => x.name).join(' + '))); eq(s.g.sheets.Orders.rows.length, n, 'nothing booked');
+  [[[ADPT], [BAG]], [[ADPT], [PB]], [[ADPT], []], [[], [BAG]]].forEach(x => eq(run(...x).status, 'success', JSON.stringify(x)));
+});
+const orderShop = () => {
+  const s = roundShop(), day = s.g.ctx.Utilities.formatDate(new Date(), 'GMT+7', 'yyMMdd');
+  return Object.assign(s, { made: () => bookOne(s).id, no: n => 'ORD-' + day + '-' + n, del: id => s.good('DELETE_RECORD', { tableName: 'Orders', idValue: id }) });
+};
+t('order numbers: the number of a deleted booking is not given again, also after a row was taken out of the sheet by hand', () => {
+  const s = orderShop(); eq([s.made(), s.made()], ['001', '002'].map(s.no)); s.del(s.no('002')); eq(s.made(), s.no('003'));
+  const O = s.g.sheets.Orders; O.rows.length = 1; eq(s.made(), s.no('004')); eq(s.good('TRACK_ORDER', { query: s.no('004') }).orders[0].history.length, 1, 'only its own history');
+  const bad = s.call('CHECKOUT', { cart: [] }); eq([bad.status, s.made()], ['error', s.no('005')], 'a refused booking uses no number');
+});
+t('order numbers: yesterday\'s last number does not count, and a failing property store never stops a booking', () => {
+  const s = orderShop(), P = s.g.ctx.PropertiesService, props = P.getScriptProperties(); props.setProperty('MPOS_ORDER_LAST_NO', 'ORD-200101-950'); eq(s.made(), s.no('001'));
+  ['', 'x', 'ORD-', s.no('abc')].forEach(v => { props.setProperty('MPOS_ORDER_LAST_NO', v); ok(/^ORD-\d{6}-\d{3}$/.test(s.made()), v); });
+  const real = P.getScriptProperties; let n = 0;
+  P.getScriptProperties = () => { const p = real.call(P); return Object.assign({}, p, { getProperty: k => { if (k === 'MPOS_ORDER_LAST_NO') { n++; throw new Error('Service error'); } return p.getProperty(k); }, setProperty: (k, v) => { if (k === 'MPOS_ORDER_LAST_NO') { n++; throw new Error('Service error'); } p.setProperty(k, v); } }); };
+  try { const a = s.made(), b = s.made(); ok(a !== b && n >= 2, JSON.stringify([a, b, n])); } finally { P.getScriptProperties = real; }
+});
+t('a salesperson whose branch sells in two channels books in the channel they chose, never in a channel or branch of others', () => {
+  const s = roundShop(), B = s.g.sheets.Branches, h = B.rows[0], c = n => h.indexOf(n), own = B.rows.find(r => r[c('Branch Code')] === 'B01'), two = own.slice(); two[c('Channel')] = 'Booth'; B.rows.push(two); s.g.cache.remove('TABLE_Branches');
+  const sale = addMember(s, 'sale', 'Sales', 'B01'), P = s.g.sheets.Products; P.rows.slice(1).forEach(r => { r[P.rows[0].indexOf('Channel')] = 'ALL'; }); s.g.cache.remove('TABLE_Products');
+  const asSale = Object.assign({}, s, { good: (a, p) => unwrap(s.call(a, p, sale)) }), where = p => { const o = bookOne(asSale, p), r = s.g.sheets.Orders.rows.find(x => x[0] === o.id); return [r[OC('Channel')], r[OC('Branch Code')]]; };
+  eq(where({ channel: 'Booth' }), ['Booth', 'B01']); eq(where({ channel: 'Retail' }), ['Retail', 'B01']);
+  ['Online', 'ALL', '', undefined, 'nope'].forEach(ch => eq(where({ channel: ch, branch: 'O01' }), ['Retail', 'B01'], String(ch)));
+});
+t('news: the storefront gets the whole text (saving allows 5000 letters)', () => {
+  const s = roundShop(), text = 'ก'.repeat(4990) + ' จบ'; s.good('NEWS_LIST'); s.good('NEWS_CAT_SAVE', { name: 'A' }); s.good('NEWS_SAVE', { category: 'A', title: 'ยาว', detail: text }); eq(s.good('GET_ALL_DATA').news[0].detail, text);
+});
+t('codes typed in the forms or pasted from Excel stay as typed: 0012 and 1-5 are not turned into a number or a date', () => {
+  const s = roundShop({ strict: true }), save = (tableName, data) => s.good('SAVE_RECORD', { tableName, data }), row = (tb, id) => s.g.ctx.getTableDataAsJson_(s.g.sheets[tb], true).find(r => r[s.g.ctx.TABLES_[tb].id] === id);
+  save('Branches', { Channel: 'Retail', 'Branch Code': '0012', 'Branch Name': 'สาขาศูนย์', Area: '01' }); eq([row('Branches', '0012') && row('Branches', '0012').Area], ['01']);
+  save('Members', { Username: '0099', Password: 'Pass1234!', Role: 'Sales', Name: 'ก', 'Branch Code': '0012' }); eq(row('Members', '0099')['Branch Code'], '0012');
+  const l = s.call('LOGIN', { username: '0099', password: 'Pass1234!' }, null); eq([l.status, l.user && l.user['Branch Name']], ['success', 'สาขาศูนย์']);
+  save('Branches', Object.assign({}, row('Branches', '0012'), { 'Branch Name': 'ชื่อใหม่', _orig: { id: '0012', channel: 'Retail' } })); eq([row('Branches', '0012')['Branch Name'], row('Branches', '0012').Area], ['ชื่อใหม่', '01'], 'after an edit');
+  save('Target', { Area: '1-5', 'เป้า': 10 }); eq(row('Target', '1-5')['เป้า'], '10');
+  save('Coupons', { Code: '0500', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด', 'Start Date': '2026-1-5' }); eq([row('Coupons', '0500')['Start Date'], row('Coupons', '0500').Value], ['2026-01-05', '100']);
+  const bring = (table, rows, more) => { const r = s.good('IMPORT_RECORDS', Object.assign({ table, rows, dryRun: false }, more)); eq(r.errorCount, 0, JSON.stringify(r.errors)); return r; };
+  bring('Branches', [{ Channel: 'Retail', 'Branch Code': '0013', 'Branch Name': 'x', Area: '1-5' }]); eq(row('Branches', '0013').Area, '1-5');
+  bring('Members', [{ Username: '0100', Password: 'Pass1234!', Role: 'Sales', Name: 'ข', 'Branch Code': '0013' }]); eq(row('Members', '0100')['Branch Code'], '0013');
+  bring('Branches', [{ 'Branch Code': '0013', Area: '02' }], { update: true }); eq(row('Branches', '0013').Area, '02');
+  eq(s.g.formulas(), []);
+});
+
+t('a sheet without blank rows left still takes new rows from every form and every import', () => {
+  const s = roundShop(); s.good('NEWS_LIST'); s.good('NEWS_CAT_SAVE', { name: 'A' }); s.good('SAVE_INVOICE', { data: { custName: 'x', itemsJson: '[{"desc":"x","qty":1,"price":1}]' } });
+  const model = (sku, color) => ({ shared: { Model: 'Edge', 'Marketing Model': 'E', 'Product Group': 'E', Capacity: '1', Price: 1, Category: 'โมบาย', Status: 'เปิด', Channel: 'ALL', Unit: 'x', 'Image URL': '' }, variants: [{ sku, color, stock: 5 }] });
+  const one = r => { eq([r.status, r.created], ['success', 1], JSON.stringify(r)); };
+  const ways = {
+    branch: () => s.good('SAVE_RECORD', { tableName: 'Branches', data: { Channel: 'Retail', 'Branch Code': 'E1', 'Branch Name': 'x' } }),
+    'paste branches': () => one(s.call('IMPORT_RECORDS', { table: 'Branches', rows: [{ Channel: 'Retail', 'Branch Code': 'E2', 'Branch Name': 'x' }] })),
+    'paste products': () => one(s.call('IMPORT_PRODUCTS', { rows: [{ SKU: 'E3', Model: 'E3', Stock: '1', Price: '1', Category: 'โมบาย', Capacity: '1', Color: 'Black' }] })),
+    model: () => s.good('SAVE_PRODUCT_GROUP', model('E4', 'Black')), colour: () => s.good('SAVE_PRODUCT_GROUP', model('E5', 'Blue')),
+    news: () => s.good('NEWS_SAVE', { category: 'A', title: 'x' }), 'news category': () => s.good('NEWS_CAT_SAVE', { name: 'B' }),
+    setting: () => s.good('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { ContactHours: '9-18' } }), banner: () => s.good('SAVE_SETTINGS_ITEM', { type: 'herobanner', url: 'https://example.com/a.png' }),
+    document: () => s.good('SAVE_INVOICE', { data: { custName: 'y', itemsJson: '[{"desc":"x","qty":1,"price":1}]' } }), booking: () => bookOne(s),
+    round: () => s.good('ROUND_SAVE', { name: 'E', start: s.at(24 * 40), end: s.at(24 * 50), targets: [['a', 1], ['b', 2]] }),
+  };
+  const bad = Object.keys(ways).filter(k => { Object.values(s.g.sheets).forEach(x => { x.maxRows = x.getLastRow(); }); try { ways[k](); return false; } catch (e) { return true; } }); eq(bad, []);
 });
 
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');

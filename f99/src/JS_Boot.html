@@ -2,9 +2,16 @@
 // Global listeners + app bootstrap. MUST be included last (after every window.app.* module).
 // 5B.4 — กด Esc ปิด modal ที่เปิดอยู่บนสุดก่อน (ทีละชั้น) แล้วค่อยปิด cart drawer
 document.addEventListener('keydown', function(e) {
+  // แป้นภาษาไทยส่งตัวอักษรไทยมาใน e.key (Ctrl+P ได้ ย) จึงดูตำแหน่งปุ่มแทน
+  const ctrl = ch => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === ch : e.code === 'Key' + ch.toUpperCase());
   // ค้นหารวม: Ctrl+K / Cmd+K (เปิด-ปิด) — ใช้ได้ทุกหน้าหลังเข้าสู่ระบบ
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+  if (ctrl('k')) {
     if (window.app.user && window.app.search) { e.preventDefault(); window.app.search.toggle(); }
+    return;
+  }
+  // พิมพ์หน้าหลังร้าน: แอปอยู่ในกรอบของ Google การพิมพ์ของเบราว์เซอร์ได้แค่ส่วนที่เห็นบนจอ จึงสั่งพิมพ์จากในแอปให้ได้ครบทุกแถว (หน้าร้านปล่อยให้เบราว์เซอร์พิมพ์ส่วนที่เห็น)
+  if (ctrl('p')) {
+    if (window.app.user && window.app.currentRoute !== 'pos') { e.preventDefault(); if (window.app.currentRoute === 'invoice') window.app.invoice.print(); else window.print(); }
     return;
   }
   if (e.key !== 'Escape') return;
@@ -48,6 +55,14 @@ document.addEventListener('keydown', function(e) {
   }
   document.addEventListener('pointermove', function(e) { ev = e; if (!raf) raf = requestAnimationFrame(apply); }, { passive: true });
   document.documentElement.addEventListener('mouseleave', function() { reset(last); last = null; });
+})();
+
+// กระดาษเป็นสีขาวเสมอ: ปิดโหมดมืดระหว่างพิมพ์แล้วเปิดกลับ (ตัวหนังสือสีอ่อนของโหมดมืดอ่านบนกระดาษไม่ได้)
+(function() {
+  const root = document.documentElement.classList;
+  let wasDark = false;
+  window.addEventListener('beforeprint', () => { wasDark = wasDark || root.contains('dark'); root.remove('dark'); });
+  window.addEventListener('afterprint', () => { if (wasDark) root.add('dark'); wasDark = false; });
 })();
 
 document.addEventListener('DOMContentLoaded', () => { if (!window.app.initialized) { window.app.initialized = true; window.app.init(); } });

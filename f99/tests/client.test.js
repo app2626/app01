@@ -97,6 +97,15 @@ async function T(name, fn) { if (!inPart()) return; try { await fn(); pass++; co
 const ok = (c, m) => { if (!c) throw new Error(m || 'assert'); };
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error((m || 'neq') + ': ' + JSON.stringify(a) + ' !== ' + JSON.stringify(b)); };
 const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(r.data, 'base64')); };
+// what the printer gets: print styles in a window as wide as the printable part of the paper (717 = A4 upright, 1045 = A4 on its side), without scrollbars
+const onPaper = async (width, js) => {
+  try {
+    await send('Emulation.setEmulatedMedia', { media: 'print' }); await send('Emulation.setScrollbarsHidden', { hidden: true }); await send('Emulation.setDeviceMetricsOverride', { width, height: 1046, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    return JSON.parse(await ev('JSON.stringify((()=>{' + js + '})())'));
+  } finally { await send('Emulation.setEmulatedMedia', { media: '' }); await send('Emulation.setScrollbarsHidden', { hidden: false }); await send('Emulation.clearDeviceMetricsOverride'); await sleep(200); }
+};
+// pages of a real PDF, A4 unless told otherwise
+const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.assign({ printBackground: true, paperWidth: 8.27, paperHeight: 11.69, marginTop: 0.4, marginBottom: 0.4, marginLeft: 0.4, marginRight: 0.4 }, more))).data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
 
 (async () => {
   await new Promise(r => server.listen(PORT, r));
@@ -1200,8 +1209,8 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     const m = await ratio(); await shot('pos-hero-mobile');
     await send('Emulation.clearDeviceMetricsOverride'); await waitFor('innerWidth > 1000', 5000); await sleep(300);
     ok(Math.abs(m - 3) < 0.05, 'phone ' + m);
-    const js = fs.readFileSync(SRC + 'JS.html', 'utf8') + fs.readFileSync(SRC + 'JS_Pos.html', 'utf8');
-    eq((js.match(/formatImageUrl\(b\.url, 'w1600'\)/g) || []).length, 2);
+    const pics = JSON.parse(await ev("(()=>{const a=window.app,I=window.Image,g=a.globalData,keep=g.heroBanners,ahead=[];g.heroBanners=[{url:'https://drive.google.com/file/d/HERO1/view'}];window.Image=function(){return {set src(v){ahead.push(v)}}};try{a.preloadBanners()}finally{window.Image=I}a.pos.renderPosHeroAndVouchers();const shown=[...document.querySelectorAll('#posHeroBannerWrap img')].map(i=>i.src);g.heroBanners=keep;a.pos.renderPosHeroAndVouchers();return JSON.stringify({ahead:ahead.filter(x=>/HERO1/.test(x)),shown:shown})})()"));
+    ok(pics.ahead.length && pics.shown.length && [...new Set(pics.ahead.concat(pics.shown))].length === 1 && /sz=w1600/.test(pics.shown[0]), 'loaded ahead and shown: ' + JSON.stringify(pics));
     const f = JSON.parse(await ev("(()=>{const c=window.app.cms.cfg('banners')||window.app.cms.cfg().banners;const b=t=>({type:t,typeLabel:'x',url:''});return JSON.stringify([c.editForm(null,{}),c.editForm(b('herobanner'),{}),c.editForm(b('popupbanner'),{})].map(h=>h.includes('1800 x 600')))})()"));
     eq(f, [true, true, false]);
   });
@@ -1329,12 +1338,13 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     await ev("window.location.hash='#branches';true"); await sleep(1500);
     await ev("window.app.grid.openForm(window.app.grid.dataList.find(r=>r['Branch Code']==='UISF-2'));true"); await sleep(500);
     await A('DELETE_RECORD', { tableName: 'Branches', idValue: 'UISF-1' });
-    await ev("document.getElementById('field_Branch Name').value='edited-ui';window.app.grid.saveForm();true"); await sleep(2200);
+    await ev("document.getElementById('field_Branch Name').value='edited-ui';window.app.grid.saveForm();true");
+    const says = re => waitFor(`${re}.test((document.querySelector('.swal2-popup.swal2-show .swal2-title')||{}).textContent||'')`); await says('/^บันทึกการแก้ไข.*แล้ว$/');
     const names = () => sheets.Branches.rows.filter(r => /^UISF-/.test(r[1])).map(r => r[1] + ':' + r[2]);
     eq(names(), ['UISF-2:edited-ui', 'UISF-3:n-UISF-3']);
     const h = sheets.Orders.rows[0], o = h.map(() => ''); o[h.indexOf('OrderID')] = 'UISF-ORD'; o[h.indexOf('Branch Code')] = 'UISF-2'; sheets.Orders.rows.push(o);
     try {
-      const askTwice = async (last) => { await ev("window.app.grid.deleteRecord('UISF-2');true"); await sleep(500); await ev('Swal.clickConfirm();true'); await sleep(1000); ok(await ev("/ใบจองเดิม 1 ใบ/.test(Swal.getHtmlContainer().textContent)"), 'second question names the order count'); await ev(last + ';true'); await sleep(1800); };
+      const askTwice = async (last) => { await ev("window.app.grid.deleteRecord('UISF-2');true"); await says('/ต้องการลบ/'); await sleep(200); await ev('Swal.clickConfirm();true'); await waitFor("/ใบจองเดิม 1 ใบ/.test((Swal.getHtmlContainer()||{}).textContent||'')"); await sleep(300); await ev(last + ';true'); await (/Confirm/.test(last) ? says('/^ลบ.*แล้ว$/') : waitFor("!document.querySelector('.swal2-container')")); };
       await askTwice('Swal.clickCancel()'); ok(names().some(n => n.startsWith('UISF-2')), 'cancel keeps the branch');
       await askTwice('Swal.clickConfirm()'); eq(names(), ['UISF-3:n-UISF-3']);
     } finally { sheets.Orders.rows.splice(sheets.Orders.rows.indexOf(o), 1); }
@@ -1921,7 +1931,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   section('BOOKING ROUNDS', 6);
   await T('rounds page: create ahead with own products / targets, refuse an overlap, switch now, look back at the old round in the reports', async () => {
     const kv = () => Object.fromEntries(sheets.Settings.rows.map(r => [r[0], r[1]])), keepS = JSON.stringify(sheets.Settings.rows), keepP = JSON.stringify(sheets.Products.rows), keepG = JSON.stringify(sheets.GiftMappings.rows), keepT = JSON.stringify(sheets.Target.rows), keepO = JSON.stringify(sheets.Orders.rows);
-    const at = h => ctx.Utilities.formatDate(new Date(Date.now() + h * 3600000), 'GMT+7', "yyyy-MM-dd'T'HH:mm"), setKv = (k, v) => { const r = sheets.Settings.rows.find(x => x[0] === k); r[1] = v; };
+    const t0 = Date.now(), at = h => ctx.Utilities.formatDate(new Date(t0 + h * 3600000), 'GMT+7', "yyyy-MM-dd'T'HH:mm"), setKv = (k, v) => { const r = sheets.Settings.rows.find(x => x[0] === k); r[1] = v; }; // one start time: a time that is typed and compared later must not depend on the minute
     const fill = o => ev(`(()=>{const o=${JSON.stringify(o)};for(const k in o){const e=document.getElementById(k);e.value=o[k];e.dispatchEvent(new Event('input',{bubbles:true}))}return true})()`);
     const save = async () => { await ev("document.getElementById('rdSave').click();true"); await sleep(2500); }, closeSwal = () => ev("window.Swal&&Swal.close();true");
     const states = () => ev("JSON.stringify([...document.querySelectorAll('.rd-item')].map(e=>e.dataset.state))");
@@ -2119,7 +2129,7 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     // ===== ใบจองที่ยกเลิกแล้ว =====
     await T('a cancelled booking is shown as cancelled on both tracking screens: no QR, no finished steps, no balance, nothing to print', async () => {
       await goShop(); const off = book('OFF'), live = book('LIVE'); eq(ctx.apiHandler('SET_ORDER_STATUS', { orderIds: [off], status: 'Cancelled' }, AT).updated, [off]);
-      const look = box => ev(`(()=>{const e=document.getElementById('${box}');return JSON.stringify({off:/ถูกยกเลิก/.test(e.textContent),qr:e.querySelectorAll('img[src*=quickchart]').length,green:e.querySelectorAll('.bg-emerald-500,.text-emerald-700 .fa-check-circle').length>0,pass:/รับเครื่องดิจิทัล|QR รับเครื่อง|ยอดคงเหลือ/.test(e.textContent),print:e.querySelectorAll('[onclick*=printPublicBookingPass]').length,item:/test3/i.test(e.textContent)})})()`).then(JSON.parse);
+      const look = box => ev(`(()=>{const e=document.getElementById('${box}');return JSON.stringify({off:/ถูกยกเลิก/.test(e.textContent),qr:e.querySelectorAll('img[alt*=QR]').length,green:e.querySelectorAll('.bg-emerald-500,.text-emerald-700 .fa-check-circle').length>0,pass:/รับเครื่องดิจิทัล|QR รับเครื่อง|ยอดคงเหลือ/.test(e.textContent),print:e.querySelectorAll('[onclick*=printPublicBookingPass]').length,item:/test3/i.test(e.textContent)})})()`).then(JSON.parse);
       const staff = async id => { await ev(`(async()=>{window.app.pos.openOrderTrackModal();document.getElementById('orderTrackQueryInput').value='${id}';await window.app.pos.searchTrackedOrder();return true})()`); return look('orderTrackResults'); };
       const pub = async id => { await ev(`(async()=>{window.app.openPublicTrackModal();document.getElementById('publicTrackOrderIdInput').value='${id}';document.getElementById('publicTrackPhoneInput').value='5678';await window.app.searchPublicOrderTrack();return true})()`); return look('publicTrackResultsContainer'); };
       eq(await staff(off), { off: true, qr: 0, green: false, pass: false, print: 0, item: true }, 'staff, cancelled'); await sleep(300); await shot('track-staff-cancelled');
@@ -2225,15 +2235,6 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
       } finally { await ev("window.print=window.__print;window.Swal&&Swal.close();true"); }
     });
 
-    // what the printer gets: print styles in a window as wide as the printable part of the paper (717 = A4 upright, 1045 = A4 on its side), without scrollbars
-    const onPaper = async (width, js) => {
-      try {
-        await send('Emulation.setEmulatedMedia', { media: 'print' }); await send('Emulation.setScrollbarsHidden', { hidden: true }); await send('Emulation.setDeviceMetricsOverride', { width, height: 1046, deviceScaleFactor: 1, mobile: false }); await sleep(250);
-        return JSON.parse(await ev('JSON.stringify((()=>{' + js + '})())'));
-      } finally { await send('Emulation.setEmulatedMedia', { media: '' }); await send('Emulation.setScrollbarsHidden', { hidden: false }); await send('Emulation.clearDeviceMetricsOverride'); await sleep(200); }
-    };
-    // pages of a real PDF, A4 unless told otherwise
-    const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.assign({ printBackground: true, paperWidth: 8.27, paperHeight: 11.69, marginTop: 0.4, marginBottom: 0.4, marginLeft: 0.4, marginRight: 0.4 }, more))).data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
     await T('documents: on A4 the whole sheet is printed - nothing cut off on the right, one page when it is short, the next pages when it is long', async () => {
       // every box must lie inside the paper and inside whatever clips it
       const look = `const p=document.getElementById('invoice-paper'),q=i=>document.getElementById(i).getBoundingClientRect(),paper=document.documentElement.clientWidth,cut=[];
@@ -2669,6 +2670,186 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
         await open('target', 'target'); eq((await goals()).slice(-1)[0][2], '2', 'goals page counts the same'); await open('analytics', 'analytics'); eq(await text('anKpiMobile'), '2', 'analytics counts the same');
       } finally { await phone(false); await putBack(); }
     });
+    await T('a page left open while other branches book: the dashboard and the summary of all bookings show the stock of now, not the one from when the page was opened', async () => {
+      try {
+        book([]); sheets.Products.rows.slice(1).forEach(r => { r[pcol('Stock')] = 50; }); prow('T3-0')[pcol('Stock')] = 4; await refresh();
+        const low = async () => [await ev("document.querySelector('#dashTodoStock b').textContent"), await ev("/Galaxy Test3[^]*เหลือ 3/.test(document.getElementById('dashPromoGiftAnalyticsWrap').textContent)")];
+        await open('dashboard', 'dashboard'); eq(await low(), ['0', false], 'before');
+        const r = ctx.apiHandler('CHECKOUT', { customerName: 'ก', contactPhone: '0812345678', idCard: '1234567890121', resStatus: 'จอง F (สวมสิทธิ์การจอง)', branch: 'B02', channel: 'Retail', clientRequestId: 'REQ-STOCK-NOW', cart: [{ SKU: 'T3-0', qty: 1, brandGifts: [], channelGifts: [] }] }, AT); eq(r.status, 'success', JSON.stringify(r));
+        await ev("window.app.dashboard.reloadData().then(()=>true)"); eq(await low(), ['1', true], 'after the dashboard refreshed itself');
+        await open('allbookingsummary', 'allBookingSummary'); eq((await table('allBookingSummaryTablesContainer', 'โมบาย')).find(x => /Test3 /.test(x[0])), ['Galaxy Test3 Black', '4', '1', '3', '0', '1'], 'quota, booked, left');
+      } finally { await putBack(); }
+    });
+  }
+
+  section('AUDIT FIXES (2026-12-28: outside services, storefront)', 8);
+  curPhase = 'audit28';
+  if (inPart()) {
+    const bookFor = (over) => { const r = ctx.apiHandler('CHECKOUT', Object.assign({ channel: 'Retail', branch: 'B01', customerName: 'นายทดสอบ ระบบ', contactPhone: '0812345678', idCard: 'AB123456', cart: [{ SKU: 'T3-0', qty: 1, Price: 9500 }], clientRequestId: 'a28' + Math.random() }, over), AT); if (r.status !== 'success') throw new Error(r.message); return r.orderId; };
+    const shop = async () => { await ev("window.Swal&&Swal.close();location.hash='#pos';true"); await waitFor("location.hash==='#pos'&&!!document.getElementById('productGrid')"); await sleep(400); };
+    const openPass = async id => { await ev(`(async()=>{window.app.openPublicTrackModal();document.getElementById('publicTrackOrderIdInput').value='${id}';document.getElementById('publicTrackPhoneInput').value='5678';await window.app.searchPublicOrderTrack();return true})()`); await sleep(250); };
+
+    // ===== ข้อ 16: ไม่ส่งข้อมูลใบจองออกไปนอกระบบ ไม่โหลดสคริปต์ที่ไม่ล็อกเวอร์ชัน =====
+    await T('page code: every script from another site is pinned with a hash, and no booking data goes to a picture service', async () => {
+      const all = fs.readdirSync(SRC).filter(f => /\.(html|js)$/.test(f)).map(f => [f, fs.readFileSync(SRC + f, 'utf8').split('\\/').join('/')]);
+      const loose = all.flatMap(([f, s]) => (s.match(/<script[^>]+src=[^>]*>/g) || []).filter(x => !/@\d+\.\d+\.\d+\//.test(x) || !/integrity=\\?"sha384-[A-Za-z0-9+\/=]{64}/.test(x)).map(x => f + ': ' + x.slice(0, 80)));
+      eq(loose, []); eq(all.filter(([, s]) => /quickchart|chart\.googleapis|api\.qrserver/.test(s)).map(x => x[0]), []);
+    });
+    await T('the QR on both tracking screens is drawn in the page, with the order number, branch and total in it', async () => {
+      const id = bookFor(); await shop();
+      await ev("(()=>{window.__qr={real:window.qrcode,text:[]};window.qrcode=Object.assign(function(a,b){const q=window.__qr.real(a,b),add=q.addData;q.addData=t=>{window.__qr.text.push(t);return add(t)};return q},window.__qr.real);return true})()");
+      const pic = box => ev(`(async()=>{const i=document.querySelector('#${box} img[alt*=QR]');if(!i)return null;await i.decode();return JSON.stringify([/^data:image\\/svg/.test(i.src),i.naturalWidth>50,i.offsetWidth>90])})()`).then(JSON.parse);
+      try {
+        await openPass(id); eq(await pic('publicTrackResultsContainer'), [true, true, true], 'customer screen'); await shot('qr-pass'); await ev("window.app.hideModal('publicOrderTrackModal');true");
+        await ev(`(async()=>{window.app.pos.openOrderTrackModal();document.getElementById('orderTrackQueryInput').value='${id}';await window.app.pos.searchTrackedOrder();return true})()`); eq(await pic('orderTrackResults'), [true, true, true], 'staff screen');
+        eq(JSON.parse(await ev("JSON.stringify(window.__qr.text)")), [id + '|B01|NET:9500', id + '|B01|NET:9500']);
+        // ไลบรารีโหลดไม่ได้: ไม่มีรูปแตก เลขใบจองยังอยู่
+        await ev(`(async()=>{window.qrcode=undefined;await window.app.pos.searchTrackedOrder();return true})()`); eq(await ev("document.querySelectorAll('#orderTrackResults img[alt*=QR]').length"), 0); ok((await ev("document.getElementById('orderTrackResults').textContent")).includes(id), 'order number is shown');
+      } finally { await ev("window.qrcode=window.__qr.real;window.app.hideModal('orderTrackModal');window.app.hideModal('publicOrderTrackModal');true"); }
+    });
+    await T('print windows of the pass, the quote and the compare table: look of the page, icons, no buttons, no script, printed once', async () => {
+      const id = bookFor({ deposit: 500 }); await shop();
+      // window.open answers with a frame inside the page: nothing pops up and the test can look into it
+      await ev(`(()=>{window.__po={open:window.open,n:0};window.open=(u,t,o)=>{const s=/width=(\\d+),height=(\\d+)/.exec(o),f=document.createElement('iframe');f.id='__pw';f.style.cssText='position:fixed;left:0;top:0;width:'+s[1]+'px;height:'+s[2]+'px;border:0;z-index:99999;background:#fff';document.body.appendChild(f);window.__po.n=0;f.contentWindow.print=()=>{window.__po.n++};return f.contentWindow};return true})()`);
+      const paper = async (call, name, a4) => {
+        await ev(call + ';true'); await waitFor('window.__po.n>0', 9000); await sleep(700); await shot('print-' + name);
+        const r = JSON.parse(await ev(`(()=>{const w=document.getElementById('__pw').contentWindow,d=w.document,g=(s,p)=>{const e=d.querySelector(s);return e&&w.getComputedStyle(e)[p]};return JSON.stringify({scripts:d.scripts.length,mode:d.compatMode,buttons:[...d.querySelectorAll('button')].filter(b=>b.offsetParent).length,font:/^"?IBM Plex Sans Thai/.test(g('body','fontFamily')),round:parseFloat(g('body [class*=rounded-]','borderTopLeftRadius'))>4,icons:[...d.querySelectorAll('.fas')].every(i=>/Font Awesome/.test(w.getComputedStyle(i,'::before').fontFamily)),n:window.__po.n,title:d.title,text:d.body.innerText.replace(/\\s+/g,' ')})})()`));
+        if (a4) { await send('Emulation.setEmulatedMedia', { media: 'print' }); r.a4 = JSON.parse(await ev("(()=>{const f=document.getElementById('__pw');f.style.width='717px';const d=f.contentWindow.document,q=d.querySelector('img[alt*=QR]').getBoundingClientRect(),c=d.getElementById('publicPrintablePass').getBoundingClientRect();return JSON.stringify([q.left>c.left+c.width/2,c.height<900])})()")); await send('Emulation.setEmulatedMedia', { media: '' }); }
+        await ev("document.getElementById('__pw').remove();true");
+        eq([r.scripts, r.mode, r.buttons, r.font, r.round, r.icons, r.n], [0, 'CSS1Compat', 0, true, true, true, 1], name); return r;
+      };
+      try {
+        await openPass(id); let r = await paper('window.app.printPublicBookingPass()', 'pass', true); ok(r.text.includes(id) && /บัตรรับเครื่อง/.test(r.title), r.title); eq(r.a4, [true, true], 'on A4 the QR stands beside the booking and the card fits one page'); await ev("window.app.hideModal('publicOrderTrackModal');true");
+        await ev("(()=>{const p=window.app.pos;p.cartData=['T3-0','SKU-S24U'].map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();p.openQuoteModal('cart');return true})()"); await sleep(250);
+        r = await paper('window.app.pos.printQuoteCard()', 'quote'); ok(/Galaxy Test3/.test(r.text) && /ใบเสนอราคา/.test(r.title), r.title); await ev("window.app.hideModal('quoteSummaryModal');true");
+        await ev("window.app.pos.compareList=['Galaxy Test1','Galaxy Test3'];window.app.pos.openCompareModal();true"); await sleep(250);
+        r = await paper('window.app.pos.printCompareTable()', 'compare'); ok(/ตารางเปรียบเทียบ/.test(r.text) && /Galaxy Test1/.test(r.text), r.text.slice(0, 90)); await ev("window.app.hideModal('compareModal');true");
+        // หน้าต่างถูกบล็อก: บอกให้อนุญาต Pop-up
+        await ev("window.open=()=>null;window.app.pos.openCompareModal();window.app.pos.printCompareTable();true"); await waitFor("Swal.isVisible()&&/Pop-up/.test(document.querySelector('.swal2-html-container').textContent)");
+      } finally { await ev("(()=>{window.open=window.__po.open;const f=document.getElementById('__pw');if(f)f.remove();const p=window.app.pos;Swal.close();p.compareList=[];p.renderCompareBar();p.cartData=[];p.saveAndRender();['compareModal','quoteSummaryModal','publicOrderTrackModal'].forEach(m=>window.app.hideModal(m));return true})()"); await waitFor("!Swal.isVisible()"); }
+    });
+    // ===== ข้อ 18: จุดเล็กในหน้าร้าน =====
+    await T('bill promotions: one that is chosen cannot be chosen again in another row, and the add button goes away when every promotion has a row', async () => {
+      await shop(); await ev("(()=>{const g=window.app.globalData;window.__pr=g.promotions;g.promotions=[{'Promo Name':'ลด 100',Value:100,'Discount Type':'Fixed',Status:'เปิด'},{'Promo Name':'ลด 10%',Value:10,'Discount Type':'Percent',Status:'เปิด'},{'Promo Name':'ปิดแล้ว',Value:5,'Discount Type':'Fixed',Status:'ปิด'}];const p=window.app.pos;p.cartData=[{...g.products.find(x=>x.SKU==='T3-0'),qty:1,brandGifts:[],channelGifts:[]}];p.saveAndRender();p.populateSelects();return true})()");
+      const look = async () => JSON.parse(await ev("JSON.stringify({rows:[...document.querySelectorAll('.cart-promo-select')].map(s=>[...s.options].map(o=>(o.selected?'*':'')+(o.disabled?'-':'')+(o.dataset.name||''))),add:!document.getElementById('cartAddPromo').classList.contains('hidden'),off:document.getElementById('cartDiscount').textContent})"));
+      const choose = (row, i) => ev(`(()=>{const s=document.querySelectorAll('.cart-promo-select')[${row}];s.selectedIndex=${i};s.onchange();return true})()`);
+      try {
+        await ev("document.getElementById('cartAddPromo').click();true"); await choose(0, 1); await ev("document.getElementById('cartAddPromo').click();true");
+        eq(await look(), { rows: [['', '*ลด 100', 'ลด 10%'], ['*', '-ลด 100', 'ลด 10%']], add: false, off: '-฿100' }, 'two rows');
+        await choose(1, 2); eq((await look()).rows, [['', '*ลด 100', '-ลด 10%'], ['', '-ลด 100', '*ลด 10%']], 'both chosen'); eq((await look()).off, '-฿1,050');
+        await ev("document.querySelector('.cart-promo-select').parentElement.querySelector('button').click();true"); eq(await look(), { rows: [['', 'ลด 100', '*ลด 10%']], add: true, off: '-฿950' }, 'first row removed: its promotion is free again');
+      } finally { await ev("(()=>{window.app.globalData.promotions=window.__pr;const p=window.app.pos;p.cartData=[];p.saveAndRender();p.populateSelects();return true})()"); }
+    });
+    await T('product page shows the warranty typed for the product', async () => {
+      await shop(); await ev("(()=>{window.app.globalData.products.filter(p=>p.Model==='Galaxy Test1').forEach(p=>{p.Warranty='ศูนย์ไทย 1 ปี'});window.app.pos.openAddToCartModal('T1-0');return true})()"); await sleep(300);
+      const rows = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#pdSpecs .pd-spec > div')].map(d=>d.innerText.replace(/\\s+/g,' ').trim()||d.textContent))")); ok(rows.some(r => /การรับประกัน\s*ศูนย์ไทย 1 ปี/.test(r)), JSON.stringify(rows));
+      await ev("window.app.globalData.products.forEach(p=>{if(p.Model==='Galaxy Test1')p.Warranty=''});window.app.hideModal('addToCartModal');true"); await sleep(250);
+    });
+    await T('a shop without products says so instead of showing loading cards for ever; an Admin gets the way to add some', async () => {
+      await shop(); const look = async () => JSON.parse(await ev("(()=>{window.app.pos.init();const g=document.getElementById('productGrid');return JSON.stringify({loading:g.querySelectorAll('[class*=skel]').length,text:/ยังไม่มีสินค้า/.test(g.textContent),button:[...g.querySelectorAll('button')].map(b=>b.textContent.trim()),count:document.getElementById('storeResultCount').textContent})})()"));
+      await ev("(()=>{window.__ps=window.app.globalData.products;window.app.globalData.products=[];return true})()");
+      try {
+        eq(await look(), { loading: 0, text: true, button: ['เพิ่มสินค้า'], count: '0 รายการ' }, 'Admin'); await ev("document.querySelector('#productGrid button').scrollIntoView({block:'center'});true"); await sleep(700); await shot('shop-empty');
+        ok(await ev("(()=>{const b=document.querySelector('#productGrid button'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()"), 'the box that asks for a branch must not cover the message');
+        await ev("window.app.user.Role='Manager';true"); eq((await look()).button, [], 'others'); await ev("window.app.user.Role='Admin';true");
+        await look(); await ev("document.querySelector('#productGrid button').click();true"); await waitFor("location.hash==='#products'");
+      } finally { await ev("window.app.user.Role='Admin';window.app.globalData.products=window.__ps;true"); await shop(); }
+    });
+    await T('popup pictures are asked for in the size they are shown in, and the picture loaded ahead is the same one', async () => {
+      await shop(); const url = 'https://drive.google.com/file/d/PIC123/view';
+      const r = JSON.parse(await ev(`(()=>{const a=window.app,I=window.Image,g=a.globalData,keep=g.popupBanners,got=[];window.Image=function(){return {set src(v){got.push(v)}}};g.popupBanners=[{url:'${url}'}];try{a.preloadBanners()}finally{window.Image=I;g.popupBanners=keep}
+        a.openPopupModal([{url:'${url}'},{url:'${url}',title:'มีหัวข้อ'}]);const s=[...document.querySelectorAll('#popupBannerContent img')].map(i=>i.src);a.closePopupBanner();return JSON.stringify({ahead:got.filter(x=>/PIC123/.test(x)),shown:s})})()`));
+      eq(r.shown.map(u => /sz=(\w+)/.exec(u)[1]), ['w1600', 'w1600']); eq([...new Set(r.shown.concat(r.ahead))].length, 1, 'same address: ' + JSON.stringify(r)); await sleep(400);
+    });
+  }
+
+  section('AUDIT FIXES (2026-12-28: paper, phone, dark mode)', 2);
+  curPhase = 'look28';
+  if (inPart()) {
+    // opens a page and waits until the server has answered all its calls, however long that takes (calls started by an answer included)
+    const go = async h => {
+      await ev(`(()=>{if(!window.__calls){const f=window.fetch;window.__calls={n:0};window.fetch=(...a)=>{window.__calls.n++;return f(...a).finally(()=>setTimeout(()=>{window.__calls.n--},60))}}window.Swal&&Swal.close();location.hash='${h}';return true})()`);
+      await waitFor(`window.app.currentRoute==='${h.slice(1)}'`); await sleep(250); await waitFor('window.__calls.n===0', 20000); await sleep(350);
+    };
+    const phone = on => on ? send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }) : send('Emulation.clearDeviceMetricsOverride');
+    // text against what is really behind it (half-transparent backgrounds are laid over each other)
+    const CONTRAST = `const N=s=>{const m=s.match(/[\\d.]+/g).map(Number);return m.length<4?[...m,1]:m},L=c=>{const f=c.slice(0,3).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*f[0]+.7152*f[1]+.0722*f[2]};
+      const contrast=el=>{const st=[];for(let e=el;e;e=e.parentElement){const b=N(getComputedStyle(e).backgroundColor);if(b[3]>0)st.push(b);if(b[3]>=1)break}let bg=[255,255,255];st.reverse().forEach(b=>{bg=bg.map((v,i)=>v*(1-b[3])+b[i]*b[3])});const a=L(N(getComputedStyle(el).color)),b=L(bg);return Math.round((Math.max(a,b)+.05)/(Math.min(a,b)+.05)*10)/10};`;
+    await T('documents: a long company name wraps beside the document title instead of running into it, on the screen and on paper', async () => {
+      const look = `const n=document.getElementById('invCompanyNameField'),t=document.getElementById('invType').getBoundingClientRect(),r=n.getBoundingClientRect();return {free:t.left-r.right>=0,cut:n.scrollWidth>n.clientWidth+1||n.scrollHeight>n.clientHeight+1,lines:Math.round(n.clientHeight/28)}`;
+      const put = v => ev(`(()=>{const n=document.getElementById('invCompanyNameField');n.value=${JSON.stringify(v)};return true})()`), screen = async () => JSON.parse(await ev(`JSON.stringify((()=>{${look}})())`));
+      await go('#invoice'); await ev("window.app.invoice.setLogo(window.app.NO_IMG);true"); await sleep(200);
+      await put('บริษัท ตัวอย่าง จำกัด'); eq([await screen(), await onPaper(717, look)], [{ free: true, cut: false, lines: 1 }, { free: true, cut: false, lines: 1 }], 'short');
+      await put('บริษัท ตัวอย่างการค้าโทรศัพท์มือถือและอุปกรณ์เสริม (ประเทศไทย) จำกัด (มหาชน)'); eq([await screen(), await onPaper(717, look)], [{ free: true, cut: false, lines: 3 }, { free: true, cut: false, lines: 3 }], 'long'); await shot('doc-long-company');
+    });
+    await T('phone: discount cards of the promotions page are as wide as the page, the picture link of a banner stays inside the form', async () => {
+      try {
+        await phone(true); await go('#pos');
+        await ev("(()=>{const g=window.app.globalData;window.__pr=g.promotions;window.__pc=g.publicCoupons;g.promotions=[{'Promo Name':'ลดท้ายบิล 300',Value:300,'Discount Type':'Fixed',Status:'เปิด'}];g.publicCoupons=[{code:'WELCOME500',description:'ลดทันที 500',type:'Fixed',value:500,minSpend:5000,expiry:'2099-01-31'}];window.app.pos.openPromoHub();return true})()"); await sleep(500);
+        const cards = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#promoHubBody .sf-promo-coupon')].map(e=>Math.round(e.parentElement.clientWidth-e.getBoundingClientRect().width)))")); ok(cards.length >= 2, 'cards: ' + cards.length); eq([...new Set(cards)], [0], 'free space beside a card');
+        await ev("document.querySelector('#promoHubBody .sf-promo-coupon').scrollIntoView({block:'center'});true"); await sleep(200); await shot('phone-promo-cards');
+        await ev("window.app.hideModal('promoHubModal');window.app.globalData.promotions=window.__pr;window.app.globalData.publicCoupons=window.__pc;true");
+        ctx.apiHandler('NEWS_CAT_SAVE', { name: 'ข่าวทดสอบ', status: 'เปิด' }, AT);
+        for (const h of ['#banners', '#news']) {
+          await go(h); await ev("document.querySelector('.cms-actions button').click();true"); await waitFor("!!document.getElementById('cmsUrl')"); await sleep(400);
+          eq(JSON.parse(await ev("(()=>{const f=document.querySelector('.cms-form');return JSON.stringify([f.scrollWidth-f.clientWidth,[...f.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(e=>e.getBoundingClientRect().right>f.getBoundingClientRect().right).map(e=>e.id)])})()")), [0, []], h); await shot('phone-form-' + h.slice(1)); await ev("Swal.close();true"); await sleep(300);
+        }
+      } finally { await phone(false); await ev("window.Swal&&Swal.close();true"); await sleep(300); }
+    });
+    await T('dark mode: the instalment table of a quote, gifts in the cart and the notice of the product form can be read', async () => {
+      const worst = sel => ev(`(()=>{${CONTRAST}return JSON.stringify([...document.querySelectorAll('${sel}')].flatMap(b=>[b,...b.querySelectorAll('*')]).filter(e=>e.offsetHeight&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).map(e=>[contrast(e),e.textContent.trim().slice(0,30)]).filter(x=>x[0]<4.5))})()`).then(JSON.parse);
+      try {
+        await go('#pos'); await ev("document.documentElement.classList.add('dark');true");
+        await ev("(()=>{const p=window.app.pos;p.cartData=[{...window.app.globalData.products.find(x=>x.SKU==='T3-0'),qty:1,brandGifts:[{name:'หูฟัง',qty:2}],channelGifts:[{name:'กระเป๋า',qty:2}]}];p.saveAndRender();p.toggleCart&&p.toggleCart(true);return true})()"); await sleep(500);
+        eq([await worst('#cartDrawer [class*="bg-amber-50/"]'), await worst('#cartDrawer [class*="bg-emerald-50/"]')], [[], []], 'gifts in the cart'); await shot('dark-cart');
+        ok(await ev("!!document.querySelector('#cartDrawer .bg-rose-50').offsetHeight"), 'the discount line is on the screen'); eq(await worst('#cartDrawer .bg-rose-50'), [], 'discount line of the cart');
+        await ev("window.app.pos.openQuoteModal('cart');true"); await sleep(500); ok(await ev("/ตารางผ่อนชำระ/.test(document.getElementById('quoteSummaryModal').textContent)"), 'instalments are shown'); eq(await worst('#quoteSummaryModal [class*="bg-amber-50/"]'), [], 'quote'); await shot('dark-quote'); await ev("window.app.hideModal('quoteSummaryModal');true");
+        await go('#products'); await ev("window.app.grid.handleAddClick();true"); await sleep(500); await ev("(()=>{const i=document.getElementById('pgModel');i.value=window.app.globalData.products[0].Model;['input','change','blur'].forEach(t=>i.dispatchEvent(new Event(t,{bubbles:true})));return true})()"); await waitFor("!document.getElementById('pgAppendNotice').classList.contains('hidden')"); await sleep(200);
+        eq(await worst('#pgAppendNotice'), [], 'product form'); await shot('dark-append'); await ev("window.app.hideModal('productGroupModal');true");
+        await go('#invoice'); await ev("window.app.invoice.setLogo('');true"); await sleep(200); ok(await ev("!!document.querySelector('.inv-logo-add').offsetHeight"), 'the document has no logo yet'); eq(await worst('.inv-logo-add'), [], 'the link that adds a logo to a document');
+      } finally { await ev("document.documentElement.classList.remove('dark');window.app.hideModal('productGroupModal');window.app.pos.cartData=[];window.app.pos.saveAndRender();true"); }
+    });
+    await T('phone: a news text of 5000 letters can be read to its last line, in the news window and in the popup', async () => {
+      try {
+        await phone(true); await go('#pos'); const text = 'ข่าวยาว '.repeat(620) + 'จบข่าว';
+        const reach = box => ev(`(()=>{const b=document.querySelector('${box}'),t=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let n,last;while(n=t.nextNode())if(/จบข่าว/.test(n.data))last=n;if(!last)return 'no text';const r=document.createRange();r.setStart(last,last.data.length-6);r.setEnd(last,last.data.length);let s=last.parentElement;while(s&&!(/auto|scroll/.test(getComputedStyle(s).overflowY)&&s.scrollHeight>s.clientHeight))s=s.parentElement;if(!s)return 'cannot be scrolled';s.scrollTop=1e6;const q=r.getBoundingClientRect(),e=document.elementFromPoint(q.left+2,q.top+q.height/2);return e&&(e===last.parentElement||e.contains(last.parentElement))?'ok':'covered or outside: '+Math.round(q.top)})()`);
+        await ev(`(()=>{window.app.globalData.news=[{id:'N1',title:'ข่าวทดสอบ',detail:${JSON.stringify(text)},category:'',imageUrl:'',link:''}];window.app.pos.openNews('N1');return true})()`); await waitFor("getComputedStyle(document.querySelector('.swal2-container')).overflowY==='auto'"); eq(await reach('.swal2-container'), 'ok', 'news window'); await ev("Swal.close();true"); await sleep(400);
+        await ev(`window.app.openPopupModal([{title:'ข่าวทดสอบ',details:${JSON.stringify(text)}}]);true`); await sleep(800); eq(await reach('#popupBannerModal'), 'ok', 'popup');
+      } finally { await ev("window.app.closePopupBanner();window.Swal&&Swal.close();true"); await phone(false); await sleep(300); }
+    });
+    await T('back office on paper: a page prints its content - every row and column, no menu, tabs or buttons', async () => {
+      // the first table of the page; "cut" = cells that end outside the paper or outside a box that clips them
+      const look = `const seen=e=>!!e&&getComputedStyle(e).visibility==='visible'&&e.getBoundingClientRect().height>0,t=document.querySelector('#page-content table'),paper=document.documentElement.clientWidth,cut=new Set(),
+        rows=[...t.querySelectorAll('tbody tr')];
+        document.querySelectorAll('#page-content :is(h1,h2,h3,th,td,canvas)').forEach(e=>{if(!seen(e))return;const r=e.getBoundingClientRect();let right=paper,left=0;for(let a=e.parentElement;a;a=a.parentElement)if(getComputedStyle(a).overflowX!=='visible'&&a!==document.body&&a!==document.documentElement){right=Math.min(right,a.getBoundingClientRect().right);left=Math.max(left,a.getBoundingClientRect().left)}if(r.right>right+1||r.left<left-1)cut.add((e.textContent.trim()||e.id).slice(0,20))});
+        return {rows:rows.length>0&&rows.every(seen),other:['#desktopSidebar','#workspaceTopBar','#pageTabs','#backToTopBtn','.cms-search'].filter(s=>[...document.querySelectorAll(s)].some(seen)),buttons:[...document.querySelectorAll('#page-content button:not(.dash-todo-card)')].filter(seen).length,acts:[...document.querySelectorAll('#page-content th')].filter(e=>seen(e)&&e.textContent.trim()==='จัดการ').length,cut:[...cut].slice(0,5),
+          hides:[...document.querySelectorAll('#page-content *')].filter(e=>e.contains(t)&&e.scrollHeight>e.clientHeight+2&&getComputedStyle(e).overflowY!=='visible').length}`;
+      const good = { rows: true, other: [], buttons: 0, acts: 0, cut: [], hides: 0 };
+      for (const h of ['#orders', '#allbookingsummary', '#salessummary', '#target', '#branches', '#dashboard']) { await go(h); for (const w of [717, 1045]) eq(await onPaper(w, look), good, h + ' ' + (w < 800 ? 'upright' : 'on its side')); }
+      eq(await onPaper(717, "return [...document.querySelectorAll('.dash-todo-card')].filter(e=>e.offsetHeight).length"), 4, 'the cards of today are buttons and must be printed all the same');
+      // wider tables: the browser shrinks a page down to half its size (1434), so all printed columns must fit into that. The products table has 25 columns and prints its first ones
+      const newsNow = () => ctx.apiHandler('NEWS_LIST', {}, AT).data.news.map(n => n.id); if (!ctx.apiHandler('NEWS_LIST', {}, AT).data.categories.length) ctx.apiHandler('NEWS_CAT_SAVE', { name: 'ข่าวทดสอบ', status: 'เปิด' }, AT);
+      eq(ctx.apiHandler('NEWS_SAVE', { title: 'เปิดจองรอบใหม่พร้อมของแถมพิเศษทุกสาขา', category: ctx.apiHandler('NEWS_LIST', {}, AT).data.categories[0].name, detail: 'รายละเอียดของข่าวยาวพอสมควร '.repeat(6), status: 'เปิด', startDate: '2026-12-01', endDate: '2027-01-31' }, AT).status, 'success');
+      for (const h of ['#products', '#news']) { await go(h); const wide = await onPaper(717, "const t=document.querySelector('#page-content table'),th=[...t.querySelectorAll('thead th')].filter(e=>e.offsetWidth);return [Math.round(t.getBoundingClientRect().right),th.length,th.map(e=>e.textContent.trim()).includes('จัดการ')]"); ok(wide[0] <= 1434 && wide[1] >= 10 && !wide[2], h + ': ' + wide); }
+      eq(await onPaper(717, "const t=document.querySelector('#page-content .cms-table'),card=t.closest('.cms-card');return [t.getBoundingClientRect().right<=card.getBoundingClientRect().right-parseFloat(getComputedStyle(card).paddingRight)+1,t.querySelectorAll('tbody tr:not(.cms-state)').length>0]"), [true, true], 'the 12 columns of the news fit into their card on an upright sheet'); ctx.apiHandler('NEWS_DELETE', { ids: newsNow() }, AT);
+      await go('#allbookingsummary'); ok(await pages() > 1, 'a long report goes on on the next page');
+      await go('#salessummary'); eq(await onPaper(717, "return [...new Set([...document.querySelectorAll('#page-content tfoot')].map(e=>getComputedStyle(e).display))]"), ['table-row-group'], 'the total is printed once, under the last row (a browser repeats a table foot on every page)');
+    });
+    await T('Ctrl+P prints from inside the app (the browser would print only the visible part of the frame Google puts the app in), also with a Thai keyboard; a document without a number asks first', async () => {
+      const press = (key, code) => ev(`(()=>{const e=new KeyboardEvent('keydown',{key:'${key}',code:'${code}',ctrlKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(e);return JSON.stringify([e.defaultPrevented,window.__n])})()`).then(JSON.parse);
+      try {
+        await ev("window.__print=window.print;window.__n=0;window.print=()=>{window.__n++};true"); await go('#branches');
+        eq([await press('p', 'KeyP'), await press('ย', 'KeyP'), await press('l', 'KeyP')], [[true, 1], [true, 2], [false, 2]], 'P, P on a Thai keyboard, the P key of a layout where it is another letter');
+        await go('#pos'); eq(await press('p', 'KeyP'), [false, 2], 'the storefront is left to the browser: it prints what is on the screen, e.g. an open product'); await go('#invoice'); await press('p', 'KeyP'); await waitFor("!!document.querySelector('.swal2-popup.swal2-show')"); eq(await ev('window.__n'), 2, 'a document without a number'); await ev("Swal.close();true");
+      } finally { await ev("window.print=window.__print;window.Swal&&Swal.close();true"); }
+    });
+    await T('dark mode: paper is always printed in the light colours, the screen is dark again afterwards', async () => {
+      try {
+        await go('#orders'); await ev("document.documentElement.classList.add('dark');window.__seen=[];window.__look=()=>window.__seen.push(document.documentElement.classList.contains('dark'));window.addEventListener('beforeprint',window.__look);true");
+        await pages(); eq(JSON.parse(await ev("JSON.stringify([window.__seen,document.documentElement.classList.contains('dark')])")), [[false], true], 'dark while printing, dark afterwards');
+        await ev("document.documentElement.classList.remove('dark');window.__seen=[];true"); await pages(); eq(await ev("document.documentElement.classList.contains('dark')"), false, 'light stays light');
+      } finally { await ev("window.removeEventListener('beforeprint',window.__look);document.documentElement.classList.remove('dark');true"); }
+    });
   }
 
   section('SALES USER', 5);
@@ -2678,6 +2859,14 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
   await T('sales login preselects channel/branch, overlay clears', async () => { await login('sale1', 'Pass1234!'); await ev("window.location.hash='#pos';true"); await sleep(800);
     try { await waitFor("document.querySelectorAll('#productGrid .pos-card').length>0", 6000); }
     catch (e) { throw new Error('no cards; user=' + (await ev('JSON.stringify(window.app.user && {r: window.app.user.Role, b: window.app.user["Branch Code"], c: window.app.user.Channel})')) + ' hash=' + (await ev('location.hash')) + ' grid=' + (await ev("(document.getElementById('productGrid')||{innerText:'(none)'}).innerText.slice(0,150)"))); } ok(await ev("document.getElementById('posBranchSelect').disabled===true")); ok((await cnt()) > 0, 'no cards'); });
+  await T('a salesperson whose branch sells in two channels can choose the channel; the branch stays; the choice is forgotten at logout', async () => {
+    const look = () => ev("(()=>{const c=document.getElementById('posChannelSelect'),b=document.getElementById('posBranchSelect');return JSON.stringify([[...c.options].map(o=>o.value).join(),c.value,c.disabled,b.value,b.disabled,document.getElementById('criteriaOverlay').classList.contains('hidden')])})()").then(JSON.parse);
+    await waitFor("document.getElementById('criteriaOverlay').classList.contains('hidden')"); eq(await look(), ['Retail', 'Retail', true, 'B01', true, true], 'one channel: as before');
+    await ev("(()=>{const g=window.app.globalData.branches,b=g.find(x=>x['Branch Code']==='B01');g.push({...b,Channel:'Online'});g.push({...b,Channel:'B2B','Branch Code':'X9'});window.app.pos.init();return true})()"); eq(await look(), ['Retail,Online', 'Retail', false, 'B01', true, true], 'two channels');
+    await ev("(()=>{const c=document.getElementById('posChannelSelect');c.value='Online';c.onchange();return true})()"); await sleep(400); eq(await look(), ['Retail,Online', 'Online', false, 'B01', true, true], 'after choosing'); ok(await ev("document.querySelectorAll('#productGrid .pos-card').length>0"), 'products are listed');
+    await ev("location.hash='#orders';true"); await sleep(600); await ev("location.hash='#pos';true"); await sleep(800); eq((await look()).slice(1, 4), ['Online', false, 'B01'], 'after coming back');
+    await ev("window.app.logout();true"); await waitFor("!!document.getElementById('loginUsername')"); await login('sale1', 'Pass1234!'); await ev("location.hash='#pos';true"); await sleep(900); eq((await look()).slice(0, 2), ['Retail', 'Retail'], 'next login'); eq(await ev("window.app.pos.ownChannel||''"), '');
+  });
   await T('restricted user (menus=pos) cannot open #products', async () => { await ev("window.app.user['Accessible Menus']='pos';window.location.hash='#products';true"); await sleep(800); const d = await ev("JSON.stringify({hash:location.hash,role:window.app.user.Role,swal:(window.Swal&&Swal.isVisible&&Swal.isVisible())?document.querySelector('.swal2-title').textContent:null,menu:(window.app.menuConfig.flatMap(x=>x.children||[x]).find(x=>x.id==='products')||{}).roles})"); const o = JSON.parse(d); ok(o.hash !== '#products' || /ปฏิเสธ/.test(o.swal || ''), d); await ev("window.Swal&&Swal.close();true"); });
   await T('alertError shows a server message as plain text, never as HTML; CDN scripts are pinned with integrity', async () => {
     await ev("window.app.alertError('ผิดพลาด','<img src=x onerror=window.__xss=1><b>SKU-1</b>');true"); await sleep(400);
