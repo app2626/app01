@@ -16,6 +16,7 @@ function getOrCreateInvoicesSheet_(ss) {
   let sheet = ss.getSheetByName("Invoices");
   if (!sheet) {
     sheet = ss.insertSheet("Invoices");
+    growSheet_(sheet, 1, INVOICES_HEADERS_.length);
     sheet.getRange(1, 1, 1, INVOICES_HEADERS_.length).setValues([INVOICES_HEADERS_]).setFontWeight("bold");
     sheet.setFrozenRows(1);
   }

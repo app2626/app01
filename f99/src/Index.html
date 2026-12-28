@@ -1241,7 +1241,8 @@
              <p class="text-xs text-slate-500 font-medium">ยอดจองแยกตามวันที่ทำรายการ (Timestamp) และรุ่น/ความจุสินค้า — ไม่รวมแถวส่วนลดและออเดอร์ที่ยกเลิก</p>
            </div>
          </div>
-         <div class="flex items-center gap-2">
+         <div class="flex flex-wrap items-center gap-2">
+           <span id="bsRoundWrap" class="hidden inline-flex items-center gap-2"><label for="bsRound" class="text-xs font-bold text-slate-500 whitespace-nowrap">รอบจอง:</label><select id="bsRound" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" onchange="window.app.bookingSummary.onRoundChange(this.value)"></select></span>
            <label for="bsCategoryFilter" class="text-xs font-bold text-slate-500 whitespace-nowrap">หมวดหมู่:</label>
            <select id="bsCategoryFilter" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" onchange="window.app.bookingSummary.onCategoryChange()"></select>
          </div>
@@ -1261,7 +1262,8 @@
              <p class="text-xs text-slate-500 font-medium">ยอดจองรวม (ไม่รวมแถวส่วนลดและออเดอร์ที่ยกเลิก) แยกตามหมวดหมู่สินค้าที่เลือก</p>
            </div>
          </div>
-         <div class="flex items-center gap-2">
+         <div class="flex flex-wrap items-center gap-2">
+           <span id="massRoundWrap" class="hidden inline-flex items-center gap-2"><label for="massRound" class="text-xs font-bold text-slate-500 whitespace-nowrap">รอบจอง:</label><select id="massRound" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" onchange="window.app.salesSummary.onRoundChange(this.value)"></select></span>
            <label for="massCategoryFilter" class="text-xs font-bold text-slate-500 whitespace-nowrap">หมวดหมู่:</label>
            <select id="massCategoryFilter" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" onchange="window.app.salesSummary.onCategoryChange()"></select>
          </div>
@@ -1281,6 +1283,7 @@
            </div>
          </div>
          <div class="flex flex-wrap items-center gap-2">
+           <span id="bbRoundWrap" class="hidden inline-flex items-center gap-2"><label for="bbRound" class="text-xs font-bold text-slate-500 whitespace-nowrap">รอบจอง:</label><select id="bbRound" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" onchange="window.app.branchBookingSummary.onRoundChange(this.value)"></select></span>
            <span class="inline-flex items-center gap-2"><label for="bbCategoryFilter" class="text-xs font-bold text-slate-500 whitespace-nowrap">หมวดหมู่:</label><select id="bbCategoryFilter" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" onchange="window.app.branchBookingSummary.onCategoryChange()"></select></span>
            <span class="inline-flex items-center gap-2"><label for="bbAreaFilter" class="text-xs font-bold text-slate-500 whitespace-nowrap">แอเรีย:</label><input type="text" id="bbAreaFilter" list="bbAreaListOptions" placeholder="พิมพ์ค้นหา Area..." autocomplete="off" class="w-36 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" oninput="window.app.branchBookingSummary.onFilterChange()"><datalist id="bbAreaListOptions"></datalist></span>
            <span class="inline-flex items-center gap-2"><label for="bbBranchFilter" class="text-xs font-bold text-slate-500 whitespace-nowrap">สาขา:</label><input type="text" id="bbBranchFilter" list="bbBranchListOptions" placeholder="พิมพ์ค้นหาชื่อ/รหัสสาขา..." autocomplete="off" class="w-52 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" oninput="window.app.branchBookingSummary.onFilterChange()"><datalist id="bbBranchListOptions"></datalist></span>
@@ -1293,11 +1296,12 @@
 
   <template id="tmpl-allbookingsummary">
     <div id="allbookingsummary-content" class="space-y-6">
-       <div class="rpt-head flex items-center gap-3">
+       <div class="rpt-head flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
            <div>
              <h2 class="text-xl font-black text-slate-800 tracking-tight leading-tight">สรุปข้อมูลจองทั้งหมด</h2>
-             <p class="text-xs text-slate-500 font-medium">ยอดจองรวมทั้งหมด แยกตารางละหมวดหมู่สินค้า (ไม่มีตัวกรองวันที่/สาขา เพราะโควต้า/คงเหลือเป็นค่าสต๊อกปัจจุบัน ไม่มีมิติเวลา)</p>
+             <p class="text-xs text-slate-500 font-medium">ยอดจองแยกตารางละหมวดหมู่ — โควต้าและคงเหลือคิดจากสต๊อกตอนนี้ จึงไม่แสดงเมื่อดูรอบเก่า</p>
            </div>
+           <span id="abRoundWrap" class="hidden inline-flex items-center gap-2"><label for="abRound" class="text-xs font-bold text-slate-500 whitespace-nowrap">รอบจอง:</label><select id="abRound" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all" onchange="window.app.allBookingSummary.onRoundChange(this.value)"></select></span>
        </div>
 
        <!-- รายการสินค้า แยกตารางละหมวดหมู่ (Category) — JS render หนึ่ง .chart-card ต่อหมวดหมู่ลงใน container นี้ -->

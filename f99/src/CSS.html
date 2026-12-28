@@ -2304,6 +2304,10 @@
   html.dark .pd-gs-tab.on { background: #1e293b; border-color: #f1f5f9; box-shadow: inset 0 0 0 1px #f1f5f9; color: #f1f5f9; }
   html.dark .pd-gs-tab.has::after { background: #f1f5f9; }
   html.dark .pd-giftset-note { color: #94a3b8; }
+  /* ของแถมหนึ่งบรรทัด: รหัสใต้ชื่อ (ชื่อเดียวกันมีได้หลายรหัส) ; ของหมด = ช่องติ๊กปิดอยู่ */
+  .pd-gift-sku { display: block; margin-top: 2px; font-weight: 500; color: var(--ink-2); }
+  .pd-gift:has(> input[type="checkbox"]:disabled) { opacity: .55; }
+  .pd-gift:has(> input[type="checkbox"]:disabled) > :is(input, label) { cursor: not-allowed; }
   /* ปุ่มแก้ไข/เลือกของแถมในบรรทัดตะกร้า (pos.editCartGifts) */
   .pos-cart-gift-edit { margin-top: 8px; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: #0f2a43; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .pos-cart-gift-edit i { margin-right: 4px; }
@@ -2697,6 +2701,7 @@
   /* หัวหน้าเพจแบบเดียว: ชื่อหน้า 20px ชิดซ้ายบน ไม่มีกล่องไอคอน ; หน้ารายงาน (.rpt-head) มีคำอธิบายใต้ชื่อ */
   html:not(.sf-site) #page-content .rpt-head { margin-bottom: 4px; }
   html:not(.sf-site) #page-content .rpt-head p { margin-top: 2px; }
+  html:not(.sf-site) #page-content .rpt-head select { max-width: min(60vw, 280px); } /* ชื่อรอบยาว ๆ ต้องไม่ดันหน้าล้นจอมือถือ */
   html:not(.sf-site) #page-content .cms-card table:not(#invTable) thead th:first-child { border-top-left-radius: 8px; }
   html:not(.sf-site) #page-content .cms-card table:not(#invTable) thead th:last-child { border-top-right-radius: 8px; }
 

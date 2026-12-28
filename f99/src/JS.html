@@ -401,14 +401,71 @@ window.app = {
     if (!ts.length) return { start: st.ReserveStart, end: st.ReserveEnd, current: true, round: null, match: match };
     return { start: ts.reduce((a, b) => Math.min(a, b)), end: ts.reduce((a, b) => Math.max(a, b)), current: false, round: null, match: match };
   },
-  // ตัวเลือกรอบของหน้าเป้าหมาย/วิเคราะห์ — คืนค่าที่เลือกได้จริง
-  fillRoundSelect: function(wrapId, selId, rows, value) {
+  // วันตามปฏิทินของเครื่อง เป็นข้อความเรียงได้ (อ่านเวลาไม่ได้ = ว่าง) — ห้ามใช้ toISOString เพราะเป็นเวลา UTC วันจะเลื่อน
+  dayKey: function(d) { return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); },
+  // จำนวนวันของช่วงจองตามปฏิทิน นับทั้งวันแรกและวันสุดท้าย, passed = ผ่านมาแล้วกี่วันรวมวันนี้ (ยังไม่เริ่ม = 0, จบแล้ว = ครบ)
+  reportDays: function(start, end) {
+    const day = v => { const d = new Date(v); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; }, s = day(start), total = Math.max(1, day(end) - s + 1);
+    return { total: total, passed: Math.max(0, Math.min(total, day(Date.now()) - s + 1)) };
+  },
+  // แถวใบจองของรอบที่เลือก ('*' = ทุกรอบ) — ทุกหน้ารายงานใช้ตัวนี้ ยอดจึงตรงกัน: ชื่อรอบตรง และวันที่จองอยู่ในช่วงของรอบ
+  scopeRows: function(sel, rows) {
+    if (sel === '*') return rows || [];
+    const s = window.app.reportScope(sel, rows), key = v => v ? window.app.dayKey(new Date(v)) : '', from = key(s.start), to = key(s.end);
+    return (rows || []).filter(o => { if (!s.match(o)) return false; if (!from || !to) return true; const d = window.app.dayKey(window.app.savedTime(o.Timestamp)); return d && d >= from && d <= to; });
+  },
+  // ค่าที่ชีตเก็บไว้แถวแรกของใบจองแถวเดียว (พนักงาน, สถานะการจอง) — คืนตัวอ่านที่ใช้ได้กับทุกแถวของใบนั้น
+  orderField: function(rows, field) {
+    const txt = o => String(o[field] || '').trim(), first = {};
+    (rows || []).forEach(o => { if (txt(o) && !first['_' + o.OrderID]) first['_' + o.OrderID] = txt(o); });
+    return o => txt(o) || first['_' + o.OrderID] || '';
+  },
+  // สินค้าของแถวใบจอง -> { category, model, name, product (ลบไปแล้ว = null) }: สินค้าที่ยังอยู่ = ค่าปัจจุบัน, ลบไปแล้ว = หมวดกับรุ่นที่ใบจองเก็บไว้ — ห้ามหาจาก globalData.products ตรง ๆ ยอดของสินค้าที่ลบจะหาย
+  orderProducts: function() {
+    const txt = v => String(v === undefined || v === null ? '' : v).trim(), by = {};
+    ((window.app.globalData || {}).products || []).forEach(p => { const k = '_' + txt(p.SKU); if (!by[k]) by[k] = p; }); // รหัสซ้ำในชีต = ใช้แถวแรก
+    return o => { const p = by['_' + txt(o.SKU)] || null, from = p || o, name = txt(from['Product Name']) || txt(o['Product Name']); return { category: txt(from.Category) || window.app.NO_CATEGORY, model: txt(from.Model) || name || 'ไม่ระบุรุ่น', name: name, product: p }; };
+  },
+  NO_CATEGORY: 'ไม่ระบุหมวดหมู่',
+  // ข้อมูลของหน้าสรุป: lines = แถวสินค้าที่นับ (ไม่รวมส่วนลดและใบที่ยกเลิก), items = สินค้าที่ต้องมีในตาราง (สินค้าของวันนี้ + ที่ลบแล้วแต่มียอด; past = ดูรอบเก่า มีเฉพาะที่มียอด)
+  reportData: function(sel, rows, category) {
+    const past = sel !== 'ALL' && sel !== '*', of = window.app.orderProducts(), line = (o, qty) => Object.assign({ o: o, sku: String(o.SKU).trim(), qty: qty }, of(o)), mine = l => !category || l.category === category, lines = [];
+    window.app.scopeRows(sel, rows).forEach(o => {
+      const qty = parseInt(String(o.Qty || 0).replace(/,/g, ''), 10);
+      if (qty > 0 && o.SKU !== 'DISCOUNT' && !window.app.isOrderCancelled(o)) lines.push(line(o, qty));
+    });
+    const today = past ? [] : ((window.app.globalData || {}).products || []).filter(p => p.SKU).map(p => line(p, 0));
+    return { past: past, lines: lines.filter(mine), items: today.concat(lines).filter(mine) };
+  },
+  reportEmpty: function(category) { return window.app.emptyState({ icon: 'fa-calendar-times', title: 'ไม่มียอดจอง' + (category ? 'หมวด' + category : '') + 'ในรอบที่เลือก', subtitle: 'ลองเลือกรอบหรือหมวดหมู่อื่น' }); },
+  // ตัวเลือกหมวดของหน้าสรุป: หมวดของสินค้าวันนี้ + หมวดที่เหลืออยู่ในใบจองเท่านั้น, "โมบาย" ขึ้นก่อน — คืนหมวดที่เลือก
+  fillCategorySelect: function(selId, rows) {
+    const sel = document.getElementById(selId); if (!sel) return '';
+    const rank = c => c === 'โมบาย' ? 0 : (c === window.app.NO_CATEGORY ? 2 : 1), cats = [...new Set(window.app.reportData('*', rows).items.map(i => i.category))].sort((a, b) => rank(a) - rank(b));
+    sel.innerHTML = cats.map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
+    return cats[0] || '';
+  },
+  // ตัวเลือกรอบของหน้ารายงาน — คืนค่าที่เลือกได้จริง; all = มีตัวเลือก "ทุกรอบ" ด้วย (หน้าสรุป); ไม่มีอะไรให้เลือก = ซ่อน
+  fillRoundSelect: function(wrapId, selId, rows, value, all) {
     const wrap = document.getElementById(wrapId), sel = document.getElementById(selId); if (!wrap || !sel) return value;
     const cur = window.app.currentRound(), esc = window.app.esc, names = window.app.roundNames(rows).filter(n => !cur || n !== cur.name);
-    wrap.classList.toggle('hidden', !names.length);
-    sel.innerHTML = '<option value="ALL">' + (cur ? 'รอบปัจจุบัน: ' + esc(cur.name) : 'ช่วงจองปัจจุบัน') + '</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
-    sel.value = names.indexOf(value) > -1 ? value : 'ALL';
+    const more = !!all && (names.length > 0 || window.app.scopeRows('ALL', rows).length < rows.length);
+    wrap.classList.toggle('hidden', !names.length && !more);
+    sel.innerHTML = '<option value="ALL">' + (cur ? 'รอบปัจจุบัน: ' + esc(cur.name) : 'ช่วงจองปัจจุบัน') + '</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + (more ? '<option value="*">ทุกรอบ</option>' : '');
+    sel.value = names.indexOf(value) > -1 || (more && value === '*') ? value : 'ALL';
     return sel.value;
+  },
+  // แถวเต็มของรอบที่จบแล้ว (มีเป้าที่เก็บไว้ตอนปิดรอบ) — โหลดเฉพาะเมื่อมีรอบเก่า
+  loadPastRounds: async function() {
+    if (!((window.app.globalData || {}).rounds || []).some(r => r.state === 'past')) return [];
+    const res = await window.app.api('GET_TABLE', { tableName: 'Rounds' });
+    return res && res.status === 'success' ? res.data || [] : [];
+  },
+  // เป้าที่เก็บไว้กับรอบเก่า เป็นแถวแบบชีต Target; รอบปัจจุบันหรือไม่ได้เก็บไว้ = null
+  keptTargets: function(rounds, scope) {
+    if (scope.current || !scope.round) return null;
+    const row = (rounds || []).find(r => String(r['Round ID'] || '').trim() === scope.round.id);
+    try { const k = JSON.parse((row && row.Targets) || 'null'); return k && k.map(x => ({ Area: x[0], 'เป้า': x[1] })); } catch (e) { return null; }
   },
 
   formatPhone: function(el) {

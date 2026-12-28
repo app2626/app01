@@ -7,7 +7,7 @@ if (!process.env.CLIENT_PART) {
     const c = spawn(process.execPath, [__filename], { env: Object.assign({}, process.env, { CLIENT_PART: String(n) }) }); let out = '';
     c.stdout.on('data', d => (out += d)); c.stderr.on('data', d => (out += d)); c.on('close', code => done({ out, code }));
   });
-  Promise.all([1, 2, 3, 4, 5, 6, 7].map(run)).then(rs => {
+  Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(run)).then(rs => {
     let p = 0, f = 0, errs = 0, broken = 0;
     rs.forEach((r, i) => {
       console.log('---- part ' + (i + 1) + '\n' + r.out.trim());
@@ -89,7 +89,7 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const waitFor = async (expr, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await ev(expr)) return true; } catch (e) {} await sleep(100); } throw new Error('timeout waiting: ' + expr); };
 
-// แบ่งชุดเทสต์เป็น 7 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
+// แบ่งชุดเทสต์เป็น 8 ส่วนที่รันพร้อมกัน (คนละ process / พอร์ต / ข้อมูลจำลอง) — ไม่ระบุ CLIENT_PART = รันครบทุกส่วน, CLIENT_PART=all = รันต่อกันใน browser เดียวแบบเดิม
 let pass = 0, fail = 0; const fails = []; let curPart = 1;
 const section = (name, part) => { curPart = part; if (inPart()) console.log('== ' + name); };
 const inPart = () => !PART || PART === curPart;
@@ -2523,6 +2523,151 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
     // keep last: it ends the session
     await T('logging out drops everything of the customer before (cart, coupon, trade-in, staff name)', async () => {
       await booking(); await ev("window.app.pos.pendingRequestId='REQ-OLD';window.app.logout();true"); await waitFor("!!document.getElementById('loginUsername')"); eq(await work(), NOTHING);
+    });
+  }
+
+  section('GIFT CODES / REPORTS BY ROUND (2026-12-28)', 8);
+  curPhase = 'gifts28';
+  if (inPart()) {
+    const PH = () => sheets.Products.rows[0], pcol = n => PH().indexOf(n), prow = sku => sheets.Products.rows.find(r => String(r[pcol('SKU')]) === sku), ocol = n => sheets.Orders.rows[0].indexOf(n);
+    const go = async (hash, ready) => { await ev(`window.Swal&&Swal.close();window.location.hash='${hash}';true`); await waitFor(ready); await sleep(250); };
+    const goShop = async () => {
+      await go('#pos', "window.app.currentRoute==='pos'&&!!document.getElementById('posBranchSelect')");
+      await ev("(()=>{const pick=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))};pick('posChannelSelect','Retail');pick('posBranchSelect','B01');window.app.pos.isBookingBlocked=false;window.app.pos.clearStoreFilters(true);return true})()");
+      await waitFor("document.querySelectorAll('#productGrid .pos-card').length>0"); await sleep(150);
+    };
+    const refresh = async () => { ctx.clearTableCache_('Products'); ctx.clearTableCache_('GiftMappings'); await ev("window.app.refreshGlobalData().then(()=>true)"); };
+
+    // ===== ของแถมชื่อเดียวกันมีสองรหัส (คนละล็อต) =====
+    const keepP = JSON.stringify(sheets.Products.rows), keepG = JSON.stringify(sheets.GiftMappings.rows), CAM = 'HERO CAM A1 (WHITE)';
+    const cams = async o => { Object.keys(o).forEach(k => { prow(k)[pcol('Stock')] = o[k]; }); await refresh(); }, left = () => ['00111', '00222'].map(k => Number(prow(k)[pcol('Stock')]));
+    const lines = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#modalChannelGifts input[type=checkbox]')].map(c=>({text:document.querySelector('label[for=\"'+c.id+'\"]').textContent.replace(/\\s+/g,' ').trim(),off:c.disabled,on:c.checked})))"));
+    const line = code => `[...document.querySelectorAll('#modalChannelGifts input[type=checkbox]')].find(c=>document.querySelector('label[for="'+c.id+'"]').textContent.includes('${code}'))`;
+    const press = async codes => { await ev(`(()=>{${codes.map(c => line(c) + '.click();').join('')}window.app.pos.confirmAddToCart();return true})()`); await sleep(500); const m = await ev("(()=>{const t=document.querySelector('.swal2-popup:not(.swal2-toast) .swal2-title');return t?t.textContent:''})()"); await ev("window.Swal&&Swal.close();true"); await waitFor("!document.querySelector('.swal2-popup:not(.swal2-toast)')"); return m; };
+    const gifts = async () => JSON.parse(await ev("JSON.stringify(window.app.pos.cartData.map(c=>c.channelGifts))"));
+    const openPhone = async () => { await ev("window.app.pos.cartData=[];window.app.pos.saveAndRender();window.app.pos.openAddToCartModal('SKU-S24U');true"); await waitFor("document.querySelectorAll('#modalChannelGifts input[type=checkbox]').length===2"); };
+    const reopen = async () => { await ev("window.app.pos.editCartGifts(0);true"); await waitFor("document.getElementById('pdBarCta').textContent.trim()==='บันทึกของแถม'&&document.querySelectorAll('#modalChannelGifts input[type=checkbox]').length===2"); await sleep(150); };
+    const twoCams = async () => {
+      ['00111', '00222'].forEach(k => { const r = prow('GF-SHOP-BAG').slice(); r[pcol('SKU')] = k; r[pcol('Product Name')] = CAM; r[pcol('Model')] = 'HERO CAM A1'; r[pcol('Product Group')] = 'IP CAMERA'; sheets.Products.rows.push(r); });
+      const G = sheets.GiftMappings.rows; G.find(r => r[0] === 'GM-001')[G[0].indexOf('Channel Gifts')] = 'IP CAMERA'; await goShop();
+    };
+    const oneCam = async () => { sheets.Products.rows = JSON.parse(keepP); sheets.GiftMappings.rows = JSON.parse(keepG); await refresh(); await ev("window.Swal&&Swal.close();window.app.hideModal('addToCartModal');window.app.pos.cartData=[];window.app.pos.saveAndRender();true"); await sleep(200); };
+    await T('gifts with one name and two codes: each line shows its code, a sold out one cannot be ticked, the ticked one is what the booking records', async () => {
+      try {
+        await twoCams(); await cams({ '00111': 0, '00222': 3 }); await openPhone();
+        const l = await lines(); eq(l.map(x => [/00111/.test(x.text), /00222/.test(x.text), x.off]), [[true, false, true], [false, true, false]], JSON.stringify(l)); await ev("document.getElementById('modalChannelGifts').scrollIntoView({block:'center'});true"); await sleep(150); await shot('gift-two-codes');
+        { const m = await press(['00222']); ok(!/ไม่พอ|ข้อจำกัด/.test(m), 'not refused: ' + m); } eq((await gifts()).map(g => g.map(x => [x.sku, x.name, x.qty])), [[['00222', CAM, 1]]]);
+        const r = ctx.apiHandler('CHECKOUT', { customerName: 'ก', contactPhone: '0812345678', idCard: '1234567890121', resStatus: 'จอง F (สวมสิทธิ์การจอง)', branch: 'B01', channel: 'Retail', clientRequestId: 'REQ-G28-1', cart: JSON.parse(await ev("JSON.stringify(window.app.pos.cartData)")) }, AT);
+        eq(r.status, 'success', JSON.stringify(r)); eq(sheets.Orders.rows.filter(x => x[0] === r.orderId && x[ocol('Product Name')] === CAM).map(x => [x[ocol('SKU')], x[ocol('Remark')]]), [['00222', '']]); eq(left(), [0, 2]);
+      } finally { await oneCam(); }
+    });
+    await T('gifts with one name and two codes: editing a cart line ticks the code chosen before; one that sold out since can still be taken off; an old cart without codes gets the code in stock', async () => {
+      try {
+        await twoCams(); await cams({ '00111': 5, '00222': 3 }); await openPhone(); await press(['00222']);
+        const on = async () => (await lines()).filter(x => x.on).map(x => [/00222/.test(x.text) ? '00222' : '00111', x.off]);
+        await reopen(); eq(await on(), [['00222', false]], 'the code in the cart');
+        await ev("window.app.hideModal('addToCartModal');true"); await cams({ '00222': 0 }); await reopen(); eq(await on(), [['00222', false]], 'sold out since, still ticked and can be unticked'); await shot('gift-two-codes-edit');
+        ok(/สต๊อกของแถมไม่พอ/.test(await press([])), 'saving it as it is says so'); eq(await press(['00222', '00111']), ''); eq((await gifts()).map(g => g.map(x => x.sku)), [['00111']], 'swapped for the other code');
+        await cams({ '00111': 0, '00222': 3 }); await ev(`(()=>{window.app.pos.cartData[0].channelGifts=[{name:'${CAM}',qty:1}];return true})()`); await reopen(); eq(await on(), [['00222', false]], 'cart from before the update');
+        eq(await press([]), ''); eq((await gifts()).map(g => g.map(x => x.sku)), [['00222']]);
+      } finally { await oneCam(); }
+    });
+
+    // ===== รายงาน: สินค้าที่ลบแล้วยังนับ, ยอดคาดการณ์นับครบวัน, เป้ารายคน, เลือกรอบได้ทุกหน้าสรุป =====
+    const at = h => ctx.Utilities.formatDate(new Date(Date.now() + h * 3600000), 'GMT+7', "yyyy-MM-dd'T'HH:mm"), day = n => at(24 * n).slice(0, 10);
+    const setKv = (k, v) => { const r = sheets.Settings.rows.find(x => x[0] === k); if (r) r[1] = v; else sheets.Settings.rows.push([k, v, '']); };
+    const kept = {}; ['Products', 'Settings', 'Orders', 'Target', 'Members', 'GiftMappings'].forEach(n => { kept[n] = JSON.stringify(sheets[n].rows); });
+    const putBack = async () => { Object.keys(kept).forEach(n => { sheets[n].rows = JSON.parse(kept[n]); }); delete sheets.Rounds; ctx.CacheService.getScriptCache().remove('ROUND_NEXT_V1'); ctx.invalidateDashboardCache_(); await refresh(); };
+    // แถวใบจอง: [เลขที่, ชั่วโมงจากตอนนี้, SKU, จำนวน, ช่องที่ต่างจากค่าเริ่มต้น]
+    const book = rows => { const O = sheets.Orders.rows; O.splice(1); rows.forEach(([id, h, sku, qty, more]) => { const o = Object.assign({ OrderID: id, Timestamp: at(h).replace('T', ' ') + ':00', Channel: 'Retail', 'Branch Code': 'B01', SKU: sku, 'Product Name': sku, Qty: qty, 'Unit Price': 100, 'Row Total': 100 * qty, 'Reservation Status': 'จอง T (มีการจอง)', 'Order Status': 'Pending' }, more); O.push(O[0].map(k => k in o ? o[k] : '')); }); ctx.invalidateDashboardCache_(); };
+    const open = async (hash, mod) => { await go('#' + hash, "window.app.currentRoute==='" + hash + "'"); await ev('window.app.' + mod + '.init().then(()=>true)'); await sleep(100); };
+    const table = async (wrap, title) => JSON.parse(await ev(`(()=>{const c=[...document.querySelectorAll('#${wrap} .chart-card')].find(c=>{const h=c.querySelector('h6');return h&&h.textContent.includes('${title}')});return JSON.stringify(c?[...c.querySelectorAll('tr')].map(r=>[...r.children].map(x=>x.textContent.replace(/\\s+/g,' ').trim())):null)})()`));
+    const firstLast = rows => rows && rows.slice(1).map(r => [r[0], r[r.length - 1]]).filter(r => r[1]); // ชื่อแถวกับยอดรวมท้ายแถว
+    const text = id => ev(`document.getElementById('${id}').textContent.trim()`), opts = id => ev(`[...document.getElementById('${id}').options].map(o=>o.textContent).join('|')`);
+    const pick = async (id, v) => { await ev(`(()=>{const e=document.getElementById('${id}');e.value='${v}';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`); await sleep(80); };
+    const goals = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#targetTableBody tr')].map(r=>[...r.children].map(x=>x.textContent.replace(/\\s+/g,' ').trim())))"));
+
+    await T('reports: a product that was deleted since still counts, in its category and under its model; a renamed one is one line', async () => {
+      const G = { 'Product Name': 'Galaxy Gone 12/256GB Black', Category: 'โมบาย', Model: 'Galaxy Gone 12/256GB' };
+      try {
+        book([['D1', -1, 'GONE-1', 2, G], ['D1', -1, 'GONE-2', 1, { 'Product Name': 'Buds Gone White', Category: 'หูฟัง', Model: 'Buds Gone' }], ['D1', -1, 'GONE-G', 1, { 'Product Name': 'Bag Gone Red', Category: 'ของแถมช่องทาง', Model: 'Bag Gone', 'Row Total': 0 }],
+          ['D2', -1, 'OLD-1', 5, { 'Product Name': 'Old Phone Red' }], ['D3', -1, 'T3-0', 1, { 'Product Name': 'Galaxy Test3 (BLACK)' }]]);
+        await open('dashboard', 'dashboard');
+        eq([await text('dashKpiMobiles'), await text('dashKpiAccessories')], ['3', '1'], 'dashboard'); ok((await ev("window.app.dashboard.charts.chartModelGroupStripped.data.labels.join('|')")).split('|').includes('Galaxy Gone'), 'model group without the capacity'); ok((await ev("document.getElementById('page-content').textContent")).includes('Bag Gone Red'), 'gift table');
+        await open('analytics', 'analytics'); eq([await text('anKpiMobile'), await text('anKpiAcc')], ['3', '1'], 'analytics');
+        await open('target', 'target'); eq((await goals())[0].slice(0, 3), ['ALL BRANCHES', '1,000', '3'], 'target');
+        await open('bookingsummary', 'bookingSummary'); eq((await table('bookingSummaryTableWrap', 'สรุปยอดจองรายวัน')).map(r => [r[0], r[1]]).slice(1), [['Galaxy Gone 12/256GB', '2'], ['Galaxy Test3', '1'], ['Grand Total', '3']], 'daily');
+        const cats = (await opts('bsCategoryFilter')).split('|'); eq([cats[0], cats.includes('หูฟัง'), cats[cats.length - 1]], ['โมบาย', true, 'ไม่ระบุหมวดหมู่'], cats.join());
+        await pick('bsCategoryFilter', 'ไม่ระบุหมวดหมู่'); eq((await table('bookingSummaryTableWrap', 'สรุปยอดจองรายวัน'))[1].slice(0, 2), ['Old Phone Red', '5'], 'deleted before the update: no category, still there');
+        await open('salessummary', 'salesSummary'); eq(firstLast(await table('salesSummaryTablesWrap', 'ตามรุ่น × ช่องทางขาย')), [['Galaxy Test3', '1'], ['Galaxy Gone 12/256GB', '2'], ['Grand Total', '3']], 'by model'); eq(firstLast(await table('salesSummaryTablesWrap', 'รวมสี')).map(r => r[0]), ['Galaxy Test3 Black', 'Galaxy Gone 12/256GB Black', 'Grand Total'], 'by product');
+        await pick('massCategoryFilter', 'หูฟัง'); eq(firstLast(await table('salesSummaryTablesWrap', 'ตามรุ่น × ช่องทางขาย')), [['Buds Gone', '1'], ['Grand Total', '1']], 'a category with no product left');
+        await open('branchbookingsummary', 'branchBookingSummary'); { const b = await table('branchBookingSummaryTablesWrap', 'ผลรวมทั้งหมด'); ok(b[0].includes('Galaxy Gone 12/256GB'), b[0].join()); eq(firstLast(b), [['สาขาเซ็นทรัลเวิลด์', '3'], ['Grand Total', '3']], 'by branch'); }
+        await open('allbookingsummary', 'allBookingSummary'); const all = await table('allBookingSummaryTablesContainer', 'โมบาย'), stock = Number(prow('T3-0')[pcol('Stock')]);
+        eq(all.filter(r => /Gone|Test3 /.test(r[0])), [['Galaxy Gone 12/256GB Black', '2', '2', '0', '2', '0'], ['Galaxy Test3 Black', String(stock + 1), '1', String(stock), '1', '0']], 'all bookings'); eq((await table('allBookingSummaryTablesContainer', 'ไม่ระบุหมวดหมู่'))[1].slice(0, 3), ['Old Phone Red', '5', '5']);
+      } finally { await putBack(); }
+    });
+
+    await T('all bookings: a code that stands in the products sheet twice is one product with both stocks, as its first row says; a shop with nothing in it yet is told so', async () => {
+      const shown = () => ev("document.getElementById('allBookingSummaryTablesContainer').textContent");
+      try {
+        const stock = Number(prow('T3-0')[pcol('Stock')]), twin = prow('T3-0').slice(); twin[pcol('Stock')] = 7; twin[pcol('Category')] = 'หูฟัง'; sheets.Products.rows.push(twin); book([['X1', -1, 'T3-0', 1, {}]]); await refresh();
+        await open('allbookingsummary', 'allBookingSummary'); eq((await table('allBookingSummaryTablesContainer', 'โมบาย')).filter(x => /Test3 /.test(x[0])), [['Galaxy Test3 Black', String(stock + 8), '1', String(stock + 7), '1', '0']]);
+        sheets.Products.rows.splice(1); book([]); await refresh();
+        await open('allbookingsummary', 'allBookingSummary'); ok(/ไม่มีข้อมูลสินค้า/.test(await shown()), await shown());
+      } finally { await putBack(); }
+    });
+
+    await T('forecast: the first and the last day both count, so on the last day it is what was booked; the end of the chart equals the figure', async () => {
+      try {
+        for (const [name, from, to, h, days, want] of [['day 2 of 4', day(-1) + 'T00:00', day(2) + 'T23:59', 0, 4, 12], ['opened late in the evening', day(-1) + 'T23:25', day(2) + 'T22:26', 0, 4, 12], ['last day', day(-9) + 'T00:00', day(0) + 'T23:59', 0, 10, 6], ['closed', day(-9) + 'T00:00', day(-1) + 'T23:59', -30, 9, 6], ['one day only', day(0) + 'T00:00', day(0) + 'T23:59', 0, 1, 6]]) {
+          setKv('ReserveStart', from); setKv('ReserveEnd', to); book([['F1', h, 'T3-0', 6, {}]]); await refresh();
+          await open('target', 'target'); eq((await goals())[0].slice(2, 5), ['6', '-994', String(want)], 'target: ' + name);
+          await open('analytics', 'analytics'); eq([await text('anKpiMobile'), await text('anKpiForecast')], ['6', String(want)], 'analytics: ' + name);
+          eq(JSON.parse(await ev("JSON.stringify((c=>[c.labels.length,c.datasets[1].data.slice(-1)[0]===null?c.datasets[0].data.slice(-1)[0]:c.datasets[1].data.slice(-1)[0]])(window.app.analytics.chart.data))")), [days, want], 'chart: ' + name);
+        }
+      } finally { await putBack(); }
+    });
+
+    await T('goal per person: every line of the booking counts, by name or by username, once; two people with one name are told apart by branch', async () => {
+      try {
+        const M = sheets.Members.rows, m = (u, n, b) => M.push(M[0].map(k => ({ Username: u, Password: 'x', Role: 'Sales', Name: n, 'Branch Code': b })[k] || '')); m('som01', 'สมใจ ดีงาม', 'B01'); m('som02', 'สมใจ ดีงาม', 'O01');
+        // ชีตเก็บพนักงานไว้แถวแรกของใบจองแถวเดียว; ใบที่สามพิมพ์ชื่อที่ตรงกับแอเรียของสาขาตัวเองพอดี
+        book([['S1', -1, 'T3-0', 1, { Staff: 'สมใจ  ดีงาม' }], ['S1', -1, 'T1-0', 2, {}], ['S2', -1, 'T3-0', 4, { Staff: 'SOM02', 'Branch Code': 'O01' }], ['S3', -1, 'T3-0', 5, { Staff: 'สมชาย ใจดี' }], ['S4', -1, 'T3-0', 7, { Staff: 'คนนอก' }]]);
+        sheets.Target.rows = [sheets.Target.rows[0]].concat(['som01', 'som02', 'สมใจ ดีงาม', 'สมชาย ใจดี', 'B01', 'คนนอก'].map(n => sheets.Target.rows[0].map(k => k === 'Area' ? n : (k === 'เป้า' ? 10 : '')))); await refresh();
+        await open('target', 'target'); eq((await goals()).slice(0, 6).map(r => r[2]), ['3', '4', '7', '15', '15', '7'], JSON.stringify(await goals()));
+        await open('dashboard', 'dashboard'); await ev("(()=>{const s=document.getElementById('dashSales');s.innerHTML+='<option value=\"คนนอก\">x</option><option value=\"สมใจ  ดีงาม\">y</option>';return true})()");
+        await pick('dashSales', 'สมใจ  ดีงาม'); eq(await text('dashKpiMobiles'), '3', 'dashboard: the staff filter keeps every line of the booking');
+      } finally { await putBack(); }
+    });
+
+    await T('summary pages: the current round first, an old round or all rounds on choice, the same figures on every page', async () => {
+      const PAGES = [['bookingsummary', 'bookingSummary', 'bsRound', 'bookingSummaryTableWrap', 'สรุปยอดจองรายวัน'], ['salessummary', 'salesSummary', 'massRound', 'salesSummaryTablesWrap', 'ตามรุ่น × ช่องทางขาย'], ['branchbookingsummary', 'branchBookingSummary', 'bbRound', 'branchBookingSummaryTablesWrap', 'ผลรวมทั้งหมด'], ['allbookingsummary', 'allBookingSummary', 'abRound', 'allBookingSummaryTablesContainer', 'โมบาย']];
+      const phone = on => send(on ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride', on ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : {}).then(() => sleep(300));
+      const target = rows => { sheets.Target.rows = [sheets.Target.rows[0]].concat(rows.map(([n, v]) => sheets.Target.rows[0].map(k => k === 'Area' ? n : (k === 'เป้า' ? v : '')))); };
+      try {
+        await open('bookingsummary', 'bookingSummary'); ok(await ev("document.getElementById('bsRoundWrap').classList.contains('hidden')"), 'one round only: nothing to choose');
+        setKv('ReserveStart', at(-72)); setKv('ReserveEnd', at(48)); target([['สมชาย ใจดี', 30]]); book([['A1', -60, 'T3-0', 4, {}]]);
+        const r = ctx.apiHandler('ROUND_SAVE', { name: 'Galaxy S27', start: at(72), end: at(200) }, AT); eq(ctx.apiHandler('ROUND_START', { id: r.id }, AT).status, 'success');
+        const R = sheets.Rounds.rows, H = R[0], cell = (n, c, v) => { R.find(x => x[H.indexOf('Round Name')] === n)[H.indexOf(c)] = v; }; cell('รอบเดิม', 'Start', at(-240)); cell('รอบเดิม', 'End', at(-48)); cell('Galaxy S27', 'Start', at(-24)); cell('Galaxy S27', 'End', at(48)); setKv('ReserveStart', at(-24)); setKv('ReserveEnd', at(48));
+        target([['สมหมาย รักการขาย', 40], ['สมชาย ใจดี', 5]]);
+        book([['A1', -100, 'T3-0', 4, { Campaign: 'รอบเดิม' }], ['A1', -100, 'GONE-1', 3, { Campaign: 'รอบเดิม', 'Product Name': 'Galaxy Gone Black', Category: 'โมบาย', Model: 'Galaxy Gone' }], ['A2', -100, 'T3-0', 9, { Campaign: 'รอบเดิม', 'Order Status': 'Cancelled' }], ['B1', -2, 'T3-0', 2, { Campaign: 'Galaxy S27', 'Reservation Status': 'จอง F (สวมสิทธิ์การจอง)' }]]);
+        await refresh(); const stock = Number(prow('T3-0')[pcol('Stock')]), sum = async (wrap, title) => { const t = await table(wrap, title), last = t[t.length - 1]; return title === 'โมบาย' ? last[t[0].indexOf('ยอดจองรวม')] : last[title === 'สรุปยอดจองรายวัน' ? last.length - 2 : last.length - 1]; };
+        for (const [hash, mod, sel, wrap, title] of PAGES) {
+          await open(hash, mod); eq([await opts(sel), await sum(wrap, title)], ['รอบปัจจุบัน: Galaxy S27|รอบเดิม|ทุกรอบ', '2'], hash + ': current round');
+          await pick(sel, 'รอบเดิม'); eq(await sum(wrap, title), '7', hash + ': old round'); await shot('admin-' + hash + '-old-round');
+          await pick(sel, '*'); eq(await sum(wrap, title), '9', hash + ': all rounds');
+          await phone(true); ok(await ev('document.documentElement.scrollWidth-innerWidth') <= 1, hash + ' overflows on a phone'); await shot('admin-' + hash + '-round-mobile'); await phone(false);
+          await open(hash, mod); eq([await ev(`document.getElementById('${sel}').value`), await sum(wrap, title)], ['ALL', '2'], hash + ': opened again');
+        }
+        // รอบเก่า: แถวเฉพาะรุ่นที่มีการจอง ไม่ใช่สินค้าทั้งร้านของวันนี้
+        await open('salessummary', 'salesSummary'); const T1 = 'ตามรุ่น × ช่องทางขาย', T3 = 'ตามแอเรีย × รุ่น'; ok((await table('salesSummaryTablesWrap', T1)).length > 5, 'current round lists every model on sale'); eq((await table('salesSummaryTablesWrap', T3)).slice(1, -1).map(x => x[0]), ['สมหมาย รักการขาย', 'สมชาย ใจดี']);
+        await pick('massRound', 'รอบเดิม'); eq(firstLast(await table('salesSummaryTablesWrap', T1)), [['Galaxy Test3', '4'], ['Galaxy Gone', '3'], ['Grand Total', '7']]); eq((await table('salesSummaryTablesWrap', T1)).length, 4, 'no empty rows'); eq((await table('salesSummaryTablesWrap', T3)).slice(1).map(x => [x[0], x[x.length - 1]]), [['สมชาย ใจดี', '7'], ['Grand Total', '7']], 'areas of the goals kept with that round');
+        await pick('massCategoryFilter', 'อุปกรณ์เสริม'); eq(await ev("document.getElementById('massRound').value"), 'รอบเดิม', 'another category keeps the round'); ok(/ไม่มียอดจอง/.test(await ev("document.getElementById('salesSummaryTablesWrap').textContent")), 'nothing booked in it');
+        // โควตา/คงเหลือเป็นสต๊อกของวันนี้: รอบเก่าไม่แสดง
+        await open('allbookingsummary', 'allBookingSummary'); eq((await table('allBookingSummaryTablesContainer', 'โมบาย')).find(x => /Test3 /.test(x[0])), ['Galaxy Test3 Black', String(stock + 2), '2', String(stock), '0', '2']);
+        await pick('abRound', 'รอบเดิม'); eq((await table('allBookingSummaryTablesContainer', 'โมบาย')).slice(0, 3), [['สินค้า', 'ยอดจองรวม', 'ยอดจอง T', 'ยอดจอง F'], ['Galaxy Test3 Black', '4', '4', '0'], ['Galaxy Gone Black', '3', '3', '0']]); eq(await ev("document.querySelectorAll('#allBookingSummaryTablesContainer .chart-card').length"), 1, 'only categories with bookings');
+        await open('target', 'target'); eq((await goals()).slice(-1)[0][2], '2', 'goals page counts the same'); await open('analytics', 'analytics'); eq(await text('anKpiMobile'), '2', 'analytics counts the same');
+      } finally { await phone(false); await putBack(); }
     });
   }
 

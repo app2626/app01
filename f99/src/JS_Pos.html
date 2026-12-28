@@ -653,7 +653,7 @@ window.app.pos = {
     // ลูกค้าเลือกรับได้ชุดเดียวต่อสินค้า 1 รายการ (server ตรวจซ้ำใน processCheckout)
     GIFT_SET_COLS: ['Channel Gifts', 'Channel Gifts 2', 'Channel Gifts 3'],
     // ค่าในช่องของแถม (Brand Gifts / Channel Gifts*) ตรงกับสินค้าของแถม p เมื่อ: * หรือ เป็นส่วนหนึ่งของ Product Name หรือ = Product Group ทั้งคำ
-    // (ไม่สนตัวพิมพ์) — กฎเดียวกับ giftMatches_ ใน Code.js
+    // (ไม่สนตัวพิมพ์) — กฎเดียวกับ giftRowInList ใน Orders.js
     giftMatch: function(tokens, p) {
       const name = ((p && p['Product Name']) || '').toString().toLowerCase();
       const group = ((p && p['Product Group']) || '').toString().trim().toLowerCase();
@@ -2446,14 +2446,19 @@ window.app.pos = {
       const qtyEl = document.getElementById('modalProdQty');
       if (qtyEl) qtyEl.value = line.qty;
       this.syncQtyBtns();
-      const tick = (cb, qty, prefix) => { cb.checked = true; const q = document.getElementById(cb.id.replace(prefix, prefix + 'Qty')); if (q) { q.disabled = false; q.value = qty; } };
-      (line.brandGifts || []).forEach(g => { const cb = [...document.querySelectorAll('#modalBrandGifts input[type="checkbox"]')].find(c => c.value === g.name); if (cb) tick(cb, g.qty, 'bgift'); });
-      // ของแถมช่องทาง: ของชิ้นเดียวกันอาจอยู่ได้หลายชุด — เลือกชุดแรกที่มีของแถมเดิมครบทุกชิ้น
+      // เปิดช่องให้ด้วยแม้ของเพิ่งหมด (ช่องที่ปิดอยู่เอาติ๊กออกไม่ได้) — กดบันทึกทั้งที่หมดจะมีข้อความเตือน
+      const tick = (cb, qty, prefix) => { cb.disabled = false; cb.checked = true; const q = document.getElementById(cb.id.replace(prefix, prefix + 'Qty')); if (q) { q.disabled = false; q.value = qty; } };
+      // ตรงรหัสก่อน; ตะกร้าเก่าไม่มีรหัส หรือรหัสนั้นปิดไปแล้ว = ชื่อเดียวกันที่ยังมีของ
+      const same = (c, g) => !!g.sku && c.getAttribute('data-sku') === g.sku;
+      const boxOf = (cbs, g) => cbs.find(c => same(c, g)) || cbs.find(c => c.value === g.name && !c.disabled) || cbs.find(c => c.value === g.name);
+      const brand = [...document.querySelectorAll('#modalBrandGifts input[type="checkbox"]')];
+      (line.brandGifts || []).forEach(g => { const cb = boxOf(brand, g); if (cb) tick(cb, g.qty, 'bgift'); });
+      // ของแถมช่องทาง: ของชิ้นเดียวกันอาจอยู่ได้หลายชุด — เลือกชุดแรกที่มีของแถมเดิมครบทุกชิ้น (ครบทั้งรหัสก่อน แล้วค่อยครบแค่ชื่อ)
       const want = (line.channelGifts || []);
       const cbs = [...document.querySelectorAll('#modalChannelGifts input[type="checkbox"]')];
-      const sets = [...new Set(cbs.map(c => c.getAttribute('data-set')))];
-      const setNo = sets.find(n => want.every(g => cbs.some(c => c.getAttribute('data-set') === n && c.value === g.name))) || sets[0];
-      want.forEach(g => { const cb = cbs.find(c => c.getAttribute('data-set') === setNo && c.value === g.name); if (cb) tick(cb, g.qty, 'cgift'); });
+      const sets = [...new Set(cbs.map(c => c.getAttribute('data-set')))], inSet = n => cbs.filter(c => c.getAttribute('data-set') === n);
+      const setNo = sets.find(n => want.every(g => inSet(n).some(c => same(c, g)))) || sets.find(n => want.every(g => boxOf(inSet(n), g))) || sets[0];
+      want.forEach(g => { const cb = boxOf(inSet(setNo), g); if (cb) tick(cb, g.qty, 'cgift'); });
       if (want.length && setNo) this.setGiftSetTab(setNo);
       this.syncGiftSetTabs_();
     },
@@ -2726,12 +2731,14 @@ window.app.pos = {
           // ต้องกัน Product Name ว่าง/undefined เหมือนจุดอื่นในฟังก์ชันนี้ (แถวชีตที่แก้ตรงๆ อาจว่างได้) ไม่งั้น .toLowerCase() throw ทำให้เปิด modal "จอง" ไม่ได้เลยทั้งหน้า
           let pNameLower = (p['Product Name'] || '').toLowerCase();
           const gImg = window.app.formatImageUrl(p['Image URL']);
+          // ของแถมชื่อเดียวกันมีได้หลายรหัส (คนละล็อต): ช่องติ๊กจำรหัสไว้ด้วย และรหัสที่ของหมดติ๊กไม่ได้
+          const tickAttrs = 'data-sku="' + window.app.esc(p.SKU) + '"' + (this.stockOf(p) < 1 ? ' disabled' : '');
           
           if(p.Category==='ของแถมแบรนด์' && hasMapping && this.giftMatch(allowedBrandGifts, p)) {
-            bGiftsHTML += `<div class="flex items-center gap-2.5 p-2 bg-white rounded-xl border border-slate-200 shadow-sm mb-2 hover:border-emerald-400 hover:bg-emerald-50/20 transition-all"><input class="w-4 h-4 text-emerald-500 bg-slate-50 border-slate-300 rounded focus:ring-emerald-500 cursor-pointer shrink-0" type="checkbox" value="${window.app.esc(p['Product Name'])}" id="bgift${idx}" onchange="document.getElementById('bgiftQty${idx}').disabled = !this.checked"><img src="${window.app.esc(gImg)}" alt="" onerror="this.remove()" class="w-8 h-8 object-contain rounded-lg border border-slate-100 bg-white p-0.5 shrink-0"><label class="flex-1 text-[10px] md:text-[11px] font-semibold text-slate-700 break-words whitespace-normal cursor-pointer select-none leading-snug" for="bgift${idx}">${window.app.pn(p['Product Name'])} <span class="inline-block text-[9px] text-emerald-600 font-extrabold ml-1 bg-emerald-50 px-1.5 py-0.5 rounded">(คงเหลือ ${window.app.esc(p.Stock)})</span></label><input type="number" id="bgiftQty${idx}" class="w-12 md:w-14 px-1.5 py-1 text-[10px] md:text-[11px] font-bold text-center border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white shrink-0" value="1" min="1" max="${this.stockOf(p)}" disabled></div>`;
+            bGiftsHTML += `<div class="pd-gift flex items-center gap-2.5 p-2 bg-white rounded-xl border border-slate-200 shadow-sm mb-2 hover:border-emerald-400 hover:bg-emerald-50/20 transition-all"><input class="w-4 h-4 text-emerald-500 bg-slate-50 border-slate-300 rounded focus:ring-emerald-500 cursor-pointer shrink-0" type="checkbox" value="${window.app.esc(p['Product Name'])}" ${tickAttrs} id="bgift${idx}" onchange="document.getElementById('bgiftQty${idx}').disabled = !this.checked"><img src="${window.app.esc(gImg)}" alt="" onerror="this.remove()" class="w-8 h-8 object-contain rounded-lg border border-slate-100 bg-white p-0.5 shrink-0"><label class="flex-1 text-[10px] md:text-[11px] font-semibold text-slate-700 break-words whitespace-normal cursor-pointer select-none leading-snug" for="bgift${idx}">${window.app.pn(p['Product Name'])} <span class="inline-block text-[9px] text-emerald-600 font-extrabold ml-1 bg-emerald-50 px-1.5 py-0.5 rounded">(คงเหลือ ${window.app.esc(p.Stock)})</span><span class="pd-gift-sku">รหัส ${window.app.esc(p.SKU)}</span></label><input type="number" id="bgiftQty${idx}" class="w-12 md:w-14 px-1.5 py-1 text-[10px] md:text-[11px] font-bold text-center border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white shrink-0" value="1" min="1" max="${this.stockOf(p)}" disabled></div>`;
           } 
           else if(p.Category==='ของแถมช่องทาง' && hasMapping && this.giftMatch(allowedChannelGifts, p)) {
-            allowedSets.forEach((names, si) => { if (this.giftMatch(names, p)) setHtml[si] += `<div class="flex items-center gap-2.5 p-2 bg-white rounded-xl border border-slate-200 shadow-sm mb-2 hover:border-indigo-400 hover:bg-indigo-50/20 transition-all"><input class="w-4 h-4 text-indigo-500 bg-slate-50 border-slate-300 rounded focus:ring-indigo-500 cursor-pointer shrink-0" type="checkbox" value="${window.app.esc(p['Product Name'])}" id="cgift${si}_${idx}" data-set="${si + 1}" onchange="window.app.pos.onChannelGiftToggle(this)"><img src="${window.app.esc(gImg)}" alt="" onerror="this.remove()" class="w-8 h-8 object-contain rounded-lg border border-slate-100 bg-white p-0.5 shrink-0"><label class="flex-1 text-[10px] md:text-[11px] font-semibold text-slate-700 break-words whitespace-normal cursor-pointer select-none leading-snug" for="cgift${si}_${idx}">${window.app.pn(p['Product Name'])} <span class="inline-block text-[9px] text-indigo-600 font-extrabold ml-1 bg-indigo-50 px-1.5 py-0.5 rounded">(คงเหลือ ${window.app.esc(p.Stock)})</span></label><input type="number" id="cgiftQty${si}_${idx}" class="w-12 md:w-14 px-1.5 py-1 text-[10px] md:text-[11px] font-bold text-center border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shrink-0" value="1" min="1" max="${this.stockOf(p)}" disabled></div>`; });
+            allowedSets.forEach((names, si) => { if (this.giftMatch(names, p)) setHtml[si] += `<div class="pd-gift flex items-center gap-2.5 p-2 bg-white rounded-xl border border-slate-200 shadow-sm mb-2 hover:border-indigo-400 hover:bg-indigo-50/20 transition-all"><input class="w-4 h-4 text-indigo-500 bg-slate-50 border-slate-300 rounded focus:ring-indigo-500 cursor-pointer shrink-0" type="checkbox" value="${window.app.esc(p['Product Name'])}" ${tickAttrs} id="cgift${si}_${idx}" data-set="${si + 1}" onchange="window.app.pos.onChannelGiftToggle(this)"><img src="${window.app.esc(gImg)}" alt="" onerror="this.remove()" class="w-8 h-8 object-contain rounded-lg border border-slate-100 bg-white p-0.5 shrink-0"><label class="flex-1 text-[10px] md:text-[11px] font-semibold text-slate-700 break-words whitespace-normal cursor-pointer select-none leading-snug" for="cgift${si}_${idx}">${window.app.pn(p['Product Name'])} <span class="inline-block text-[9px] text-indigo-600 font-extrabold ml-1 bg-indigo-50 px-1.5 py-0.5 rounded">(คงเหลือ ${window.app.esc(p.Stock)})</span><span class="pd-gift-sku">รหัส ${window.app.esc(p.SKU)}</span></label><input type="number" id="cgiftQty${si}_${idx}" class="w-12 md:w-14 px-1.5 py-1 text-[10px] md:text-[11px] font-bold text-center border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shrink-0" value="1" min="1" max="${this.stockOf(p)}" disabled></div>`; });
           }
         } 
       });
@@ -2751,7 +2758,7 @@ window.app.pos = {
     // ของแถมที่ติ๊กไว้ในหน้าสินค้า — ตะกร้าและใบเสนอราคาอ่านจากตัวเดียวกัน (prefix: bgift = แบรนด์, cgift = ช่องทาง)
     pickedGifts_: function(boxId, prefix) {
       return Array.from(document.querySelectorAll('#' + boxId + ' input[type="checkbox"]:checked')).map(cb => ({
-        name: cb.value, qty: parseInt((document.getElementById(cb.id.replace(prefix, prefix + 'Qty')) || {}).value) || 1
+        sku: cb.getAttribute('data-sku'), name: cb.value, qty: parseInt((document.getElementById(cb.id.replace(prefix, prefix + 'Qty')) || {}).value) || 1
       }));
     },
     confirmAddToCart: function() {
@@ -2778,7 +2785,7 @@ window.app.pos = {
       if (pickedSets.size > 1) return Swal.fire('ข้อจำกัดของแถม', 'ของแถมจากช่องทางเลือกรับได้เพียง 1 ชุด', 'warning');
       const bGifts = this.pickedGifts_('modalBrandGifts', 'bgift'), cGifts = this.pickedGifts_('modalChannelGifts', 'cgift');
       bGifts.concat(cGifts).forEach(g => {
-         const pData = window.app.globalData.products.find(x => x['Product Name'] === g.name);
+         const pData = window.app.globalData.products.find(x => String(x.SKU) === g.sku);
          if (!pData) return;
          if (g.qty > this.stockOf(pData)) giftError = true;
          const model = pData.Model || 'UNKNOWN';

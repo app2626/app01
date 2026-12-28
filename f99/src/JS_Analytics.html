@@ -64,50 +64,28 @@ window.app.analytics = {
       
       const startDate = new Date(startStr);
       const endDate = new Date(endStr);
-      const now = new Date();
       
       const formatTh = (d) => { const m=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']; return `${d.getDate()} ${m[d.getMonth()]} ${d.getFullYear()+543}`; };
       const rangeEl = document.getElementById('analyticsDateRange');
       if (rangeEl) rangeEl.innerText = `(${formatTh(startDate)} - ${formatTh(endDate)})`;
 
-      // นับจำนวนวันตามปฏิทิน (ไม่สนใจเวลา) — ReserveStart/ReserveEnd กรอกผ่าน datetime-local จึงแทบไม่มีวันตรง 00:00 พร้อมกัน
-      // เดิมใช้ Math.ceil ของผลต่างเป็นมิลลิวินาทีตรงๆ ทำให้ totalDays ปัดขึ้นเกินจำนวนวันจริง 1 วันเกือบทุกกรณี
-      const startDateOnly = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
-      const endDateOnly = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
-      const totalDays = Math.max(1, Math.round((endDateOnly - startDateOnly) / (1000 * 60 * 60 * 24)));
-      let currentDays = Math.max(0, Math.ceil((now - startDate) / (1000 * 60 * 60 * 24)));
-      if (now > endDate) currentDays = totalDays;
-      
-      const validOrders = orders.filter(o => !window.app.isOrderCancelled(o) && o.Timestamp
-        && scope.match(o));
+      const days = window.app.reportDays(startStr, endStr), totalDays = days.total, currentDays = days.passed;
       let totalMobile = 0;
       let totalAcc = 0;
       
       const dailyMobile = {};
       const dailyAcc = {};
       
-      const products = window.app.globalData.products || [];
-      const getCat = (sku) => {
-         const p = products.find(x => x.SKU === sku);
-         return p ? (p.Category || '').toString().trim() : '';
-      };
+      const toDateKey = window.app.dayKey, nowKey = toDateKey(new Date()), productOf = window.app.orderProducts();
 
-      // แปลงวันที่เป็น key รูปแบบ YYYY-MM-DD (local time) — รองรับทั้ง ISO และ display string จาก sheet
-      const toDateKey = (dt) => dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0') + '-' + String(dt.getDate()).padStart(2,'0');
-      const startKey = toDateKey(startDate);
-      const endKey = toDateKey(endDate);
-      const nowKey = toDateKey(now);
-
-      validOrders.forEach(o => {
-          let cat = getCat(o.SKU);
+      window.app.scopeRows(this.campaign, orders).forEach(o => {
+          if (window.app.isOrderCancelled(o)) return;
+          const cat = productOf(o).category;
           if (cat.includes('ของแถม')) return;
 
           let qty = parseInt(String(o.Qty || 0).replace(/,/g,''), 10);
           if(isNaN(qty)) qty = 0;
-          let tsObj = window.app.savedTime(o.Timestamp);
-          if (isNaN(tsObj)) return;
-          let d = toDateKey(tsObj);
-          if (d < startKey || d > endKey) return; // นอกช่วงการจอง — ตัดออกทั้ง KPI และกราฟให้ตรงกัน
+          const d = toDateKey(window.app.savedTime(o.Timestamp));
           
           if (window.app.isMobileCat(cat)) {
              totalMobile += qty;
@@ -144,8 +122,8 @@ window.app.analytics = {
       let dailyAccArr = [];
       
       let lastActualIdx = -1;
-      for(let i=0; i<=totalDays; i++) {
-         let d = new Date(startDateOnly.getTime() + (i * 24*60*60*1000));
+      for(let i=0; i<totalDays; i++) {
+         let d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
          let dStr = toDateKey(d);
          labels.push(dStr);
 
@@ -186,7 +164,7 @@ window.app.analytics = {
          }
       }
       
-      if(lastActualIdx > -1 && lastActualIdx < totalDays) {
+      if(lastActualIdx > -1 && lastActualIdx < totalDays - 1) {
           // Connect the dashed line to the last point of the solid line
           forecastMobile[lastActualIdx] = actualMobile[lastActualIdx];
           forecastAcc[lastActualIdx] = actualAcc[lastActualIdx];

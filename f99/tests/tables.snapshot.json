@@ -85,7 +85,9 @@
    "Client Request ID",
    "Pre Order No",
    "Pickup Date",
-   "Campaign"
+   "Campaign",
+   "Category",
+   "Model"
   ],
   "InventoryLog": [
    "Log ID",
@@ -326,6 +328,7 @@
   "Pre Order No",
   "Pickup Date",
   "Client Request ID",
+  "Model",
   "Username",
   "Branch Code",
   "Channel ID",

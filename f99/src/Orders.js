@@ -6,12 +6,36 @@
 var ORDERS_HEADERS_ = [
   "OrderID", "Timestamp", "Channel", "Branch Code", "Customer Name", "Contact Number", "Email", "ID Card_Passport", "Code Handraiser",
   "SKU", "Product Name", "Qty", "Unit Price", "Promo", "Reservation Status", "Staff", "Booking Phone",
-  "Customer Interests", "Remark", "Row Total", "Order Status", "Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign"
+  "Customer Interests", "Remark", "Row Total", "Order Status", "Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign", "Category", "Model"
 ];
 // คอลัมน์ที่ต้องเป็นเซลล์ข้อความ (@) ทุกครั้งที่เขียนใบจอง = text ของ Orders ใน TABLES_ (Tables.js) — ห้ามแยกรายการไว้ตรงนี้อีก:
 // เดิมรายการนี้มีแค่เบอร์โทรกับเลขบัตร ชีตจึงตัดเลข 0 นำหน้าของเลขที่ใบเสร็จ/เลขที่ Pre Booking และแปลงรอบรับเครื่อง "1-5" เป็นวันที่ (2026-12-27)
 // ค่าของคอลัมน์พวกนี้เก็บตามที่พิมพ์ กันสูตรด้วย keepText_(v, true) — sanitizeSheetText_ จะทำให้เห็น ' หน้า +66 หรือ -
 function orderTextCols_() { return TABLES_.Orders.text; }
+
+// คอลัมน์ที่เพิ่มทีหลัง: ชีตของร้านเก่าได้เพิ่มเอง (เรียกใต้ lock) — แทรกตรงที่ของมันใน ORDERS_HEADERS_ เสมอ คอลัมน์ที่ร้านเพิ่มเองท้ายชีตจึงเลื่อนไปพร้อมข้อมูล
+// Category / Model = หมวดและรุ่นของสินค้า ณ วันที่จอง: รายงานใช้เมื่อสินค้าถูกลบหรือเปลี่ยนรหัสไปแล้ว; ตอนเพิ่มคอลัมน์ เติมให้ใบจองเก่าที่สินค้ายังอยู่ครั้งเดียว
+function ensureOrderCols_(orderSheet, prodSheet) {
+  const h = orderSheet.getRange(1, 1, 1, Math.max(1, orderSheet.getLastColumn())).getValues()[0].map(cellText_);
+  let added = false;
+  ["Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign", "Category", "Model"].forEach(col => {
+    const at = ORDERS_HEADERS_.indexOf(col);
+    if (h.indexOf(col) > -1 || !ORDERS_HEADERS_.slice(0, at).every((x, i) => h[i] === x)) return; // ลำดับเพี้ยนอยู่ก่อนแล้ว = ไม่แตะ (ตอนจองจะแจ้งเอง)
+    const vals = [[col]], isText = orderTextCols_().indexOf(col) > -1;
+    if ((col === "Category" || col === "Model") && orderSheet.getLastRow() > 1) {
+      const p = prodSheet.getDataRange().getDisplayValues(), ph = p[0].map(cellText_), from = ph.indexOf(col), kind = {};
+      if (from > -1) p.slice(1).forEach(r => { kind['_' + cellText_(r[ph.indexOf("SKU")])] = r[from]; });
+      orderSheet.getRange(2, h.indexOf("SKU") + 1, orderSheet.getLastRow() - 1, 1).getDisplayValues().forEach(r => vals.push([keepText_(cellText_(kind['_' + cellText_(r[0])]), isText)]));
+    }
+    orderSheet.insertColumnAfter(at);
+    if (isText && vals.length > 1) orderSheet.getRange(2, at + 1, vals.length - 1, 1).setNumberFormat('@');
+    orderSheet.getRange(1, at + 1, vals.length, 1).setValues(vals); // หัวคอลัมน์กับข้อมูลเก่าลงพร้อมกัน: ล้ม = ยังไม่มีหัว รอบหน้าทำใหม่
+    h.splice(at, 0, col);
+    added = true;
+  });
+  if (added) SpreadsheetApp.flush(); // คนถัดไปที่ได้ lock ต้องเห็นคอลัมน์แล้ว
+  return h;
+}
 // ประวัติการเปลี่ยนสถานะออเดอร์ (ชีตแยก — ไม่แตะ Orders ที่เขียนแบบ positional) สร้างเองอัตโนมัติเมื่อมีการเขียนครั้งแรก
 var ORDER_STATUS_LOG_HEADERS_ = ["OrderID", "Timestamp", "From", "To", "By"];
 
@@ -187,20 +211,14 @@ function checkoutLocked_(payload, secureUser, ss, after) {
     let stockIdx = headers.indexOf("Stock");
     let priceIdx = headers.indexOf("Price");
     let catIdx = headers.indexOf("Category");
+    const kindOf = row => [row[catIdx], row[headers.indexOf("Model")]].map(cellText_); // หมวดและรุ่นที่เก็บไว้กับใบจอง
     const statusIdx = headers.indexOf("Status"), channelIdx = headers.indexOf("Channel");
     const saleIdx = PRODUCT_SALE_COLS_.map(c => headers.indexOf(c)), saleOk = row => { const p = {}; PRODUCT_SALE_COLS_.forEach((c, k) => { p[c] = saleIdx[k] === -1 ? '' : row[saleIdx[k]]; }); return productSaleState_(p) === 'live'; };
     const isOpenRow = row => (statusIdx === -1 || cellText_(row[statusIdx]) === 'เปิด') && saleOk(row); // เหมือนหน้าร้าน: ต้องเป็น "เปิด" เท่านั้น
     const priceChanges = [];
     
-    // ตรวจสอบว่าชีต Orders มีคอลัมน์ Receipt No / Deposit / Pre Order No / Pickup Date / Campaign แล้วหรือยัง — ถ้ายังให้เพิ่มต่อท้ายอัตโนมัติ
-    let orderHeaders = orderSheet.getRange(1, 1, 1, orderSheet.getLastColumn()).getValues()[0].map(h => h.toString().trim());
-    ["Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign"].forEach(col => {
-      if (orderHeaders.indexOf(col) === -1) {
-        orderSheet.getRange(1, orderHeaders.length + 1).setValue(col);
-        orderHeaders.push(col);
-      }
-    });
-    // orderRows.push() ด้านล่างเขียนเป็น array ตำแหน่งตรงตัว 26 ช่อง (ไม่ได้ map ด้วยชื่อ header) — ถ้าคอลัมน์ในชีตจริงสลับตำแหน่งไปจาก
+    const orderHeaders = ensureOrderCols_(orderSheet, prodSheet);
+    // orderRows.push() ด้านล่างเขียนเป็น array ตำแหน่งตรงตัว (ไม่ได้ map ด้วยชื่อ header) — ถ้าคอลัมน์ในชีตจริงสลับตำแหน่งไปจาก
     // ORDERS_HEADERS_ (เช่น มีคนแทรก/ย้ายคอลัมน์ตรงๆ ใน Sheets UI) ข้อมูลจะเขียนผิดคอลัมน์แบบเงียบๆ — เช็คก่อนเขียนดีกว่าให้ข้อมูลเพี้ยนไม่รู้ตัว
     for (let i = 0; i < ORDERS_HEADERS_.length; i++) {
       if (orderHeaders[i] !== ORDERS_HEADERS_[i]) {
@@ -309,59 +327,39 @@ function checkoutLocked_(payload, secureUser, ss, after) {
         fEmail, fIdCard, fCodeHand,
         item.SKU, itemName, qty, itemPrice,
         fPromo, fResStatus, fBkStaff, fBkPhone,
-        fInterests, fRemark, rowTotal, "Pending", fReceiptNo, fDeposit, fReqId, fPreOrderNo, fPickupDate, activeCampaign
+        fInterests, fRemark, rowTotal, "Pending", fReceiptNo, fDeposit, fReqId, fPreOrderNo, fPickupDate, activeCampaign, ...kindOf(mainProductRow)
       ]);
       
       isFirstRow = false; 
 
-      // Product Group ของสินค้าหมวดของแถมตามชื่อ (ค่าในช่องของแถมของ GiftMappings ใช้ Product Group ได้ — ดู giftInList)
-      const giftGroupOf = (nameLower) => {
-        if (groupIdx === -1) return '';
-        for (let i = 1; i < prodData.length; i++) {
-          const cat = catIdx > -1 ? (prodData[i][catIdx] || '').toString() : '';
-          if (cat.indexOf('ของแถม') !== -1 && (prodData[i][nameIdx] || '').toString().trim().toLowerCase() === nameLower) return (prodData[i][groupIdx] || '').toString().trim().toLowerCase();
-        }
-        return '';
-      };
-      // ค่าในรายการตรงกับของแถม: * หรือ เป็นส่วนหนึ่งของชื่อ หรือ = Product Group ทั้งคำ — กฎเดียวกับ pos.giftMatch ฝั่ง client
-      const giftInList = (list, nameLower) => {
-        if (list.includes('*')) return true;
-        if (list.some(v => v !== '*' && nameLower.includes(v))) return true;
+      // แถวของแถมชื่อนี้ในหน้าสินค้า: ชื่อเดียวกันมีได้หลายรหัส (คนละล็อต) ต้องดูทุกแถว ไม่ใช่แค่แถวแรก (2026-12-28)
+      // นับเฉพาะสินค้าหมวด "ของแถม..." — ไม่งั้น payload ที่ปลอมชื่อของแถมเป็นสินค้าราคาเต็มที่ชื่อมี keyword ปนอยู่ (เช่น "เคส") จะได้สินค้านั้นไปฟรี
+      const giftRowsOf = (name) => prodData.map((r, i) => i).filter(i => i > 0 && catIdx > -1 && cellText_(prodData[i][catIdx]).indexOf('ของแถม') !== -1 && cellText_(prodData[i][nameIdx]) === name);
+      // ค่าในรายการ (GiftMappings) ตรงกับของแถมแถวนี้: * หรือ เป็นส่วนหนึ่งของชื่อ หรือ = Product Group ทั้งคำ — กฎเดียวกับ pos.giftMatch ฝั่ง client
+      const giftRowInList = (list, i) => {
+        const nameLower = cellText_(prodData[i][nameIdx]).toLowerCase();
+        if (list.some(v => v === '*' || nameLower.includes(v))) return true;
         // ชื่อกลุ่มที่มีจุลภาคในตัว (เช่น POWERBANK 10,000MAH) ถูกแยกเป็นหลายคำตอนอ่านค่า — เทียบเป็นลำดับคำที่ติดกัน
-        const gt = giftGroupOf(nameLower).split(',').map(v => v.trim()).filter(Boolean);
-        return gt.length > 0 && list.some((_, i) => gt.every((x, j) => list[i + j] === x));
+        const gt = (groupIdx === -1 ? '' : cellText_(prodData[i][groupIdx]).toLowerCase()).split(',').map(v => v.trim()).filter(Boolean);
+        return gt.length > 0 && list.some((_, k) => gt.every((x, j) => list[k + j] === x));
       };
+      const giftInList = (list, name) => giftRowsOf(name).some(i => giftRowInList(list, i));
       const processGift = (giftObj) => {
         if(giftObj && giftObj.name) {
           const giftName = giftObj.name.toString().trim();
-          const giftNameLower = giftName.toLowerCase();
-          const giftAllowed = giftInList(allowedGifts.brand, giftNameLower) || giftInList(allowedGifts.channel, giftNameLower);
-          if (!giftAllowed) throw new Error("Gift is not allowed for this product/channel: " + giftName);
+          const rows = giftRowsOf(giftName).filter(i => giftRowInList(allowedGifts.brand, i) || giftRowInList(allowedGifts.channel, i));
+          if (!rows.length) throw new Error("Gift is not allowed for this product/channel: " + giftName);
           const gQty = Number(giftObj.qty);
           if (!Number.isInteger(gQty) || gQty < 1) throw new Error("จำนวนของแถมไม่ถูกต้อง: " + giftName);
-          let giftSku = "GIFT";
-          let giftHasStock = false;
-          let giftFound = false, giftClosed = false;
-          for(let i=1; i<prodData.length; i++) {
-            if(prodData[i][nameIdx] == giftName) {
-              // giftAllowed ด้านบนเช็คแค่ว่าชื่อ "มี" keyword จาก GiftMappings เป็น substring — ไม่ได้จำกัดว่าต้องเป็นสินค้าหมวดของแถมจริง
-              // ถ้าไม่เช็ค Category ตรงนี้ด้วย payload ที่ปลอม giftObj.name เป็นชื่อสินค้าราคาเต็มที่บังเอิญมี keyword ปนอยู่ (เช่น "เคส")
-              // จะได้สินค้านั้นไปฟรีพร้อมตัดสต๊อกจริง — ต้องเป็นสินค้าหมวด "ของแถม..." เท่านั้นถึงจะนับเป็นของแถมได้
-              const giftRowCat = catIdx > -1 ? (prodData[i][catIdx] || '').toString().trim() : '';
-              if (giftRowCat.indexOf('ของแถม') === -1) continue;
-              if (!isOpenRow(prodData[i])) { giftClosed = true; continue; }
-              giftFound = true;
-              giftSku = prodData[i][skuIdx];
-              let currentStock = parseInt(prodData[i][stockIdx] || 0);
-              if(currentStock >= gQty) {
-                prodData[i][stockIdx] = currentStock - gQty;
-                giftHasStock = true;
-              }
-              break;
-            }
-          }
-          if (!giftFound && giftClosed) throw cartChangedError_("ของแถม " + giftName + " ปิดใช้งานแล้ว กรุณากดแก้ไขของแถมในตะกร้า (ยังไม่มีการบันทึก)");
-          if (!giftFound) throw new Error("Gift product was not found: " + giftName);
+          const open = rows.filter(i => isOpenRow(prodData[i]));
+          if (!open.length) throw cartChangedError_("ของแถม " + giftName + " ปิดใช้งานแล้ว กรุณากดแก้ไขของแถมในตะกร้า (ยังไม่มีการบันทึก)");
+          // รหัสที่พนักงานติ๊กมาก่อน; ไม่ได้ส่งรหัสมา (หน้าที่เปิดค้างไว้) หรือรหัสนั้นของหมด/ปิดไปแล้ว = รหัสอื่นของชื่อเดียวกันที่มีของ
+          // ไม่มีรหัสไหนพอ = ใช้รหัสที่ติ๊ก แล้วขึ้นหมายเหตุรอสต๊อก; รหัสที่ไม่ใช่ของแถมชื่อนี้ไม่มีผล
+          const askedSku = cellText_(giftObj.sku), stockAt = i => parseInt(prodData[i][stockIdx], 10) || 0;
+          const asked = open.filter(i => askedSku && cellText_(prodData[i][skuIdx]) === askedSku), choices = asked.concat(open);
+          const enough = choices.find(i => stockAt(i) >= gQty), giftHasStock = enough !== undefined, giftRow = giftHasStock ? enough : choices[0];
+          const giftSku = prodData[giftRow][skuIdx];
+          if (giftHasStock) prodData[giftRow][stockIdx] = stockAt(giftRow) - gQty;
           // นโยบาย: ของแถมหมดต้องไม่ block การขายมือถือ แต่ InventoryLog ต้องตรงความจริง —
           // ตัดสต๊อกจริงเท่านั้นถึง log ติดลบ ถ้าไม่พอให้ log qty 0 และหมายเหตุที่แถวออเดอร์
           if (giftHasStock) {
@@ -375,14 +373,14 @@ function checkoutLocked_(payload, secureUser, ss, after) {
             "", "", "",
             giftSku, giftName, gQty, 0,
             "", "", "", "",
-            "", (giftHasStock ? "" : "รอสต๊อกของแถม"), 0, "Pending", "", "", "", "", "", activeCampaign
+            "", (giftHasStock ? "" : "รอสต๊อกของแถม"), 0, "Pending", "", "", "", "", "", activeCampaign, ...kindOf(prodData[giftRow])
           ]);
         }
       };
 
       // ของแถมช่องทางเลือกได้ชุดเดียว (ชุดที่ 1/2/3) ต่อสินค้า 1 รายการ — ต้องมีอย่างน้อยหนึ่งชุดที่ครอบคลุมของแถมช่องทางทุกชิ้นที่ส่งมา
       // ของแถมในช่อง brandGifts ต้องอยู่ในรายการ Brand Gifts เท่านั้น ไม่งั้นย้ายของแถมช่องทางอีกชุดมาใส่ช่องนี้เพื่อเลี่ยงกฎได้
-      const giftNamesOf = (arr) => (Array.isArray(arr) ? arr : []).filter(g => g && g.name).map(g => g.name.toString().trim().toLowerCase());
+      const giftNamesOf = (arr) => (Array.isArray(arr) ? arr : []).filter(g => g && g.name).map(g => cellText_(g.name));
       giftNamesOf(item.brandGifts).forEach(n => { if (!giftInList(allowedGifts.brand, n)) throw new Error("Gift is not allowed for this product/channel: " + n); });
       const chGiftNames = giftNamesOf(item.channelGifts);
       if (chGiftNames.length > 0 && chGiftNames.every(n => giftInList(allowedGifts.channel, n)) &&
@@ -473,7 +471,7 @@ function checkoutLocked_(payload, secureUser, ss, after) {
           "", "", "",
           "DISCOUNT", sanitizeSheetText_(dName), 1, -val,
           "", "", "", "",
-          "", "", -val, "Pending", "", "", "", "", "", activeCampaign
+          "", "", -val, "Pending", "", "", "", "", "", activeCampaign, "", ""
         ]);
       });
     }
@@ -1105,12 +1103,13 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
         // ราคาต่อหน่วย = ค่าที่แอดมินพิมพ์ในฟอร์ม; ไม่ส่งมา/เว้นว่าง = ราคาเดิมของแถว หรือราคาปัจจุบันเมื่อเปลี่ยนเป็นสินค้าอื่น
         const oldUnitPrice = priceNumber_(rData[oHeaders.indexOf("Unit Price")]) || 0;
         let unitPrice = oldUnitPrice;
-        delete dataObj["Product Name"]; // ชื่อสินค้ามาจาก SKU เสมอ ไม่ใช่จากฟอร์ม
+        ["Product Name", "Category", "Model"].forEach(k => { delete dataObj[k]; }); // มาจาก SKU เสมอ ไม่ใช่จากฟอร์ม
         if (newSkuVal !== oldSkuVal) {
           const pRow = prodData.find((p, i) => i > 0 && cellText_(p[pSkuIdx]) === newSkuVal);
           if (!pRow) throw new Error("ไม่พบสินค้า SKU สำหรับแก้ไข: " + newSkuVal);
           unitPrice = priceNumber_(pRow[pHeaders.indexOf("Price")]) || 0;
           dataObj["Product Name"] = sanitizeSheetText_(pRow[pNameIdx]);
+          ["Category", "Model"].forEach(k => { dataObj[k] = cellText_(pRow[pHeaders.indexOf(k)]); });
         }
         if (cellText_(dataObj["Unit Price"]) !== '') {
           unitPrice = Number(cellText_(dataObj["Unit Price"]).replace(/,/g, ''));

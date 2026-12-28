@@ -3,6 +3,7 @@
   // สรุปยอดจองรายวัน: แถว = วันที่ (Timestamp) / คอลัมน์ = Model (เดิมมี sub-column ความจุแยกแถวย่อย — owner request 2026-09-19 ตัดออก เหลือคอลัมน์ Model เดียว)
 window.app.bookingSummary = {
     rawOrders: [],
+    round: 'ALL', // รอบจองที่เลือก: ALL = รอบปัจจุบัน, * = ทุกรอบ
     currentCategory: '',
     init: async function() {
       const content = document.getElementById('page-content');
@@ -15,7 +16,7 @@ window.app.bookingSummary = {
         Swal.close();
         if (res && res.status === 'success') {
           this.rawOrders = res.data.orders || [];
-          this.setupCategoryFilter();
+          this.setupFilters();
           this.render();
         } else {
           this.renderLoadError(res ? res.message : 'ไม่สามารถโหลดข้อมูลสรุปยอดจองได้');
@@ -24,21 +25,11 @@ window.app.bookingSummary = {
         Swal.close(); this.renderLoadError(e.message);
       }
     },
-    setupCategoryFilter: function() {
-      const sel = document.getElementById('bsCategoryFilter');
-      if (!sel) return;
-      const products = window.app.globalData.products || [];
-      const seen = {}; const cats = [];
-      products.forEach(p => {
-        const c = (p['Category'] || '').toString().trim();
-        if (c && !seen[c]) { seen[c] = true; cats.push(c); }
-      });
-      // ให้ "โมบาย" ขึ้นก่อนเสมอถ้ามี — ที่เหลือคงลำดับตามที่เจอในชีต Products
-      cats.sort((a, b) => (a === 'โมบาย' ? -1 : b === 'โมบาย' ? 1 : 0));
-      sel.innerHTML = cats.map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
-      this.currentCategory = cats.includes('โมบาย') ? 'โมบาย' : (cats[0] || '');
-      sel.value = this.currentCategory;
+    setupFilters: function() {
+      this.round = window.app.fillRoundSelect('bsRoundWrap', 'bsRound', this.rawOrders, 'ALL', true);
+      this.currentCategory = window.app.fillCategorySelect('bsCategoryFilter', this.rawOrders);
     },
+    onRoundChange: function(val) { this.round = val || 'ALL'; this.render(); },
     onCategoryChange: function() {
       const sel = document.getElementById('bsCategoryFilter');
       this.currentCategory = sel ? sel.value : '';
@@ -167,24 +158,14 @@ window.app.bookingSummary = {
         return;
       }
 
-      // SKU -> {model, variant, category} จากชีต Products (Model คือกลุ่มรุ่นหลัก)
-      // variant คงไว้เป็น '-' เสมอ (เดิมเป็น Capacity แยกแถวย่อยต่อความจุ — owner request 2026-09-19 ให้เหลือคอลัมน์ Model เดียว รวมทุกความจุของรุ่นเดียวกันเป็นแถวเดียว)
-      const products = window.app.globalData.products || [];
-      const skuInfo = {};
-      products.forEach(p => {
-        if (!p.SKU) return;
-        const model = (p['Model'] || '').toString().trim() || (p['Product Name'] || '').toString().trim() || 'ไม่ระบุรุ่น';
-        const cat = (p['Category'] || '').toString().trim() || 'ไม่ระบุหมวดหมู่';
-        skuInfo[p.SKU] = { model: model, variant: '-', category: cat };
-      });
+      const data = window.app.reportData(this.round, this.rawOrders, category);
+      const variant = '-'; // เดิมเป็นความจุ (แถวย่อยต่อความจุ) — owner request 2026-09-19 ให้เหลือคอลัมน์ Model เดียว รวมทุกความจุของรุ่นเดียวกัน
 
       // ห้ามใช้ toISOString() ทำ date key — เป็น UTC ทำให้วันเลื่อนถอยหลัง 1 วันในโซน UTC+7 (กฎข้อ 1 ของโปรเจกต์)
       const toLocalKey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       const formatDisplay = (d) => d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
 
-      // แถว Reservation Status มีแค่แถวแรกของแต่ละ OrderID — ต้อง join กลับด้วย OrderID (เหมือน renderProductQuotaTable)
-      const orderResStatusMap = {};
-      this.rawOrders.forEach(o => { if (o['Reservation Status'] && o['Reservation Status'].toString().trim() !== '') orderResStatusMap[o.OrderID] = o['Reservation Status']; });
+      const statusOf = window.app.orderField(this.rawOrders, 'Reservation Status');
 
       // ตารางที่ 1: dateMatrix[dateKey][model][variant] = qty (กรองเฉพาะหมวดหมู่ที่เลือกจาก dropdown เท่านั้น)
       const dateMatrix = {};
@@ -194,16 +175,8 @@ window.app.bookingSummary = {
       // ตารางที่ 2: resMatrix['T'|'F'][model][variant] = qty (หมวดหมู่เดียวกับตารางที่ 1)
       const resMatrix = { 'T': {}, 'F': {} };
 
-      this.rawOrders.forEach(o => {
-        if (window.app.isOrderCancelled(o)) return;
-        if (o.SKU === 'DISCOUNT') return; // แถวส่วนลดไม่ใช่สินค้า
-        let qty = parseInt((o.Qty || '0').toString().replace(/,/g, ''));
-        if (isNaN(qty) || qty <= 0) return;
-
-        const info = skuInfo[o.SKU] || { model: (o['Product Name'] || '').toString().trim() || 'ไม่ระบุรุ่น', variant: '-', category: 'ไม่ระบุหมวดหมู่' };
-        if (info.category !== category) return; // กรองเฉพาะหมวดหมู่ที่เลือกอยู่
-        const model = info.model, variant = info.variant;
-
+      data.lines.forEach(l => {
+        const o = l.o, qty = l.qty, model = l.model;
         if (!modelVariantTotals[model]) modelVariantTotals[model] = {};
         modelVariantTotals[model][variant] = (modelVariantTotals[model][variant] || 0) + qty;
 
@@ -218,7 +191,7 @@ window.app.bookingSummary = {
           }
         }
 
-        const rStatus = (o['Reservation Status'] || orderResStatusMap[o.OrderID] || '').toString();
+        const rStatus = statusOf(o);
         let sKey = null;
         if (rStatus.includes('จอง T')) sKey = 'T';
         else if (rStatus.includes('จอง F')) sKey = 'F';
@@ -232,7 +205,7 @@ window.app.bookingSummary = {
       const hasResData = Object.keys(resMatrix['T']).length > 0 || Object.keys(resMatrix['F']).length > 0;
 
       if (dateKeys.length === 0 && !hasResData) {
-        wrap.innerHTML = window.app.emptyState({ icon: 'fa-calendar-times', title: 'ยังไม่มีข้อมูลยอดจอง (หมวดหมู่ ' + category + ')', subtitle: 'เมื่อมีการคีย์ออเดอร์แรก ข้อมูลสรุปจะแสดงที่นี่' });
+        wrap.innerHTML = data.past ? window.app.reportEmpty(category) : window.app.emptyState({ icon: 'fa-calendar-times', title: 'ยังไม่มีข้อมูลยอดจอง (หมวดหมู่ ' + category + ')', subtitle: 'เมื่อมีการคีย์ออเดอร์แรก ข้อมูลสรุปจะแสดงที่นี่' });
         return;
       }
 
@@ -336,7 +309,9 @@ window.app.bookingSummary = {
   // สรุปยอดตามรุ่น/แอเรีย/ช่องทางขาย: 3 ตาราง กรองด้วยหมวดหมู่สินค้า (ค่าเริ่มต้น "โมบาย")
 window.app.salesSummary = {
     rawOrders: [],
+    round: 'ALL', // รอบจองที่เลือก: ALL = รอบปัจจุบัน, * = ทุกรอบ
     rawTarget: [],
+    rounds: [], // แถวเต็มของรอบที่จบแล้ว (มีเป้าที่เก็บไว้)
     currentCategory: '',
     init: async function() {
       const content = document.getElementById('page-content');
@@ -346,15 +321,17 @@ window.app.salesSummary = {
       window.app.showLoading('กำลังโหลดข้อมูลสรุปยอด...');
       try {
         // ดึงชีต Target คู่กันไว้จำกัดรายชื่อแอเรียในตาราง "ยอดจองตามแอเรีย × รุ่น" (owner request 2026-07-24)
-        const [res, resTarget] = await Promise.all([
+        const [res, resTarget, rounds] = await Promise.all([
           window.app.api('GET_ADVANCED_DASHBOARD', {}),
-          window.app.api('GET_TABLE', { tableName: 'Target' })
+          window.app.api('GET_TABLE', { tableName: 'Target' }),
+          window.app.loadPastRounds()
         ]);
+        this.rounds = rounds;
         Swal.close();
         if (res && res.status === 'success') {
           this.rawOrders = res.data.orders || [];
           this.rawTarget = (resTarget && resTarget.status === 'success') ? (resTarget.data || []) : [];
-          this.setupCategoryFilter();
+          this.setupFilters();
           this.render();
         } else {
           this.renderLoadError(res ? res.message : 'ไม่สามารถโหลดข้อมูลได้');
@@ -375,21 +352,11 @@ window.app.salesSummary = {
         onclick: 'window.app.salesSummary.init()'
       });
     },
-    setupCategoryFilter: function() {
-      const sel = document.getElementById('massCategoryFilter');
-      if (!sel) return;
-      const products = window.app.globalData.products || [];
-      const seen = {}; const cats = [];
-      products.forEach(p => {
-        const c = (p['Category'] || '').toString().trim();
-        if (c && !seen[c]) { seen[c] = true; cats.push(c); }
-      });
-      // ให้ "โมบาย" ขึ้นก่อนเสมอถ้ามี — ที่เหลือคงลำดับตามที่เจอในชีต Products
-      cats.sort((a, b) => (a === 'โมบาย' ? -1 : b === 'โมบาย' ? 1 : 0));
-      sel.innerHTML = cats.map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
-      this.currentCategory = cats.includes('โมบาย') ? 'โมบาย' : (cats[0] || '');
-      sel.value = this.currentCategory;
+    setupFilters: function() {
+      this.round = window.app.fillRoundSelect('massRoundWrap', 'massRound', this.rawOrders, 'ALL', true);
+      this.currentCategory = window.app.fillCategorySelect('massCategoryFilter', this.rawOrders);
     },
+    onRoundChange: function(val) { this.round = val || 'ALL'; this.render(); },
     onCategoryChange: function() {
       const sel = document.getElementById('massCategoryFilter');
       this.currentCategory = sel ? sel.value : '';
@@ -459,27 +426,11 @@ window.app.salesSummary = {
         return;
       }
 
-      const products = (window.app.globalData.products || []).filter(p => (p['Category'] || '').toString().trim() === category);
-      if (products.length === 0) {
-        wrap.innerHTML = window.app.emptyState({ icon: 'fa-boxes-stacked', title: 'ไม่มีสินค้าในหมวดหมู่นี้', subtitle: '' });
-        return;
-      }
-
-      // SKU -> {modelCap, productName} — modelCap = Model อย่างเดียว (เดิมรวม Capacity ต่อท้ายด้วย — owner request 2026-09-19 ให้เหลือคอลัมน์ Model เดียว), productName = ชื่อเต็มต่อ SKU (รวมสี/ความจุตามที่บันทึกในชีต ตารางแยกต่างหากด้านล่างไม่แตะ)
-      const skuInfo = {};
-      const modelCapRowsSeen = {};
-      const modelCapRows = []; // [{key,label}] ตามลำดับที่เจอในชีต Products
-      const productNameRows = []; // [{key,label}] ใช้ SKU เป็น key กันชื่อซ้ำข้ามสี/ตัวเลือกที่ไม่ตั้งใจ
-
-      products.forEach(p => {
-        if (!p.SKU) return;
-        const model = (p['Model'] || '').toString().trim() || (p['Product Name'] || '').toString().trim() || 'ไม่ระบุรุ่น';
-        const modelCap = model;
-        const pName = (p['Product Name'] || '').toString().trim() || modelCap;
-        skuInfo[p.SKU] = { modelCap: modelCap, productName: pName };
-        if (!modelCapRowsSeen[modelCap]) { modelCapRowsSeen[modelCap] = true; modelCapRows.push({ key: modelCap, label: modelCap }); }
-        productNameRows.push({ key: p.SKU, label: pName });
-      });
+      const data = window.app.reportData(this.round, this.rawOrders, category);
+      if (data.items.length === 0) { wrap.innerHTML = window.app.reportEmpty(category); return; }
+      // รายการไม่ซ้ำตามลำดับในชีต Products (รอบเก่า = ตามลำดับที่จอง)
+      const uniq = (key, label) => { const seen = {}; return data.items.filter(i => !seen['_' + i[key]] && (seen['_' + i[key]] = true)).map(i => ({ key: i[key], label: i[label] })); };
+      const modelRows = uniq('model', 'model'), productNameRows = uniq('sku', 'name'); // สินค้าใช้ SKU เป็น key กันชื่อซ้ำข้ามสี/ตัวเลือกที่ไม่ตั้งใจ
 
       // คอลัมน์ Channel — ใช้ลำดับจากชีต Channels ถ้ามี ไม่งั้น fallback เป็นค่าที่เจอจริงในออเดอร์
       // normChannelMap: ชื่อช่องทาง (ตัดช่องว่าง+lowercase) -> ชื่อมาตรฐาน — กันไม่ให้ช่องทางเดียวกันที่พิมพ์เว้นวรรค/ตัวพิมพ์เล็กใหญ่ต่างกันกลายเป็นคนละคอลัมน์ (1 ช่องทาง = 1 หัวคอลัมน์เท่านั้น)
@@ -514,7 +465,7 @@ window.app.salesSummary = {
 
       // รายชื่อแอเรียที่จะแสดงในตาราง "ยอดจองตามแอเรีย × รุ่น" — จำกัด+เรียงตามรายชื่อในชีต Target คอลัมน์แรกเท่านั้น (owner request 2026-07-24)
       // ข้ามแถว ALL/ALL BRANCHES เพราะเป็นยอดรวมทุกสาขา ไม่ใช่ชื่อแอเรียจริง (ปฏิบัติแบบเดียวกับ target module)
-      const targetRows = this.rawTarget || [];
+      const targetRows = window.app.keptTargets(this.rounds, window.app.reportScope(this.round, this.rawOrders)) || this.rawTarget || []; // รอบเก่า = รายชื่อที่เก็บไว้ตอนปิดรอบ
       const targetAreaRows = [];
       if (targetRows.length > 0) {
         const targetKeys = Object.keys(targetRows[0]).filter(k => k !== '_rowIndex');
@@ -530,37 +481,31 @@ window.app.salesSummary = {
         });
       }
 
-      // สะสมยอด: matrix1[modelCap][channel] / matrix2[area][modelCap] / matrix3[SKU][channel]
+      // สะสมยอด: matrix1[รุ่น][channel] / matrix2[area][รุ่น] / matrix3[SKU][channel]
       const matrix1 = {}, matrix2 = {}, matrix3 = {};
       const UNMAPPED_AREA = 'ไม่ระบุแอเรีย';
 
-      this.rawOrders.forEach(o => {
-        if (window.app.isOrderCancelled(o)) return;
-        if (o.SKU === 'DISCOUNT') return; // แถวส่วนลดไม่ใช่สินค้า
-        let qty = parseInt((o.Qty || '0').toString().replace(/,/g, ''));
-        if (isNaN(qty) || qty <= 0) return;
-        const info = skuInfo[o.SKU];
-        if (!info) return; // สินค้าไม่ได้อยู่ในหมวดหมู่ที่กำลังกรอง — ข้าม
-
+      data.lines.forEach(l => {
+        const o = l.o, qty = l.qty;
         const channel = resolveChannel(o.Channel);
         const branchCode = (o['Branch Code'] || '').toString().trim().toUpperCase();
         const area = branchAreaMap[branchCode] || UNMAPPED_AREA;
 
-        if (!matrix1[info.modelCap]) matrix1[info.modelCap] = {};
-        matrix1[info.modelCap][channel] = (matrix1[info.modelCap][channel] || 0) + qty;
+        if (!matrix1[l.model]) matrix1[l.model] = {};
+        matrix1[l.model][channel] = (matrix1[l.model][channel] || 0) + qty;
 
         if (!matrix2[area]) matrix2[area] = {};
-        matrix2[area][info.modelCap] = (matrix2[area][info.modelCap] || 0) + qty;
+        matrix2[area][l.model] = (matrix2[area][l.model] || 0) + qty;
 
-        if (!matrix3[o.SKU]) matrix3[o.SKU] = {};
-        matrix3[o.SKU][channel] = (matrix3[o.SKU][channel] || 0) + qty;
+        if (!matrix3[l.sku]) matrix3[l.sku] = {};
+        matrix3[l.sku][channel] = (matrix3[l.sku][channel] || 0) + qty;
       });
 
       let html = '';
-      html += this.buildFlatPivotTable('ยอดจองตามรุ่น × ช่องทางขาย', channelColumns, matrix1, modelCapRows, 'Model');
+      html += this.buildFlatPivotTable('ยอดจองตามรุ่น × ช่องทางขาย', channelColumns, matrix1, modelRows, 'Model');
       html += this.buildFlatPivotTable('ยอดจองตามสินค้า (รวมสี) × ช่องทางขาย', channelColumns, matrix3, productNameRows, 'Product Name');
       if (targetAreaRows.length > 0) {
-        html += this.buildFlatPivotTable('ยอดจองตามแอเรีย × รุ่น', modelCapRows, matrix2, targetAreaRows, 'แอเรีย');
+        html += this.buildFlatPivotTable('ยอดจองตามแอเรีย × รุ่น', modelRows, matrix2, targetAreaRows, 'แอเรีย');
       } else {
         html += '<div class="chart-card mb-6">' + window.app.emptyState({
           icon: 'fa-list-check',
@@ -577,6 +522,7 @@ window.app.salesSummary = {
   // สรุปยอดจองตามสาขา × รุ่น แยกสถานะ จอง T / จอง F / ผลรวม (owner request 2026-07-24) — 3 ตารางแยกสถานะ (แบบเดียวกับ 3 ตารางของ salesSummary)
 window.app.branchBookingSummary = {
     rawOrders: [],
+    round: 'ALL', // รอบจองที่เลือก: ALL = รอบปัจจุบัน, * = ทุกรอบ
     currentCategory: '',
     currentArea: '',
     currentBranchQuery: '',
@@ -591,7 +537,7 @@ window.app.branchBookingSummary = {
         Swal.close();
         if (res && res.status === 'success') {
           this.rawOrders = res.data.orders || [];
-          this.setupCategoryFilter();
+          this.setupFilters();
           this.setupBranchAreaFilters();
           this.render();
         } else {
@@ -612,20 +558,11 @@ window.app.branchBookingSummary = {
         onclick: 'window.app.branchBookingSummary.init()'
       });
     },
-    setupCategoryFilter: function() {
-      const sel = document.getElementById('bbCategoryFilter');
-      if (!sel) return;
-      const products = window.app.globalData.products || [];
-      const seen = {}; const cats = [];
-      products.forEach(p => {
-        const c = (p['Category'] || '').toString().trim();
-        if (c && !seen[c]) { seen[c] = true; cats.push(c); }
-      });
-      cats.sort((a, b) => (a === 'โมบาย' ? -1 : b === 'โมบาย' ? 1 : 0));
-      sel.innerHTML = cats.map(c => '<option value="' + window.app.esc(c) + '">' + window.app.esc(c) + '</option>').join('');
-      this.currentCategory = cats.includes('โมบาย') ? 'โมบาย' : (cats[0] || '');
-      sel.value = this.currentCategory;
+    setupFilters: function() {
+      this.round = window.app.fillRoundSelect('bbRoundWrap', 'bbRound', this.rawOrders, 'ALL', true);
+      this.currentCategory = window.app.fillCategorySelect('bbCategoryFilter', this.rawOrders);
     },
+    onRoundChange: function(val) { this.round = val || 'ALL'; this.render(); },
     onCategoryChange: function() {
       const sel = document.getElementById('bbCategoryFilter');
       this.currentCategory = sel ? sel.value : '';
@@ -733,23 +670,11 @@ window.app.branchBookingSummary = {
         return;
       }
 
-      const products = (window.app.globalData.products || []).filter(p => (p['Category'] || '').toString().trim() === category);
-      if (products.length === 0) {
-        wrap.innerHTML = window.app.emptyState({ icon: 'fa-boxes-stacked', title: 'ไม่มีสินค้าในหมวดหมู่นี้', subtitle: '' });
-        return;
-      }
-
-      // SKU -> modelCap (Model อย่างเดียว, ไม่รวมสี — เดิมรวม Capacity ต่อท้ายด้วย, owner request 2026-09-19 ให้เหลือคอลัมน์ Model เดียว) — ใช้เป็นคอลัมน์
-      const skuInfo = {};
-      const modelCapRowsSeen = {};
-      const modelCapRows = [];
-      products.forEach(p => {
-        if (!p.SKU) return;
-        const model = (p['Model'] || '').toString().trim() || (p['Product Name'] || '').toString().trim() || 'ไม่ระบุรุ่น';
-        const modelCap = model;
-        skuInfo[p.SKU] = modelCap;
-        if (!modelCapRowsSeen[modelCap]) { modelCapRowsSeen[modelCap] = true; modelCapRows.push({ key: modelCap, label: modelCap }); }
-      });
+      const data = window.app.reportData(this.round, this.rawOrders, category);
+      if (data.items.length === 0) { wrap.innerHTML = window.app.reportEmpty(category); return; }
+      // รายการไม่ซ้ำตามลำดับในชีต Products (รอบเก่า = ตามลำดับที่จอง)
+      const uniq = (key, label) => { const seen = {}; return data.items.filter(i => !seen['_' + i[key]] && (seen['_' + i[key]] = true)).map(i => ({ key: i[key], label: i[label] })); };
+      const modelRows = uniq('model', 'model');
 
       // แถวสาขา — ใช้ทุกสาขาจากชีต Branches (แสดงแม้ยอดจอง 0) เรียงตามลำดับที่บันทึกในชีต — key = Branch Code (join key), label = Branch Name
       // กรองด้วย Area/สาขา ที่พิมพ์ค้นหา (owner request 2026-07-24) — substring แบบไม่สนตัวพิมพ์เล็กใหญ่, เลือกได้อิสระ ใช้เงื่อนไข AND ร่วมกัน
@@ -776,9 +701,7 @@ window.app.branchBookingSummary = {
         branchRows.push(row);
       });
 
-      // แถว Reservation Status มีแค่แถวแรกของแต่ละ OrderID — ต้อง join กลับด้วย OrderID (เหมือน bookingSummary)
-      const orderResStatusMap = {};
-      this.rawOrders.forEach(o => { if (o['Reservation Status'] && o['Reservation Status'].toString().trim() !== '') orderResStatusMap[o.OrderID] = o['Reservation Status']; });
+      const statusOf = window.app.orderField(this.rawOrders, 'Reservation Status');
 
       const UNKNOWN_BRANCH = 'ไม่ระบุสาขา';
       let hasUnknownBranch = false;
@@ -786,29 +709,23 @@ window.app.branchBookingSummary = {
       // matrixT/matrixF: กรองเฉพาะแถวที่ Reservation Status เป็นจอง T / จอง F ตามลำดับ, matrixAll: ทุกแถวไม่สนสถานะ (ผลรวมทั้งหมด)
       const matrixT = {}, matrixF = {}, matrixAll = {};
 
-      this.rawOrders.forEach(o => {
-        if (window.app.isOrderCancelled(o)) return;
-        if (o.SKU === 'DISCOUNT') return; // แถวส่วนลดไม่ใช่สินค้า
-        let qty = parseInt((o.Qty || '0').toString().replace(/,/g, ''));
-        if (isNaN(qty) || qty <= 0) return;
-        const modelCap = skuInfo[o.SKU];
-        if (!modelCap) return; // สินค้าไม่ได้อยู่ในหมวดหมู่ที่กำลังกรอง — ข้าม
-
+      data.lines.forEach(l => {
+        const o = l.o, qty = l.qty, model = l.model;
         const branchCodeRaw = (o['Branch Code'] || '').toString().trim();
         const bRow = branchByUpperCode[branchCodeRaw.toUpperCase()];
         const branchKey = bRow ? bRow.key : UNKNOWN_BRANCH;
         if (!bRow) hasUnknownBranch = true;
 
         if (!matrixAll[branchKey]) matrixAll[branchKey] = {};
-        matrixAll[branchKey][modelCap] = (matrixAll[branchKey][modelCap] || 0) + qty;
+        matrixAll[branchKey][model] = (matrixAll[branchKey][model] || 0) + qty;
 
-        const rStatus = (o['Reservation Status'] || orderResStatusMap[o.OrderID] || '').toString();
+        const rStatus = statusOf(o);
         if (rStatus.includes('จอง T')) {
           if (!matrixT[branchKey]) matrixT[branchKey] = {};
-          matrixT[branchKey][modelCap] = (matrixT[branchKey][modelCap] || 0) + qty;
+          matrixT[branchKey][model] = (matrixT[branchKey][model] || 0) + qty;
         } else if (rStatus.includes('จอง F')) {
           if (!matrixF[branchKey]) matrixF[branchKey] = {};
-          matrixF[branchKey][modelCap] = (matrixF[branchKey][modelCap] || 0) + qty;
+          matrixF[branchKey][model] = (matrixF[branchKey][model] || 0) + qty;
         }
       });
 
@@ -821,19 +738,20 @@ window.app.branchBookingSummary = {
       }
 
       let html = '';
-      html += this.buildFlatPivotTable('ยอดจองตามสาขา × รุ่น (จอง T)', modelCapRows, matrixT, branchRows, 'สาขา');
-      html += this.buildFlatPivotTable('ยอดจองตามสาขา × รุ่น (จอง F)', modelCapRows, matrixF, branchRows, 'สาขา');
-      html += this.buildFlatPivotTable('ยอดจองตามสาขา × รุ่น (ผลรวมทั้งหมด)', modelCapRows, matrixAll, branchRows, 'สาขา');
+      html += this.buildFlatPivotTable('ยอดจองตามสาขา × รุ่น (จอง T)', modelRows, matrixT, branchRows, 'สาขา');
+      html += this.buildFlatPivotTable('ยอดจองตามสาขา × รุ่น (จอง F)', modelRows, matrixF, branchRows, 'สาขา');
+      html += this.buildFlatPivotTable('ยอดจองตามสาขา × รุ่น (ผลรวมทั้งหมด)', modelRows, matrixAll, branchRows, 'สาขา');
 
       wrap.innerHTML = html;
       wrap.querySelectorAll('.chart-card').forEach(c => window.app.tableExportButtons(c));
     }
   };
 
-  // สรุปข้อมูลจองทั้งหมด: ย้ายมาจากหน้า Dashboard (owner request) — ใช้ rawOrders (ยอดรวมทั้งหมด) ไม่มีตัวกรองวันที่/สาขา
-  // เพราะ "โควต้า"/"คงเหลือ" เป็นค่าสต๊อกปัจจุบัน ไม่มีมิติเวลา — หนึ่งการ์ด/ตาราง ต่อหมวดหมู่ (Category)
+  // สรุปข้อมูลจองทั้งหมด: ย้ายมาจากหน้า Dashboard (owner request) — หนึ่งการ์ด/ตาราง ต่อหมวดหมู่ (Category)
+  // "โควต้า"/"คงเหลือ" คิดจากสต๊อกของวันนี้ ดูรอบเก่าจึงไม่แสดงสองช่องนี้
 window.app.allBookingSummary = {
     rawOrders: [],
+    round: 'ALL', // รอบจองที่เลือก: ALL = รอบปัจจุบัน, * = ทุกรอบ
     init: async function() {
       const content = document.getElementById('page-content');
       const tmpl = document.getElementById('tmpl-allbookingsummary');
@@ -845,6 +763,7 @@ window.app.allBookingSummary = {
         Swal.close();
         if (res && res.status === 'success') {
           this.rawOrders = res.data.orders || [];
+          this.round = window.app.fillRoundSelect('abRoundWrap', 'abRound', this.rawOrders, 'ALL', true);
           this.render();
         } else {
           this.renderLoadError(res ? res.message : 'ไม่สามารถโหลดข้อมูลได้');
@@ -865,45 +784,29 @@ window.app.allBookingSummary = {
         onclick: 'window.app.allBookingSummary.init()'
       });
     },
-    // Orders ไม่มีคอลัมน์ Category ของตัวเอง จึงต้อง join ผ่าน SKU กับ Products sheet เพื่อรู้ว่าแต่ละแถวออเดอร์อยู่หมวดไหน
+    onRoundChange: function(val) { this.round = val || 'ALL'; this.render(); },
     render: function() {
       // กัน async race: element อาจถูกเปลี่ยนหน้าไปแล้วระหว่างรอข้อมูล
       const container = document.getElementById('allBookingSummaryTablesContainer');
       if (!container) return;
 
-      const products = window.app.globalData.products || [];
-      const skuCategory = {};
+      const data = window.app.reportData(this.round, this.rawOrders), statusOf = window.app.orderField(this.rawOrders, 'Reservation Status');
       const catData = {}; // Category -> { productName: {stock,t,f} }
-      products.forEach(p => {
-        const name = (p['Product Name'] || '').toString().trim(); if (!name) return;
-        const cat = (p['Category'] || '').toString().trim() || 'ไม่ระบุหมวดหมู่';
-        if (p.SKU) skuCategory[p.SKU] = cat;
-        let stock = parseFloat((p.Stock || '0').toString().replace(/,/g, '')); if (isNaN(stock)) stock = 0;
-        if (!catData[cat]) catData[cat] = {};
-        if (!catData[cat][name]) catData[cat][name] = { stock: 0, t: 0, f: 0 };
-        catData[cat][name].stock += stock;
-      });
-      const orderResStatusMap = {};
-      this.rawOrders.forEach(o => { if (o['Reservation Status'] && o['Reservation Status'].trim() !== '') { orderResStatusMap[o.OrderID] = o['Reservation Status']; } });
-      this.rawOrders.forEach(o => {
-        if (window.app.isOrderCancelled(o)) return;
-        if (o.SKU === 'DISCOUNT') return; // แถวส่วนลดไม่ใช่สินค้า — Product Name ของมันคือชื่อโปรโมชั่น
-        const name = (o['Product Name'] || '').toString().trim();
-        if (!name) return;
-        const cat = skuCategory[o.SKU] || 'ไม่ระบุหมวดหมู่';
-        if (!catData[cat]) catData[cat] = {};
-        if (!catData[cat][name]) catData[cat][name] = { stock: 0, t: 0, f: 0 };
-        let qty = parseInt(String(o.Qty || 0).replace(/,/g,''), 10); if (isNaN(qty)) qty = 0;
-        const rStatus = o['Reservation Status'] || orderResStatusMap[o.OrderID] || '';
-        if (rStatus.includes('จอง T')) catData[cat][name].t += qty;
-        else if (rStatus.includes('จอง F')) catData[cat][name].f += qty;
+      const cell = l => { const c = catData[l.category] || (catData[l.category] = {}); return c[l.name] || (c[l.name] = { stock: 0, t: 0, f: 0 }); };
+      data.items.forEach(l => { if (l.name && !l.qty) cell(l).stock += parseFloat(String(l.o.Stock || '0').replace(/,/g, '')) || 0; });
+      data.lines.forEach(l => {
+        if (!l.name) return;
+        const c = cell(l), rStatus = statusOf(l.o);
+        if (rStatus.includes('จอง T')) c.t += l.qty;
+        else if (rStatus.includes('จอง F')) c.f += l.qty;
       });
       const sumCat = cat => Object.values(catData[cat]).reduce((s, c) => s + c.t + c.f, 0);
       // ลำดับหมวดตายตัวตามที่เจ้าของกำหนด (2026-07-11) — หมวดนอกลิสต์ต่อท้าย เรียงตามยอดจองรวมเหมือนเดิม
       const catOrder = ['โมบาย', 'แท็บเล็ต', 'อุปกรณ์เสริม', 'สมาร์ทวอทช์', 'หูฟัง', 'ของแถมแบรนด์', 'ของแถมช่องทาง'];
       const catRank = cat => { const i = catOrder.indexOf(cat); return i === -1 ? catOrder.length : i; };
       const catNames = Object.keys(catData).sort((a, b) => (catRank(a) - catRank(b)) || (sumCat(b) - sumCat(a)));
-      if (catNames.length === 0) { container.innerHTML = window.app.emptyState({ icon: 'fa-boxes-stacked', title: 'ไม่มีข้อมูลสินค้า', subtitle: '' }); return; }
+      if (catNames.length === 0) { container.innerHTML = data.past ? window.app.reportEmpty() : window.app.emptyState({ icon: 'fa-boxes-stacked', title: 'ไม่มีข้อมูลสินค้า', subtitle: '' }); return; }
+      const stockCols = !data.past, th = (label, side) => '<th class="py-2.5 px-4 text-' + side + ' text-[11px] font-bold text-black uppercase tracking-wider">' + label + '</th>';
 
       let html = '';
       catNames.forEach(cat => {
@@ -915,9 +818,9 @@ window.app.allBookingSummary = {
           sumStock += c.stock; sumT += c.t; sumF += c.f;
           rows += '<tr class="hover:bg-slate-50 transition-colors">'
             + '<td class="py-3 px-4 text-slate-700 font-medium">' + window.app.esc(name) + '</td>'
-            + '<td class="py-3 px-4 text-right text-slate-600">' + quota.toLocaleString() + '</td>'
+            + (stockCols ? '<td class="py-3 px-4 text-right text-slate-600">' + quota.toLocaleString() + '</td>' : '')
             + '<td class="py-3 px-4 text-right text-indigo-600 font-black">' + total.toLocaleString() + '</td>'
-            + '<td class="py-3 px-4 text-right text-emerald-600 font-bold">' + c.stock.toLocaleString() + '</td>'
+            + (stockCols ? '<td class="py-3 px-4 text-right text-emerald-600 font-bold">' + c.stock.toLocaleString() + '</td>' : '')
             + '<td class="py-3 px-4 text-right text-amber-600 font-bold">' + c.t.toLocaleString() + '</td>'
             + '<td class="py-3 px-4 text-right text-blue-600 font-bold">' + c.f.toLocaleString() + '</td>'
             + '</tr>';
@@ -925,9 +828,9 @@ window.app.allBookingSummary = {
         const sumTotal = sumT + sumF; const sumQuota = sumStock + sumTotal;
         rows += '<tr class="bg-slate-50 font-black border-t-2 border-slate-200">'
           + '<td class="py-3 px-4 text-slate-800">รวม ' + window.app.esc(cat) + '</td>'
-          + '<td class="py-3 px-4 text-right text-slate-800">' + sumQuota.toLocaleString() + '</td>'
+          + (stockCols ? '<td class="py-3 px-4 text-right text-slate-800">' + sumQuota.toLocaleString() + '</td>' : '')
           + '<td class="py-3 px-4 text-right text-indigo-700">' + sumTotal.toLocaleString() + '</td>'
-          + '<td class="py-3 px-4 text-right text-emerald-700">' + sumStock.toLocaleString() + '</td>'
+          + (stockCols ? '<td class="py-3 px-4 text-right text-emerald-700">' + sumStock.toLocaleString() + '</td>' : '')
           + '<td class="py-3 px-4 text-right text-amber-700">' + sumT.toLocaleString() + '</td>'
           + '<td class="py-3 px-4 text-right text-blue-700">' + sumF.toLocaleString() + '</td>'
           + '</tr>';
@@ -939,12 +842,7 @@ window.app.allBookingSummary = {
           + '<div class="tbleed-body overflow-x-auto custom-scrollbar max-h-[400px]">'
           + '<table class="w-full text-sm text-left whitespace-nowrap">'
           + '<thead class="sticky top-0 z-10"><tr class="bg-indigo-50/95 backdrop-blur-sm border-b border-indigo-100">'
-          + '<th class="py-2.5 px-4 text-left text-[11px] font-bold text-black uppercase tracking-wider">สินค้า</th>'
-          + '<th class="py-2.5 px-4 text-right text-[11px] font-bold text-black uppercase tracking-wider">จำนวนโควต้า</th>'
-          + '<th class="py-2.5 px-4 text-right text-[11px] font-bold text-black uppercase tracking-wider">ยอดจองรวม</th>'
-          + '<th class="py-2.5 px-4 text-right text-[11px] font-bold text-black uppercase tracking-wider">คงเหลือ</th>'
-          + '<th class="py-2.5 px-4 text-right text-[11px] font-bold text-black uppercase tracking-wider">ยอดจอง T</th>'
-          + '<th class="py-2.5 px-4 text-right text-[11px] font-bold text-black uppercase tracking-wider">ยอดจอง F</th>'
+          + th('สินค้า', 'left') + (stockCols ? th('จำนวนโควต้า', 'right') : '') + th('ยอดจองรวม', 'right') + (stockCols ? th('คงเหลือ', 'right') : '') + th('ยอดจอง T', 'right') + th('ยอดจอง F', 'right')
           + '</tr></thead>'
           + '<tbody class="divide-y divide-slate-100">' + rows + '</tbody>'
           + '</table></div></div>';

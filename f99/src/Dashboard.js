@@ -24,7 +24,14 @@ function getAllInitialData_(ss, isAdmin, secureUser) {
     const specLock = LockService.getScriptLock();
     let gotSpecLock = false;
     try { gotSpecLock = specLock.tryLock(3000); } catch (e) { gotSpecLock = false; }
-    if (gotSpecLock) { try { ensureProductSpecColumns_(ss); } finally { specLock.releaseLock(); } }
+    if (gotSpecLock) {
+      try {
+        ensureProductSpecColumns_(ss);
+        // ก่อนแอดมินจะลบสินค้าได้ ใบจองเก่าต้องเก็บหมวดกับรุ่นไว้แล้ว; เติมไม่ได้ต้องไม่ทำให้หน้าเว็บโหลดไม่ขึ้น
+        const os = ss.getSheetByName('Orders'), ps = ss.getSheetByName('Products');
+        if (os && ps) { try { ensureOrderCols_(os, ps); } catch (e) { console.warn('เพิ่มคอลัมน์ Orders ไม่สำเร็จ: ' + e); } }
+      } finally { specLock.releaseLock(); }
+    }
   }
 
   let heroBanners = [];

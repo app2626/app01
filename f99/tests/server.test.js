@@ -2016,5 +2016,89 @@ t('booking numbers: a branch code such as 001 stays 001 in the booking, so the s
   const o = bookOne(s.asSale); eq(unwrap(s.call('GET_TABLE', { tableName: 'Orders' }, s.sale)).data.map(r => [r.OrderID, r['Branch Code']]), [[o.id, '001']]);
 });
 
+// ----- ข้อ 14: ของแถมชื่อเดียวกันมีสองรหัส (คนละล็อต) -----
+const twinShop = () => {
+  const s = roundShop({ strict: true }), P = s.g.sheets.Products, h = P.rows[0], c = n => h.indexOf(n), row = sku => P.rows.find(r => String(r[c('SKU')]) === sku);
+  const set = (sku, o) => { Object.keys(o).forEach(k => { row(sku)[c(k)] = o[k]; }); s.g.cache.remove('TABLE_Products'); };
+  [['00111', 5], ['00222', 3]].forEach(([sku, n]) => { P.rows.push(row('GF-SHOP-BAG').slice()); P.rows[P.rows.length - 1][c('SKU')] = sku; set(sku, { 'Product Name': 'HERO CAM', Model: 'HERO', 'Product Group': 'IP CAMERA', Stock: n }); });
+  const rule = v => { const G = s.g.sheets.GiftMappings; G.rows.find(r => r[0] === 'GM-001')[G.rows[0].indexOf('Channel Gifts')] = v; s.g.cache.remove('TABLE_GiftMappings'); }; rule('ip camera');
+  const stock = (...skus) => (skus.length ? skus : ['00111', '00222']).map(k => Number(row(k)[c('Stock')]));
+  // จองมือถือ 1 เครื่องพร้อมของแถมช่องทาง -> แถวของแถมในใบจอง [SKU, ชื่อ, จำนวน, หมายเหตุ] หรือคำตอบที่ไม่สำเร็จ
+  const book = (...gifts) => {
+    const r = s.call('CHECKOUT', { channel: 'Retail', branch: 'B01', customerName: 'ก', contactPhone: '0812345678', idCard: 'AB123456', cart: [{ SKU: 'SKU-S24U', qty: 1, Price: 46900, brandGifts: [], channelGifts: gifts }], clientRequestId: 'g' + Math.random() });
+    if (r.status !== 'success') return r;
+    s.last = r.orderId; return s.g.sheets.Orders.rows.filter(x => x[0] === r.orderId && x[OC('SKU')] !== 'SKU-S24U').map(x => ['SKU', 'Product Name', 'Qty', 'Remark'].map(k => x[OC(k)]));
+  };
+  return Object.assign(s, { set, rule, stock, book });
+};
+const HERO = (sku, qty) => Object.assign({ name: 'HERO CAM', qty: qty || 1 }, sku ? { sku } : {});
+t('gifts with one name and two codes: the ticked code is the one in the booking, and its stock goes down and comes back', () => {
+  const s = twinShop();
+  eq(s.book(HERO('00222')), [['00222', 'HERO CAM', 1, '']]); eq(s.stock(), [5, 2]);
+  const log = s.g.sheets.InventoryLog.rows; eq(log[log.length - 1].slice(2, 5), ['00222', 'GIFT', -1]);
+  s.good('SET_ORDER_STATUS', { orderIds: [s.last], status: 'Cancelled' }); eq(s.stock(), [5, 3], 'cancelled');
+  eq(s.book(HERO('00111')), [['00111', 'HERO CAM', 1, '']]); eq(s.stock(), [4, 3]);
+});
+t('gifts with one name and two codes: a page that sends no code (opened before the update) gets a code that has stock', () => {
+  const s = twinShop(); s.set('00111', { Stock: 0 });
+  eq(s.book(HERO()), [['00222', 'HERO CAM', 1, '']]); eq(s.stock(), [0, 2]);
+});
+t('gifts with one name and two codes: the ticked code ran out or was closed before saving = the other code; none left = the ticked code, waiting for stock', () => {
+  const s = twinShop();
+  s.set('00222', { Stock: 0 }); eq(s.book(HERO('00222')), [['00111', 'HERO CAM', 1, '']], 'ran out'); eq(s.stock(), [4, 0]);
+  s.set('00222', { Stock: 3 }); s.set('00111', { Stock: 1 }); eq(s.book(HERO('00111', 2)), [['00222', 'HERO CAM', 2, '']], 'not enough for the quantity'); eq(s.stock(), [1, 1]);
+  s.set('00222', { Status: 'ปิด' }); eq(s.book(HERO('00222')), [['00111', 'HERO CAM', 1, '']], 'closed'); eq(s.stock(), [0, 1]);
+  s.set('00222', { Status: 'เปิด', Stock: 0 }); eq(s.book(HERO('00222')), [['00222', 'HERO CAM', 1, 'รอสต๊อกของแถม']], 'nothing left'); eq(s.stock(), [0, 0]);
+  ['00111', '00222'].forEach(k => s.set(k, { Status: 'ปิด', Stock: 9 })); const n = s.g.sheets.Orders.rows.length, r = s.book(HERO('00222'));
+  ok(r.code === 'CART_CHANGED' && /ปิดใช้งาน/.test(r.message), 'both closed: ' + JSON.stringify(r)); eq([s.g.sheets.Orders.rows.length, s.stock()], [n, [9, 9]]);
+});
+t('gifts: the code sent with a gift must be a gift of that name, otherwise it is ignored (nobody gets another product for free)', () => {
+  const s = twinShop(), had = s.stock('SKU-IP15P', 'GF-SHOP-PB10K');
+  ['SKU-IP15P', 'GF-SHOP-PB10K', 'NOPE'].forEach(k => eq(s.book(HERO(k)), [['00111', 'HERO CAM', 1, '']], k));
+  eq(s.stock('SKU-IP15P', 'GF-SHOP-PB10K'), had); eq(s.stock(), [2, 3]);
+});
+t('gifts with one name in two product groups: the group named in the gift rule decides which code is given', () => {
+  const s = twinShop(); s.set('00111', { 'Product Group': 'LOT A' }); s.set('00222', { 'Product Group': 'LOT B' }); s.rule('lot b');
+  eq([HERO('00222'), HERO(), HERO('00111')].map(g => s.book(g)), [1, 2, 3].map(() => [['00222', 'HERO CAM', 1, '']])); eq(s.stock(), [5, 0]);
+  s.rule('lot c'); eq(s.book(HERO('00222')).status, 'error', 'a group that is in no rule');
+});
+
+// ----- ข้อ 11: สินค้าที่ลบไปแล้วต้องยังนับในรายงาน — ใบจองเก็บหมวดและรุ่นของสินค้า ณ วันที่จอง -----
+const kinds = (s, id) => { const O = s.g.sheets.Orders.rows, c = n => O[0].indexOf(n); return O.slice(1).filter(r => r[0] === id).map(r => ['SKU', 'Category', 'Model'].map(k => r[c(k)])); };
+const S24 = ['SKU-S24U', 'โมบาย', '0815'], CAM = ['00222', 'ของแถมช่องทาง', 'HERO'];
+// ร้านที่เปิดก่อนอัปเดต: ชีต Orders ยังไม่มีสองคอลัมน์นี้ และร้านเพิ่มคอลัมน์ของตัวเองไว้ท้ายสุด
+const beforeCols = s => { const O = s.g.sheets.Orders, n = O.rows[0].indexOf('Campaign') + 1; O.rows.forEach((r, i) => { r.length = n; r.push(i ? 'โน้ต ' + r[0] : 'โน้ตร้าน'); }); Object.keys(O.fmt).forEach(k => { if (Number(k.split(':')[1]) > n) delete O.fmt[k]; }); };
+const kindShop = () => { const s = twinShop(); s.set('SKU-S24U', { Model: '0815' }); return s; };
+t('orders keep the category and model of what was booked: goods and gifts, nothing on a discount line', () => {
+  const s = kindShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด' } });
+  const id = s.good('CHECKOUT', { channel: 'Retail', branch: 'B01', customerName: 'ก', contactPhone: '0812345678', idCard: 'AB123456', cart: [{ SKU: 'SKU-S24U', qty: 1, Price: 46900, brandGifts: [], channelGifts: [HERO('00222')] }], discounts: [{ name: 'COUPON:ONE', value: 100 }], clientRequestId: 'k1' }).orderId;
+  eq(kinds(s, id), [S24, CAM, ['DISCOUNT', '', '']]);
+  s.good('DELETE_RECORDS', { tableName: 'Products', idValues: ['SKU-S24U', '00222'] }); eq(kinds(s, id), [S24, CAM, ['DISCOUNT', '', '']], 'after the products are gone');
+});
+t('orders from before the update get their category and model once, when the owner opens the page; the column the shop added keeps its data', () => {
+  const s = kindShop(), sale = addMember(s, 'sale', 'Sales', 'B01'); s.book(HERO('00222')); const a = s.last; s.book(HERO('00111')); const b = s.last;
+  s.good('DELETE_RECORDS', { tableName: 'Products', idValues: ['00111'] }); beforeCols(s); const O = s.g.sheets.Orders, old = JSON.stringify(O.rows);
+  eq(s.call('GET_ALL_DATA', {}, sale).status, 'success'); eq(JSON.stringify(O.rows), old, 'other roles write nothing');
+  s.good('GET_ALL_DATA'); eq(O.rows[0], s.g.ctx.ORDERS_HEADERS_.concat('โน้ตร้าน')); eq([kinds(s, a), kinds(s, b)], [[S24, CAM], [S24, ['00111', '', '']]], 'a product that is already gone stays blank');
+  ok(O.rows.slice(1).every(r => r[r.length - 1] === 'โน้ต ' + r[0]), 'the shop column is still next to its order');
+  s.set('SKU-S24U', { Category: 'แท็บเล็ต', Model: 'NEW' }); s.good('GET_ALL_DATA'); eq(kinds(s, a), [S24, CAM], 'filled once only'); eq(O.rows[0].length, s.g.ctx.ORDERS_HEADERS_.length + 1);
+  eq(s.book(HERO('00222')), [['00222', 'HERO CAM', 1, '']]); eq(kinds(s, s.last)[0], ['SKU-S24U', 'แท็บเล็ต', 'NEW']);
+});
+t('orders from before the update: a booking adds the columns itself; whichever write fails, the answer matches the sheet and the next booking works', () => {
+  const s = kindShop(); s.book(HERO('00222')); const a = s.last; beforeCols(s); const O = s.g.sheets.Orders, n = O.rows.length, stock = s.stock();
+  const tries = failEverywhere(s.g, ['Orders', 'Products'], () => s.book(HERO('00222')), (r, why) => {
+    eq([O.rows.filter((x, i) => i >= n && x[0]).length, s.stock()], r.status === 'error' ? [0, stock] : [2, [5, 1]], why);
+    eq(s.book(HERO('00222')), [['00222', 'HERO CAM', 1, '']], 'next booking after ' + why); eq([kinds(s, a), kinds(s, s.last)], [[S24, CAM], [S24, CAM]], why); eq(O.rows[0].slice(0, s.g.ctx.ORDERS_HEADERS_.length), s.g.ctx.ORDERS_HEADERS_, why); eq(O.rows[1][O.rows[0].indexOf('โน้ตร้าน')], 'โน้ต ' + a, why);
+  });
+  ok(tries >= 5, 'tried ' + tries); eq([kinds(s, a), kinds(s, s.last)], [[S24, CAM], [S24, CAM]]);
+});
+t('orders: another SKU in the detailed table changes category and model with it, a status change and typed values do not', () => {
+  const s = kindShop(); s.book(HERO('00222')); s.set('SKU-S24U', { Category: 'แท็บเล็ต', Model: 'NEW' });
+  s.good('SET_ORDER_STATUS', { orderIds: [s.last], status: 'Confirmed' }); eq(kinds(s, s.last), [S24, CAM]);
+  const O = s.g.sheets.Orders.rows, row = 1 + O.findIndex(r => r[0] === s.last), P = s.g.ctx.getTableDataAsJson_(s.g.sheets.Products, true).find(p => p.SKU === 'SKU-IP15P');
+  s.good('UPDATE_FULL_ORDER', { data: { _rowIndex: row, SKU: 'SKU-S24U', Remark: 'x', Category: 'หูฟัง', Model: 'x' } }); eq(kinds(s, s.last), [S24, CAM]);
+  s.good('UPDATE_FULL_ORDER', { data: { _rowIndex: row, SKU: 'SKU-IP15P' } }); eq(kinds(s, s.last), [['SKU-IP15P', P.Category, P.Model], CAM]);
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }

@@ -16,6 +16,18 @@ window.app.dashboard = {
       if (!this._fitBound) { this._fitBound = true; window.addEventListener('resize', () => { clearTimeout(self._fitT); self._fitT = setTimeout(() => self.fitKpis(), 150); }); }
     },
 
+    // แถวใบจองที่ทุกการ์ดใช้: ข้อมูลสาขา, หมวด/รุ่นของสินค้า (ลบสินค้าไปแล้วก็ยังนับ) และพนักงานของใบจองครบทุกแถว (ชีตเก็บไว้แถวแรกแถวเดียว)
+    prepRows: function(orders) {
+      const productOf = window.app.orderProducts(), staffOf = window.app.orderField(orders, 'Staff'), branchBy = {};
+      window.app.globalData.branches.forEach(b => { const k = '_' + b['Branch Code']; if (!branchBy[k]) branchBy[k] = b; });
+      return orders.map(o => {
+        const b = branchBy['_' + o['Branch Code']] || {}, p = productOf(o);
+        ['Mall', 'Region', 'Province', 'Type Name', 'Area'].forEach(k => { o[k] = b[k] || '-'; });
+        o.Category = p.category; o.Model = p.model; o.Staff = staffOf(o);
+        o.Capacity = (p.product ? p.product.Capacity : (/\d[\d\/]*\s*(GB|TB)\b/i.exec(p.model) || [])[0]) || '-'; // ใบจองไม่ได้เก็บความจุ: สินค้าที่ลบแล้วอ่านจากชื่อรุ่น
+        return o;
+      });
+    },
     init: async function() {
       if(window.app.user.Role === 'Sales') {
         document.querySelectorAll('.admin-filter').forEach(el => el.style.display = 'none');
@@ -26,13 +38,7 @@ window.app.dashboard = {
         const res = await window.app.api('GET_ADVANCED_DASHBOARD', {});
         Swal.close();
         if(res && res.status === 'success') {
-          this.rawOrders = res.data.orders.map(o => {
-             let bInfo = window.app.globalData.branches.find(b => b['Branch Code'] === o['Branch Code']) || {};
-             let pInfo = window.app.globalData.products.find(p => p.SKU == o.SKU) || {};
-             o.Mall = bInfo.Mall || '-'; o.Region = bInfo.Region || '-'; o.Province = bInfo.Province || '-'; o['Type Name'] = bInfo['Type Name'] || '-'; o.Area = bInfo.Area || '-';
-             o.Category = pInfo.Category || '-'; o.Model = pInfo.Model || '-'; o.Capacity = pInfo.Capacity || '-';
-             return o;
-          });
+          this.rawOrders = this.prepRows(res.data.orders);
           
           this.lastBuiltAt = res.data.builtAt || Date.now(); this.updateFreshness();
 
@@ -84,13 +90,7 @@ window.app.dashboard = {
       try {
         const res = await window.app.api('GET_ADVANCED_DASHBOARD', force ? { refresh: true } : {});
         if(res && res.status === 'success') {
-          this.rawOrders = res.data.orders.map(o => {
-             let bInfo = window.app.globalData.branches.find(b => b['Branch Code'] === o['Branch Code']) || {};
-             let pInfo = window.app.globalData.products.find(p => p.SKU == o.SKU) || {};
-             o.Mall = bInfo.Mall || '-'; o.Region = bInfo.Region || '-'; o.Province = bInfo.Province || '-'; o['Type Name'] = bInfo['Type Name'] || '-'; o.Area = bInfo.Area || '-';
-             o.Category = pInfo.Category || '-'; o.Model = pInfo.Model || '-'; o.Capacity = pInfo.Capacity || '-';
-             return o;
-          });
+          this.rawOrders = this.prepRows(res.data.orders);
           this.lastBuiltAt = res.data.builtAt || Date.now();
           this.populateCampaigns();
           this.applyFilters();

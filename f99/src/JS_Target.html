@@ -17,11 +17,7 @@ window.app.target = {
       try {
         const resOrders = await window.app.api('GET_TABLE', { tableName: 'Orders' });
         const resTarget = await window.app.api('GET_TABLE', { tableName: 'Target' });
-        this.rounds = [];
-        if ((window.app.globalData.rounds || []).some(r => r.state === 'past')) {
-          const rr = await window.app.api('GET_TABLE', { tableName: 'Rounds' });
-          if (rr && rr.status === 'success') this.rounds = rr.data || [];
-        }
+        this.rounds = await window.app.loadPastRounds();
         Swal.close();
         if(resOrders && resOrders.status === 'success' && resTarget && resTarget.status === 'success') {
            this.rawTargets = resTarget.data || [];
@@ -73,90 +69,48 @@ window.app.target = {
       }
       
       // รอบที่จบแล้ว: ใช้เป้าที่เก็บไว้ตอนปิดรอบ และแก้ไม่ได้
-      let kept = null;
-      if (!scope.current && scope.round) {
-        const row = this.rounds.find(r => String(r['Round ID'] || '').trim() === scope.round.id);
-        try { kept = JSON.parse((row && row.Targets) || 'null'); } catch (e) {}
-        if (kept) targets = kept.map(t => ({ Area: t[0], 'เป้า': t[1] }));
-      }
+      const kept = window.app.keptTargets(this.rounds, scope);
+      if (kept) targets = kept;
       const adminAct = document.getElementById('targetAdminActions');
       if (adminAct) adminAct.classList.toggle('hidden', !(scope.current && window.app.user && window.app.user.Role === 'Admin'));
       const startDate = new Date(startStr);
       const endDate = new Date(endStr);
-      const now = new Date();
       
       const formatTh = (d) => { const m=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']; return `${d.getDate()} ${m[d.getMonth()]} ${d.getFullYear()+543}`; };
       const rangeEl = document.getElementById('targetDateRange');
       if (rangeEl) rangeEl.innerText = `(${formatTh(startDate)} - ${formatTh(endDate)})` + (!scope.current && !kept ? ' ใช้เป้าปัจจุบัน เพราะรอบนี้ไม่ได้เก็บเป้าไว้' : '');
       
-      // นับจำนวนวันตามปฏิทิน (ไม่สนใจเวลา) — เหมือน analytics.render กัน Math.ceil ปัดเกิน 1 วันเมื่อเวลาเริ่ม/สิ้นสุดไม่ตรง 00:00
-      const startDateOnly = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
-      const endDateOnly = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
-      const totalDays = Math.max(1, Math.round((endDateOnly - startDateOnly) / (1000 * 60 * 60 * 24)));
-      let currentDays = Math.max(0, Math.ceil((now - startDate) / (1000 * 60 * 60 * 24)));
-      if (now > endDate) currentDays = totalDays;
-
-      // แปลงวันที่เป็น key YYYY-MM-DD (local time) — เหมือน analytics.render เพื่อกรองออเดอร์ให้อยู่ในช่วงจองเดียวกัน
-      const toDateKey = (dt) => dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0') + '-' + String(dt.getDate()).padStart(2,'0');
-      const startKey = toDateKey(startDate);
-      const endKey = toDateKey(endDate);
-
-      const validOrders = orders.filter(o => {
-          if (window.app.isOrderCancelled(o) || !o.Timestamp) return false;
-          if (!scope.match(o)) return false;
-          // นอกช่วงเวลาการจอง (ReserveStart/ReserveEnd) — ตัดออก ไม่งั้นยอดจองรวมออเดอร์เก่าข้ามแคมเปญทั้งหมด (Orders sheet ไม่เคยถูกล้าง)
-          const tsObj = window.app.savedTime(o.Timestamp);
-          if (isNaN(tsObj)) return false;
-          const d = toDateKey(tsObj);
-          return d >= startKey && d <= endKey;
-      });
+      const days = window.app.reportDays(startStr, endStr), totalDays = days.total, currentDays = days.passed;
       const salesByName = {};
       let totalMobileQty = 0;
 
-      const products = window.app.globalData.products || [];
-      const getCat = (sku) => {
-         const p = products.find(x => x.SKU === sku);
-         return p ? (p.Category || '').toString().trim() : '';
-      };
-
+      // ชื่อในชีต Target เทียบแบบไม่สนตัวพิมพ์และช่องว่างซ้ำ
+      const norm = (v) => String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase();
       const branches = window.app.globalData.branches || [];
-
       // หา key ของคอลัมน์ Area ใน Branches แบบไม่สนตัวพิมพ์ (Area / AREA / area)
       const areaKey = branches.length > 0
          ? (Object.keys(branches[0]).find(k => k.toLowerCase().trim() === 'area') || 'Area')
          : 'Area';
+      const branchBy = new Map(), peopleBy = new Map();
+      branches.forEach(b => [b['Branch Code'], b['Branch Name']].map(norm).forEach(k => { if (k && !branchBy.has(k)) branchBy.set(k, b); }));
+      (window.app.globalData.members || []).forEach(m => new Set([m.Name, m.Username].map(norm)).forEach(k => { if (k) peopleBy.set(k, (peopleBy.get(k) || []).concat(m)); }));
 
-      validOrders.forEach(o => {
-          let cat = getCat(o.SKU);
-          if (window.app.isMobileCat(cat)) {
-             let qty = parseInt(String(o.Qty || 0).replace(/,/g,''), 10);
-             if(!isNaN(qty) && qty > 0) {
-                 totalMobileQty += qty;
-                 let staff = (o['Staff'] || '').toString().trim().toUpperCase();
-                 let branchInput = (o['Branch Code'] || '').toString().trim().toUpperCase();
-
-                 if (staff) salesByName[staff] = (salesByName[staff] || 0) + qty;
-
-                 const bInfo = branches.find(b =>
-                     (b['Branch Code'] || '').toString().trim().toUpperCase() === branchInput ||
-                     (b['Branch Name'] || '').toString().trim().toUpperCase() === branchInput
-                 );
-
-                 if (bInfo) {
-                     let area = (bInfo[areaKey] || '').toString().trim().toUpperCase();
-                     let branchName = (bInfo['Branch Name'] || '').toString().trim().toUpperCase();
-                     let branchCode = (bInfo['Branch Code'] || '').toString().trim().toUpperCase();
-
-                     if (area) salesByName[area] = (salesByName[area] || 0) + qty;
-                     if (branchName) salesByName[branchName] = (salesByName[branchName] || 0) + qty;
-                     if (branchCode && branchCode !== branchName) salesByName[branchCode] = (salesByName[branchCode] || 0) + qty;
-                 } else {
-                     // หาสาขาไม่เจอ — นับด้วยค่าที่บันทึกมาตรงๆ เผื่อชื่อใน Target ตรงกับค่านี้
-                     if (branchInput) salesByName[branchInput] = (salesByName[branchInput] || 0) + qty;
-                     salesByName['UNKNOWN AREA'] = (salesByName['UNKNOWN AREA'] || 0) + qty;
-                 }
-             }
-          }
+      const productOf = window.app.orderProducts(), staffOf = window.app.orderField(orders, 'Staff');
+      window.app.scopeRows(this.campaign, orders).forEach(o => {
+          if (window.app.isOrderCancelled(o) || !window.app.isMobileCat(productOf(o).category)) return;
+          const qty = parseInt(String(o.Qty || 0).replace(/,/g,''), 10);
+          if (!(qty > 0)) return;
+          totalMobileQty += qty;
+          // ทุกชื่อที่แถวนี้นับให้ ชื่อละครั้งเดียว (พนักงานชื่อเดียวกับแอเรียของสาขาเคยถูกนับซ้ำ)
+          const keys = new Set(), staff = norm(staffOf(o)), code = norm(o['Branch Code']), b = branchBy.get(code);
+          keys.add(staff);
+          // เป้ารายคนตั้งด้วยชื่อหรือ username ก็ได้; ชื่อซ้ำกันหลายคน = คนของสาขาที่จอง
+          let who = peopleBy.get(staff) || []; if (who.length > 1) who = who.filter(m => norm(m['Branch Code']) === code);
+          if (who.length === 1) { keys.add(norm(who[0].Name)); keys.add(norm(who[0].Username)); }
+          if (b) [b[areaKey], b['Branch Name'], b['Branch Code']].forEach(v => keys.add(norm(v)));
+          else { keys.add(code); keys.add('UNKNOWN AREA'); } // หาสาขาไม่เจอ: นับด้วยค่าที่บันทึกมา เผื่อชื่อใน Target ตรงกับค่านี้
+          keys.delete('');
+          keys.forEach(k => { salesByName[k] = (salesByName[k] || 0) + qty; });
       });
       
       let html = '';
@@ -183,7 +137,7 @@ window.app.target = {
           let totalActualSum = 0;
           let totalForecastSum = 0;
           
-          const hasAreaRows = targets.some(t => { const n = (t[nameKey] || '').toString().trim().toUpperCase(); return n && n !== 'ALL' && n !== 'ALL BRANCHES'; });
+          const hasAreaRows = targets.some(t => { const n = norm(t[nameKey]); return n && n !== 'ALL' && n !== 'ALL BRANCHES'; });
           targets.forEach(t => {
               let name = (t[nameKey] || '').toString().trim();
               if(!name) return;
@@ -191,7 +145,7 @@ window.app.target = {
               // ลบลูกน้ำ (comma) ออกก่อนแปลงเป็นตัวเลข เพื่อป้องกันปัญหาการดึงข้อมูลผิดพลาด
               let targetValStr = (t[targetKey] || '').toString().replace(/,/g, '').trim();
               let targetVal = parseFloat(targetValStr) || 0;
-              let upperName = name.toUpperCase();
+              let upperName = norm(name);
               // "ALL" / "ALL BRANCHES" = ยอดรวมโมบายทุกสาขา
               let actualVal = (upperName === 'ALL' || upperName === 'ALL BRANCHES') ? totalMobileQty : (salesByName[upperName] || 0);
               

@@ -44,7 +44,7 @@ var TABLES_ = {
   },
   Orders: {
     headers: () => ORDERS_HEADERS_, create: 'core', read: ROLES_ALL_,
-    text: ['Timestamp', 'SKU', 'OrderID', 'Contact Number', 'ID Card_Passport', 'Booking Phone', 'Code Handraiser', 'Receipt No', 'Pre Order No', 'Pickup Date', 'Client Request ID', 'Branch Code']
+    text: ['Timestamp', 'SKU', 'OrderID', 'Contact Number', 'ID Card_Passport', 'Booking Phone', 'Code Handraiser', 'Receipt No', 'Pre Order No', 'Pickup Date', 'Client Request ID', 'Branch Code', 'Model']
   },
   InventoryLog: { headers: ["Log ID", "Timestamp", "SKU", "Action", "Qty", "Branch Code", "User"], create: 'core', read: ROLES_ALL_, text: ['Timestamp', 'SKU', 'Branch Code'] },
   AuditLog: { headers: ["Log ID", "Timestamp", "User", "Action", "Details"], create: 'core', read: ['Admin'], text: ['Timestamp'] },
@@ -126,6 +126,7 @@ function ensureSheet_(ss, name) {
   const headers = Object.prototype.hasOwnProperty.call(schemas, name) ? schemas[name] : null;
   if (!headers) return null;
   const sheet = ss.insertSheet(name);
+  growSheet_(sheet, 1, headers.length); // ชีตใหม่มี 26 คอลัมน์ — Orders กว้างกว่านั้น
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold").setBackground("#4F46E5").setFontColor("white");
   sheet.setFrozenRows(1);
   const skuCol = headers.indexOf('SKU');
