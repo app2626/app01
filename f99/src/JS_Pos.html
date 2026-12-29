@@ -265,12 +265,49 @@ window.app.pos = {
       }
     },
     promoOpen_: function(p) { return ['เปิด','open','active','on','true'].includes((p.Status || '').toString().trim().toLowerCase()); },
-    // โปรท้ายบิลใช้ได้บิลละครั้ง (server ไม่รับซ้ำ): โปรที่แถวอื่นเลือกแล้วกดเลือกอีกไม่ได้ ปุ่มเพิ่มซ่อนเมื่อมีแถวครบทุกโปรที่เปิดอยู่ (ไม่มีโปร = ไม่มีปุ่ม)
+    channel_: function() { return (document.getElementById('posChannelSelect') || {}).value || ''; },
+    // ===== ส่วนลดตอนจอง (ชีต Promotions) แยกตามสินค้าและช่องทาง =====
+    // ช่อง "ใช้กับสินค้า" เทียบกับชื่อเหล่านี้ทั้งคำ — ชุดเดียวกับ PROMO_NAME_COLS_ ใน Promotions.js ; ไม่ส่งสินค้า = ถามว่าใช้ได้กับทุกรุ่นไหม
+    PROMO_NAME_COLS: ['SKU', 'Product Group', 'Model', 'Marketing Model'],
+    promoHits: function(p, product) { return window.app.listHits(p['Target Mobile (SKU or Group)'], product ? this.PROMO_NAME_COLS.map(c => product[c]) : []); },
+    promoKey_: function(p) { return [p['Promo ID'], p['Promo Name']].join('|'); }, // ชื่อซ้ำกันได้ (แยกแถวตามรุ่น)
+    // ส่วนลดที่เปิดอยู่ในช่องทางที่เลือก
+    openPromos_: function() { const ch = this.channel_(); return (window.app.globalData.promotions || []).filter(p => this.promoOpen_(p) && (!ch || window.app.listHits(p.Channel, [ch]))); },
+    // "เฉพาะ <รุ่น>" ของส่วนลดที่ไม่ได้ใช้กับทุกรุ่น — ชื่อที่กว้างที่สุดที่ยังถูกต้อง: ชื่อหน้าร้าน (ครบทุกความจุ) > รุ่น (ครบทุกสี) > ชื่อสินค้า ; ว่าง = ทุกรุ่น หรือไม่มีสินค้าร่วมรายการขายอยู่
+    promoScope_: function(p) {
+      if (this.promoHits(p)) return '';
+      const ch = this.channel_(), hit = [], rest = [], names = [];
+      (window.app.globalData.products || []).filter(x => this.promoOpen_(x) && !/ของแถม/.test(x.Category || '') && window.app.channelOk(x.Channel, ch)).forEach(x => (this.promoHits(p, x) ? hit : rest).push(x));
+      const partly = ['Marketing Model', 'Model'].map(c => ({ col: c, names: new Set(rest.map(x => x[c])) })); // ชื่อที่มีบางตัวไม่ร่วมรายการ = ใช้ชื่อนั้นไม่ได้
+      hit.forEach(x => {
+        const whole = partly.find(o => String(x[o.col] || '').trim() && !o.names.has(x[o.col])), name = window.app.titleCaseName(x[whole ? whole.col : 'Product Name']);
+        if (!names.includes(name)) names.push(name);
+      });
+      return names.length ? 'เฉพาะ ' + names.slice(0, 2).join(', ') + (names.length > 2 ? ' และอีก ' + (names.length - 2) + ' รุ่น' : '') : '';
+    },
+    // ส่วนลดที่เลือกได้กับตะกร้าและช่องทางตอนนี้ พร้อมจำนวนเงินที่ลด: คิดจากสินค้าที่ร่วมรายการเท่านั้น (Percent = pct% ของยอดนั้น, Fixed = จำนวนบาทครั้งเดียวต่อบิล ไม่เกินยอดนั้น)
+    // กติกาเดียวกับ checkoutLocked_ (Orders.js) แก้ต้องแก้คู่กัน
+    promosFor_: function() {
+      const num = v => parseFloat(String(v || 0).replace(/[^\d.\-]/g, '')) || 0;
+      return this.openPromos_().map(p => ({ p: p, base: this.cartData.reduce((s, i) => s + (this.promoHits(p, i) ? num(i.Price) * i.qty : 0), 0) })).filter(o => o.base > 0 || this.promoHits(o.p)).map(o => {
+        const pct = /percent|%/i.test(String(o.p['Discount Type'] || '')), off = num(o.p.Value), scope = this.promoScope_(o.p);
+        return { key: this.promoKey_(o.p), id: o.p['Promo ID'], name: o.p['Promo Name'], label: o.p['Promo Name'] + (pct ? ' (' + off + '%)' : '') + (scope ? ' · ' + scope : ''), value: Math.min(pct ? Math.round(o.base * off) / 100 : off, o.base) };
+      });
+    },
+    // แถวส่วนลดในตะกร้าให้ตรงกับสินค้าและช่องทางปัจจุบัน: ตัวที่ใช้ไม่ได้แล้วถูกเอาออกพร้อมแจ้งชื่อ, ใช้ได้บิลละครั้ง (server ไม่รับซ้ำ) จึงเลือกซ้ำในแถวอื่นไม่ได้, ปุ่มเพิ่มซ่อนเมื่อมีแถวครบทุกตัวที่เลือกได้
     syncPromoRows_: function() {
-      const rows = [...document.querySelectorAll('#cartPromosContainer .cart-promo-select')], nameOf = s => s.value ? s.selectedOptions[0].getAttribute('data-name') : null;
-      rows.forEach(s => { const taken = rows.filter(x => x !== s).map(nameOf); [...s.options].forEach(o => { o.disabled = !!o.value && taken.includes(o.getAttribute('data-name')); }); });
-      const add = document.getElementById('cartAddPromo'), open = new Set((window.app.globalData.promotions || []).filter(p => this.promoOpen_(p)).map(p => p['Promo Name']));
-      if (add) add.classList.toggle('hidden', rows.length >= open.size);
+      const esc = window.app.esc, offers = this.promosFor_(), gone = [];
+      const html = '<option value="" data-name="">-- ไม่ใช้ส่วนลด --</option>' + offers.map(o => '<option value="' + esc(o.key) + '" data-name="' + esc(o.name) + '">' + esc(o.label) + '</option>').join('');
+      const rows = [...document.querySelectorAll('#cartPromosContainer .cart-promo-select')].filter(s => {
+        const key = s.value, lost = !!key && !offers.some(o => o.key === key);
+        if (lost) gone.push(s.selectedOptions[0].getAttribute('data-name'));
+        if (lost || !offers.length) { s.parentElement.remove(); return false; }
+        if (s.promoHtml !== html) { s.innerHTML = s.promoHtml = html; s.value = key; }
+        return true;
+      });
+      rows.forEach(s => { const taken = rows.filter(x => x !== s).map(x => x.value); [...s.options].forEach(o => { o.disabled = !!o.value && taken.includes(o.value); }); });
+      const add = document.getElementById('cartAddPromo'); if (add) add.classList.toggle('hidden', rows.length >= offers.length);
+      if (gone.length) window.app.toast('เอา ' + gone.map(n => '"' + esc(n) + '"').join(', ') + ' ออกแล้ว ใช้กับสินค้าในตะกร้าหรือช่องทางนี้ไม่ได้', 'warning');
     },
     addPromoRow: function() {
       const container = document.getElementById('cartPromosContainer');
@@ -278,29 +315,15 @@ window.app.pos = {
       
       const row = document.createElement('div');
       row.className = 'flex items-center gap-2 mb-2 animate-fade-in';
-      
-      let optionsHtml = '<option value="">-- ไม่ใช้ส่วนลด --</option>';
-      window.app.globalData.promotions.forEach(p => {
-        if (this.promoOpen_(p)) {
-          // โปร Percent เก็บชนิดไว้ใน data attribute — มูลค่าส่วนลดจริงคำนวณจาก subtotal ใน getPromoDiscounts
-          const dType = /percent|%/i.test((p['Discount Type'] || '').toString()) ? 'Percent' : 'Fixed';
-          const dVal = parseFloat((p.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0;
-          const label = dType === 'Percent' ? p['Promo Name'] + ' (' + dVal + '%)' : p['Promo Name'];
-          optionsHtml += `<option value="${dVal}" data-dtype="${window.app.esc(dType)}" data-name="${window.app.esc(p['Promo Name'])}">${window.app.esc(label)}</option>`;
-        }
-      });
-      
       row.innerHTML = `
-        <select class="cart-promo-select flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm transition-all" onchange="window.app.pos.updateTotal()">
-           ${optionsHtml}
-        </select>
+        <select aria-label="เลือกส่วนลด" class="cart-promo-select flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm transition-all" onchange="window.app.pos.updateTotal()"></select>
         <button type="button" onclick="window.app.pos.removePromoRow(this)" class="w-8 h-8 flex items-center justify-center text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-xl border border-rose-100 transition-colors shrink-0 shadow-sm" title="ลบส่วนลดนี้">
            <i class="fas fa-trash-alt text-[0.7rem]"></i>
         </button>
       `;
       
       container.appendChild(row);
-      this.updateTotal();
+      this.updateTotal(); // syncPromoRows_ ใส่รายการส่วนลดให้แถวใหม่
     },
     removePromoRow: function(btn) {
       const row = btn.parentElement;
@@ -309,8 +332,6 @@ window.app.pos = {
       }
       this.updateTotal();
     },
-    // แหล่งความจริงเดียวของส่วนลดจาก dropdown (ใช้ทั้ง updateTotal และ submitCheckout)
-    // Fixed = จำนวนบาทตรงๆ / Percent = pct% ของยอดรวมสินค้าในตะกร้า ณ ขณะนั้น
     // โค้ดคูปองที่ตรวจผ่านแล้วในตะกร้า — เก็บ {code, type, value, minSpend} มูลค่าส่วนลดคำนวณใหม่จากยอดตะกร้าเสมอ (server ตรวจซ้ำตอนจอง)
     appliedCoupons: [],
     getCartSubtotal: function() {
@@ -397,21 +418,10 @@ window.app.pos = {
         '<button type="button" onclick="window.app.pos.removeCoupon(\'' + escJs(c.code) + '\')" class="ml-0.5 text-rose-500 hover:text-rose-700" title="ยกเลิกโค้ด"><i class="fas fa-times"></i></button></span>'
       ).join('');
     },
+    // แหล่งความจริงเดียวของส่วนลดจาก dropdown (ใช้ทั้ง updateTotal และ submitCheckout)
     getSelectPromoDiscounts: function() {
-      let subtotal = 0;
-      this.cartData.forEach(i => { let pr = parseFloat((i.Price||'0').toString().replace(/[^\d.\-]/g,'')); subtotal += (isNaN(pr)?0:pr) * i.qty; });
-      const list = [];
-      document.querySelectorAll('.cart-promo-select').forEach(el => {
-        if (!el.value) return;
-        const opt = el.options[el.selectedIndex];
-        const raw = parseFloat(el.value || 0);
-        if (isNaN(raw) || raw <= 0) return;
-        const dType = opt ? (opt.getAttribute('data-dtype') || 'Fixed') : 'Fixed';
-        const name = opt ? (opt.getAttribute('data-name') || opt.text) : '';
-        const value = dType === 'Percent' ? (subtotal * raw / 100) : raw;
-        if (value > 0) list.push({ name: name, value: value });
-      });
-      return list;
+      const offers = this.promosFor_();
+      return [...document.querySelectorAll('.cart-promo-select')].map(s => offers.find(o => o.key === s.value)).filter(o => o && o.value > 0).map(o => ({ id: o.id, name: o.name, value: o.value }));
     },
     onChannelChange: function() {
       const ch = document.getElementById('posChannelSelect').value; const bSel = document.getElementById('posBranchSelect');
@@ -423,6 +433,7 @@ window.app.pos = {
         bSel.innerHTML = bHtml;
       }
       this.checkCriteria(); this.filter();
+      this.updateTotal(); // ส่วนลดที่เลือกไว้อาจใช้กับช่องทางใหม่ไม่ได้
     },
     checkCriteria: function() {
       const ch = document.getElementById('posChannelSelect'); const br = document.getElementById('posBranchSelect'); const ov = document.getElementById('criteriaOverlay');
@@ -549,47 +560,17 @@ window.app.pos = {
       }
     },
 
-    // คูปองส่วนลดในหน้าโปรโมชั่นทั้งหมด (openPromoHub)
-    applyVoucher: function(promoName) {
-      if (!promoName) return;
-      const container = document.getElementById('cartPromosContainer');
-      if (!container) return;
-
-      // ถ้าเลือกคูปองนี้อยู่แล้ว กดซ้ำ = ยกเลิกคูปองนั้น
-      const selects = Array.from(container.querySelectorAll('.cart-promo-select'));
-      for (let i = 0; i < selects.length; i++) {
-        const sel = selects[i];
-        const opt = sel.options[sel.selectedIndex];
-        const curName = opt ? (opt.getAttribute('data-name') || '') : '';
-        if (sel.value && curName === promoName) {
-          sel.parentElement.remove();
-          this.updateTotal();
-          window.app.toast('ยกเลิกคูปอง ' + promoName, 'info');
-          return;
-        }
-      }
-
-      // หาช่อง select ที่ยังว่าง ถ้าไม่มีให้เพิ่มแถวใหม่
-      let targetSelect = selects.find(s => !s.value);
-      if (!targetSelect) {
-        this.addPromoRow();
-        const updatedSelects = Array.from(container.querySelectorAll('.cart-promo-select'));
-        targetSelect = updatedSelects[updatedSelects.length - 1];
-      }
-      if (!targetSelect) return;
-
-      let matched = false;
-      Array.from(targetSelect.options).forEach((opt, idx) => {
-        if (opt.getAttribute('data-name') === promoName) {
-          targetSelect.selectedIndex = idx;
-          matched = true;
-        }
-      });
-
-      if (matched) {
-        this.updateTotal();
-        window.app.toast('ใช้คูปอง "' + promoName + '" แล้ว!', 'success');
-      }
+    // การ์ดส่วนลดในหน้าโปรโมชั่นทั้งหมด (openPromoHub) — i ชี้ไปที่ _hubPromos (ไม่ฝังข้อความจากชีตใน onclick) ; กดซ้ำ = เอาออก
+    applyVoucher: function(i) {
+      const p = (this._hubPromos || [])[i], box = document.getElementById('cartPromosContainer');
+      if (!p || !box) return;
+      const key = this.promoKey_(p), name = window.app.esc(p['Promo Name']), rows = () => [...box.querySelectorAll('.cart-promo-select')], mine = rows().find(s => s.value === key);
+      if (mine) { mine.parentElement.remove(); this.updateTotal(); return window.app.toast('ยกเลิกคูปอง ' + name, 'info'); }
+      if (!this.promosFor_().some(o => o.key === key)) return window.app.toast('คูปองนี้ใช้' + window.app.esc(this.promoScope_(p)) + ' กรุณาเลือกสินค้าลงตะกร้าก่อน', 'info');
+      if (!rows().some(s => !s.value)) this.addPromoRow();
+      rows().find(s => !s.value).value = key;
+      this.updateTotal();
+      window.app.toast('ใช้คูปอง "' + name + '" แล้ว!', 'success');
     },
 
     // ของแถมช่องทาง 3 ชุด (GiftMappings): คอลัมน์เดิม = ชุดที่ 1, สองคอลัมน์ใหม่ = ชุดที่ 2/3 — ต้องตรงกับ GIFT_SET_COLS_ ใน Code.js
@@ -1579,24 +1560,17 @@ window.app.pos = {
         });
         html += '</div></section>';
       }
-      // 2) คูปองส่วนลด — กด "เก็บใช้" = ใส่คูปองในตะกร้า (applyVoucher เดิม) แล้ววาดสถานะ "ใช้อยู่" ใหม่
-      const selectedNames = [];
-      document.querySelectorAll('.cart-promo-select').forEach(el => {
-        if (!el.value) return;
-        const opt = el.options[el.selectedIndex];
-        const name = opt ? (opt.getAttribute('data-name') || '') : '';
-        if (name) selectedNames.push(name);
-      });
-      const promos = (g.promotions || []).filter(p => ['เปิด', 'open', 'active', 'on', 'true'].includes((p.Status || '').toString().trim().toLowerCase()));
+      // 2) คูปองส่วนลด — เฉพาะตัวที่ใช้ได้ในช่องทางที่เลือกและมีสินค้าร่วมรายการขายอยู่ ; กด "เก็บใช้" = ใส่คูปองในตะกร้า (applyVoucher) แล้ววาดสถานะ "ใช้อยู่" ใหม่
+      const promos = this._hubPromos = this.openPromos_().filter(p => this.promoHits(p) || this.promoScope_(p)), inUse = [...document.querySelectorAll('.cart-promo-select')].map(s => s.value);
       if (promos.length) {
         html += '<section><div class="pm-sec-head"><h3 class="pm-sec-title">คูปองส่วนลด</h3><span class="pm-sec-sub">กดเพื่อใช้กับตะกร้า</span></div><div class="sf-promo-grid sf-promo-grid-sm">';
-        promos.forEach(p => {
-          const name = (p['Promo Name'] || '').toString().trim();
+        promos.forEach((p, i) => {
+          const scope = this.promoScope_(p), name = (p['Promo Name'] || '').toString().trim();
           const isPct = /percent|%/i.test((p['Discount Type'] || '').toString());
           const dVal = parseFloat((p.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0;
-          const on = selectedNames.includes(name);
-          html += '<div class="bnn-voucher-card sf-promo-coupon' + (on ? ' applied' : '') + '" onclick="window.app.pos.applyVoucher(\'' + escJs(name) + '\');window.app.pos.openPromoHub()">'
-            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(isPct ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY)) + '</div><div class="pm-v-name" title="' + esc(name) + '">' + esc(name) + '</div><div class="pm-v-note">คูปองส่วนลดท้ายบิล</div></div>'
+          const on = inUse.includes(this.promoKey_(p));
+          html += '<div class="bnn-voucher-card sf-promo-coupon' + (on ? ' applied' : '') + '" onclick="window.app.pos.applyVoucher(' + i + ');window.app.pos.openPromoHub()">'
+            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(isPct ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY)) + '</div><div class="pm-v-name" title="' + esc(name) + '">' + esc(name) + '</div><div class="pm-v-note' + (scope ? ' pm-v-only' : '') + '">' + esc(scope || 'คูปองส่วนลดท้ายบิล') + '</div></div>'
             + '<span class="pm-v-btn shrink-0' + (on ? ' on' : '') + '">' + (on ? '<i class="fas fa-check mr-0.5"></i>ใช้อยู่' : 'เก็บใช้') + '</span></div>';
         });
         html += '</div></section>';
@@ -3264,8 +3238,8 @@ window.app.pos = {
       const consentEl = document.getElementById('coConsent');
       if (consentEl && !consentEl.checked) { consentEl.focus(); return window.app.toast('กรุณาติ๊กยืนยันว่าลูกค้ารับทราบเงื่อนไขการจองและนโยบายความเป็นส่วนตัว', 'warning'); }
 
-      // ชื่อที่ส่งไป server เป็น Promo Name เพียวๆ เพื่อให้ validate ตรงกับชีตได้
-      const discountsList = this.capDiscounts().map(x => ({ name: x.name, value: x.value }));
+      // ชื่อที่ส่งไป server เป็น Promo Name เพียวๆ เพื่อให้ validate ตรงกับชีตได้ ; id = Promo ID ของส่วนลดตอนจอง (ชื่อซ้ำกันได้)
+      const discountsList = this.capDiscounts().map(x => Object.assign(x.id ? { id: x.id } : {}, { name: x.name, value: x.value }));
       const totalDiscountVal = discountsList.reduce((n, x) => n + x.value, 0);
       
       const ints=[]; document.querySelectorAll('#dynamicInterests input[type="checkbox"]:checked').forEach(e=>ints.push(e.value));
@@ -3318,17 +3292,15 @@ window.app.pos = {
                     window.app.pos.showOrderDone(res.orderId, pay, summaryHtml);
                   }
                   localStorage.removeItem('tg_cart'); window.app.pos.cartData=[];
+                  // เอาแถวส่วนลดออกก่อนวาดตะกร้าว่าง ไม่งั้นส่วนลดเฉพาะรุ่นจะเด้งข้อความว่าใช้ไม่ได้แล้ว ทับหน้ายืนยันใบจอง
+                  const pContainer = document.getElementById('cartPromosContainer'); if (pContainer) pContainer.innerHTML = '';
                   window.app.pos.saveAndRender(); 
                   window.app.pos.dropLookup_();
                   window.app.pos.CO_FIELDS.forEach(id => { if(document.getElementById(id)) document.getElementById(id).value = ''; });
                   if (document.getElementById('coConsent')) document.getElementById('coConsent').checked = false; // ลูกค้ารายถัดไปต้องยืนยันใหม่
                   document.getElementsByName('resStatus').forEach(r => r.checked = false);
                   
-                  const pContainer = document.getElementById('cartPromosContainer');
                   window.app.pos.appliedCoupons = []; window.app.pos.renderCouponChips();
-                  if(pContainer) {
-                    pContainer.innerHTML = '';
-                  }
                   
                   document.querySelectorAll('#dynamicInterests input[type="checkbox"]').forEach(c=>c.checked=false);
                   // ออเดอร์บันทึกสำเร็จไปแล้ว — ถ้ารีเฟรชข้อมูลพลาด ห้ามเด้ง error ให้ผู้ใช้เข้าใจผิดว่าจองไม่สำเร็จ
@@ -3338,12 +3310,12 @@ window.app.pos = {
                     window.app.pos.filter();
                   } catch(refreshErr) { console.warn('รีเฟรชข้อมูลหลังบันทึกออเดอร์ไม่สำเร็จ (สต๊อกบนการ์ดอาจยังเป็นค่าเก่า):', refreshErr); }
                } else if (res && res.code === 'CART_CHANGED') {
-                  // ยังไม่มีการบันทึก: โหลดข้อมูลสินค้าใหม่ ปรับราคาในตะกร้า แล้วให้ตรวจยอดก่อนยืนยันอีกครั้ง — หน้าจองและข้อมูลที่กรอกไว้ยังอยู่
-                  const pos = window.app.pos;
+                  // ยังไม่มีการบันทึก: โหลดข้อมูลสินค้าใหม่ ปรับราคาในตะกร้า เอาส่วนลดที่ใช้ไม่ได้แล้วออก แล้วให้ตรวจยอดก่อนยืนยันอีกครั้ง — หน้าจองและข้อมูลที่กรอกไว้ยังอยู่
+                  const pos = window.app.pos, was = pos.checkoutSummary().total;
                   await window.app.refreshGlobalData();
                   pos.syncCart(); pos.renderCart(); pos.updateTotal(); pos.renderCheckoutSummary(); pos.filter();
                   window.app.hideLoading();
-                  window.app.alertError('กรุณาตรวจตะกร้าอีกครั้ง', res.message + ((res.changes || []).length ? ' ระบบปรับยอดให้แล้ว กรุณาแจ้งลูกค้าก่อนกดยืนยันอีกครั้ง' : ''), 'warning');
+                  window.app.alertError('กรุณาตรวจตะกร้าอีกครั้ง', res.message + ((res.changes || []).length || pos.checkoutSummary().total !== was ? ' ระบบปรับยอดให้แล้ว กรุณาแจ้งลูกค้าก่อนกดยืนยันอีกครั้ง' : ''), 'warning');
                } else { window.app.alertError('บันทึกใบจองไม่สำเร็จ', (res && res.message) || 'กรุณาลองใหม่อีกครั้ง'); }
              } catch(e) {
                // timeout ≠ บันทึกไม่สำเร็จ — ออเดอร์อาจเข้าแล้ว (idempotency key กันซ้ำอยู่) อย่าให้ผู้ใช้รีบคีย์ใหม่ทันที
@@ -3474,7 +3446,7 @@ window.app.pos = {
 
             <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5 text-xs">
               <div class="flex justify-between text-slate-600 font-bold"><span>ราคารวมสินค้า</span><span>฿${subtotal.toLocaleString('en-US', window.app.MONEY)}</span></div>
-              ${promoDiscount > 0 ? `<div class="flex justify-between text-[#E11D48] font-bold"><span>ส่วนลดคูปอง / โปรโมชัน ${promoLabel ? '(' + esc(promoLabel) + ')' : ''}</span><span>-฿${promoDiscount.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
+              ${promoDiscount > 0 ? `<div class="flex justify-between gap-3 text-[#E11D48] font-bold"><span>ส่วนลดคูปอง / โปรโมชัน ${promoLabel ? '(' + esc(promoLabel) + ')' : ''}</span><span class="whitespace-nowrap">-฿${promoDiscount.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
               <div class="flex justify-between items-center pt-2 border-t border-slate-200">
                 <span class="text-sm font-black text-slate-900">ยอดชำระสุทธิ (Net Total)</span>
                 <span class="text-xl font-black text-[#E11D48] tabular-nums">฿${netTotal.toLocaleString('en-US', window.app.MONEY)}</span>

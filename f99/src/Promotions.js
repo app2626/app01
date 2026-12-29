@@ -33,6 +33,33 @@ function ensureGiftSetColumns_(ss) {
   return changed;
 }
 
+// ===== ส่วนลดตอนจองแยกตามสินค้าและช่องทาง (2026-12-29) =====
+// สองคอลัมน์ของชีต Promotions ชื่อเดียวกับ GiftMappings: ใช้กับสินค้า / ช่องทาง — ว่าง = ทั้งหมด ส่วนลดเดิมจึงใช้ได้เหมือนเดิม
+var PROMO_SCOPE_COLS_ = ["Target Mobile (SKU or Group)", "Channel"];
+// ชื่อของสินค้าที่ใส่ในช่อง "ใช้กับสินค้า" ได้
+var PROMO_NAME_COLS_ = ["SKU", "Product Group", "Model", "Marketing Model"];
+
+// ชีตเก่ามี 5 คอลัมน์ — เติมคอลัมน์ที่ขาดต่อท้าย (ทำซ้ำได้ ; ชีตนี้อ่าน/เขียนตามชื่อหัวคอลัมน์) ผู้เรียกต้องถือ script lock อยู่แล้ว
+function ensurePromoColumns_(ss) {
+  const sheet = ss.getSheetByName("Promotions");
+  if (!sheet || sheet.getLastColumn() < 1) return;
+  const last = sheet.getLastColumn(), heads = sheet.getRange(1, 1, 1, last).getValues()[0].map(cellText_), missing = PROMO_SCOPE_COLS_.filter(h => heads.indexOf(h) === -1);
+  if (!missing.length) return;
+  growSheet_(sheet, 1, last + missing.length);
+  sheet.getRange(1, last + 1, 1, missing.length).setValues([missing]).setFontWeight("bold").setBackground("#4F46E5").setFontColor("white");
+  clearTableCache_("Promotions");
+}
+
+// รายการที่คั่นด้วยจุลภาคมีชื่อใดชื่อหนึ่งใน names ไหม — ต้องตรงทั้งคำ ไม่สนตัวพิมพ์ ; ว่าง, *, ALL = ทั้งหมด
+// ของแถมจับคู่แบบ "เป็นส่วนหนึ่งของชื่อสินค้า" แต่ส่วนลดเป็นเงิน: ลด BUDS4 ต้องไม่ลด BUDS4 PRO
+// กติกาเดียวกับ window.app.listHits (JS.html) แก้ต้องแก้คู่กัน
+function listHits_(list, names) {
+  const words = v => cellText_(v).toLowerCase().split(',').map(w => w.trim()).filter(Boolean), want = words(list);
+  if (!want.length || want.some(w => w === '*' || w === 'all' || w === 'ทั้งหมด')) return true;
+  // ชื่อที่มีจุลภาคในตัว (POWERBANK 10,000MAH) ถูกแยกเป็นหลายคำ — เทียบเป็นคำที่ติดกัน
+  return names.some(n => { const own = words(n); return own.length > 0 && want.some((_, i) => own.every((w, j) => want[i + j] === w)); });
+}
+
 function initAutoPromotionsSheet_(ss) {
   let sheet = ss.getSheetByName("AutoPromotions");
   if (!sheet) {

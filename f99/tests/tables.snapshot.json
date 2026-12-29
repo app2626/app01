@@ -120,7 +120,9 @@
    "Promo Name",
    "Discount Type",
    "Value",
-   "Status"
+   "Status",
+   "Target Mobile (SKU or Group)",
+   "Channel"
   ],
   "Interests": [
    "Interest Name",
@@ -354,7 +356,8 @@
   "Start",
   "End",
   "Applied At",
-  "Closed At"
+  "Closed At",
+  "Target Mobile (SKU or Group)"
  ],
  "recordIds": {
   "Products": "SKU",

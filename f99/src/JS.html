@@ -55,7 +55,7 @@ window.app = {
           { id: 'interests', icon: 'fa-heart', label: 'ตัวเลือกความสนใจลูกค้า', sub: 'Booking Form Options', roles: ['Admin'] },
           { id: 'giftmappings', icon: 'fa-project-diagram', label: 'ชุดของแถม', sub: 'Gift Sets', hint: 'ซื้อรุ่นที่กำหนดแล้วลูกค้าได้เลือกของแถม', roles: ['Admin', 'Manager'] },
           { id: 'autopromotions', icon: 'fa-magic', label: 'ส่วนลดซื้อคู่อัตโนมัติ', sub: 'Auto Promotions', hint: 'ซื้อสินค้าสองหมวดด้วยกันแล้วได้ส่วนลดเอง เช่น มือถือคู่กับอุปกรณ์เสริม', roles: ['Admin', 'Manager'] },
-          { id: 'promotions', icon: 'fa-tags', label: 'ส่วนลดตอนจอง', sub: 'Checkout Discounts', hint: 'ส่วนลดที่พนักงานเลือกเองในตะกร้าตอนจอง', roles: ['Admin'] },
+          { id: 'promotions', icon: 'fa-tags', label: 'ส่วนลดตอนจอง', sub: 'Checkout Discounts', hint: 'ส่วนลดที่พนักงานเลือกเองในตะกร้าตอนจอง กำหนดให้ใช้เฉพาะรุ่นหรือช่องทางได้', roles: ['Admin'] },
           { id: 'coupons', icon: 'fa-ticket-alt', label: 'โค้ดส่วนลด', sub: 'Coupons', hint: 'ส่วนลดที่ได้เมื่อกรอกโค้ด กำหนดวันหมดอายุและจำนวนครั้งได้', roles: ['Admin'] },
           { id: 'banners', icon: 'fa-images', label: 'แบนเนอร์', sub: 'Banners', roles: ['Admin'] },
           { id: 'news', icon: 'fa-newspaper', label: 'ข่าวสาร', sub: 'News', roles: ['Admin'] },
@@ -303,6 +303,13 @@ window.app = {
     const toks = pc.split(/[,;|]/).map(t => t.trim().toLowerCase()).filter(Boolean);
     if (toks.some(t => t === '*' || t === 'all' || t === 'ทั้งหมด')) return true;
     return pc.includes(cur);
+  },
+  // รายการที่คั่นด้วยจุลภาคมีชื่อใดชื่อหนึ่งใน names ไหม (สินค้า / ช่องทางของส่วนลดตอนจอง) — ต้องตรงทั้งคำ ไม่สนตัวพิมพ์ ; ว่าง, *, ALL = ทั้งหมด
+  // กติกาเดียวกับ listHits_ ใน Promotions.js แก้ต้องแก้คู่กัน
+  listHits: function(list, names) {
+    const words = v => String(v === null || v === undefined ? '' : v).toLowerCase().split(',').map(w => w.trim()).filter(Boolean), want = words(list);
+    if (!want.length || want.some(w => w === '*' || w === 'all' || w === 'ทั้งหมด')) return true;
+    return names.some(n => { const own = words(n); return own.length > 0 && want.some((_, i) => own.every((w, j) => want[i + j] === w)); });
   },
 
   emptyState: function(opts) {
@@ -2355,7 +2362,16 @@ window.app = {
         { key: 'Branch Code', label: 'สาขา', type: 'select', options: window.app.branchOptions() },
         { key: 'Accessible Menus', label: 'เมนูที่เข้าได้ (ไม่ติ๊กเลย = ตามบทบาท)', type: 'multi_select_menu' }
     ]];
-    case 'promotions': return ['Promotions', 'Promo ID', [{ key: 'Promo ID', label: 'รหัสโปรโมชัน (สร้างอัตโนมัติ เช่น P-001)', type: 'text' }, { key: 'Promo Name', label: 'ชื่อโปรโมชัน', type: 'text' }, { key: 'Discount Type', label: 'ประเภทส่วนลด', type: 'select', options: [{ value: 'Fixed', label: 'ลดเป็นบาท' }, { value: 'Percent', label: 'ลดเป็นเปอร์เซ็นต์ (%)' }] }, { key: 'Value', label: 'มูลค่า (บาท หรือ %)', type: 'number' }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]];
+    case 'promotions': return ['Promotions', 'Promo ID', [
+        { key: 'Promo ID', label: 'รหัสโปรโมชัน', type: 'text', hint: 'สร้างอัตโนมัติ เช่น P-001' },
+        { key: 'Promo Name', label: 'ชื่อโปรโมชัน', type: 'text' },
+        { key: 'Discount Type', label: 'ประเภทส่วนลด', type: 'select', options: [{ value: 'Fixed', label: 'ลดเป็นบาท' }, { value: 'Percent', label: 'ลดเป็นเปอร์เซ็นต์ (%)' }] },
+        { key: 'Value', label: 'มูลค่า', type: 'number', hint: 'บาท หรือ %' },
+        // blank = ข้อความที่ตารางแสดงเมื่อช่องว่าง (ว่าง = ใช้ได้ทั้งหมด)
+        { key: 'Target Mobile (SKU or Group)', label: 'ใช้กับสินค้า', type: 'text', hint: 'รุ่น / กลุ่มสินค้า / SKU · เว้นว่าง = ทุกรุ่น', blank: 'ทุกรุ่น' },
+        { key: 'Channel', label: 'ช่องทางที่ใช้ได้', type: 'multi_select_channel', hint: 'เว้นว่าง = ทุกช่องทาง', blank: 'ทุกช่องทาง' },
+        { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }
+    ]];
     case 'coupons': return ['Coupons', 'Code', [{ key: 'Code', label: 'โค้ดคูปอง (เช่น NEWYEAR500)', type: 'text' }, { key: 'Description', label: 'รายละเอียด', type: 'text' }, { key: 'Discount Type', label: 'ประเภทส่วนลด', type: 'select', options: [{ value: 'Fixed', label: 'ลดเป็นบาท' }, { value: 'Percent', label: 'ลดเป็นเปอร์เซ็นต์ (%)' }] }, { key: 'Value', label: 'มูลค่า (บาท หรือ %)', type: 'number' }, { key: 'Min Spend', label: 'ยอดซื้อขั้นต่ำ', type: 'number' }, { key: 'Max Uses', label: 'ใช้ได้สูงสุด (0 = ไม่จำกัด)', type: 'number' }, { key: 'Used Count', label: 'ใช้ไปแล้ว', type: 'number' }, { key: 'Start Date', label: 'วันเริ่มใช้ (เว้นว่าง = ใช้ได้ทันที)', type: 'date' }, { key: 'Expiry Date', label: 'วันหมดอายุ (เว้นว่าง = ไม่หมดอายุ)', type: 'date' }, { key: 'Show On Store', label: 'แสดงโค้ดหน้าร้าน (หน้าโปรโมชั่นทั้งหมด)', type: 'select', options: ['ปิด', 'เปิด'] }, { key: 'Status', label: 'สถานะ', type: 'select', options: ['เปิด', 'ปิด'] }]];
     case 'inventorylog': return ['InventoryLog', 'Log ID', [{ key: 'Log ID', label: 'รหัสบันทึก', type: 'readonly' }, { key: 'Timestamp', label: 'วันเวลา', type: 'readonly' }, { key: 'SKU', label: 'SKU', type: 'readonly' }, { key: 'Action', label: 'การทำรายการ', type: 'readonly' }, { key: 'Qty', label: 'จำนวน', type: 'readonly' }, { key: 'Branch Code', label: 'สาขา', type: 'readonly' }, { key: 'User', label: 'ผู้ใช้', type: 'readonly' }], true];
     case 'auditlog': return ['AuditLog', 'Log ID', [{ key: 'Log ID', label: 'รหัสบันทึก', type: 'readonly' }, { key: 'Timestamp', label: 'วันเวลา', type: 'readonly' }, { key: 'User', label: 'ผู้ใช้', type: 'readonly' }, { key: 'Action', label: 'การทำรายการ', type: 'readonly' }, { key: 'Details', label: 'รายละเอียด', type: 'readonly' }], true];

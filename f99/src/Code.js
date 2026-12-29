@@ -139,6 +139,11 @@ function apiHandlerInner_(action, payload, userToken) {
           const gLock = writeLock_();
           try { ensureGiftSetColumns_(ss); } finally { gLock.releaseLock(); }
         }
+        // Promotions: Admin เปิดหน้านี้ครั้งแรกหลังอัปเดต → เติมคอลัมน์ สินค้า / ช่องทาง (idempotent)
+        if (payload.tableName === 'Promotions' && secureUser.Role === 'Admin') {
+          const pLock = writeLock_();
+          try { ensurePromoColumns_(ss); } finally { pLock.releaseLock(); }
+        }
         if (payload.tableName === 'Coupons') {
           if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
           ensureCouponsSheet_(ss);

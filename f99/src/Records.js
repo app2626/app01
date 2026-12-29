@@ -53,6 +53,7 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
     if (tableName === 'Products') ensureProductSpecColumns_(ss);
     if (tableName === 'Coupons') ensureCouponsSheet_(ss);
     if (tableName === 'GiftMappings') ensureGiftSetColumns_(ss);
+    if (tableName === 'Promotions') ensurePromoColumns_(ss);
     // ชีตเสริม (Channels, Promotions, Interests, OrderStatus, Target, ...) ไม่ถูกสร้างตอนติดตั้งแล้ว — สร้างตอนบันทึกรายการแรก
     if (!ss.getSheetByName(tableName)) ensureSheet_(ss, tableName);
     const sheet = ss.getSheetByName(tableName); const data = sheet.getDataRange().getDisplayValues(); const headers = data[0].map(h => h.toString().trim()); let idIndex = headers.indexOf(idField); let rowIndex = -1;

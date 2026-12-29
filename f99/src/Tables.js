@@ -55,8 +55,9 @@ var TABLES_ = {
     free: ["Channel Name", "Description"], text: ['Channel ID'], importCsv: { autoId: { prefix: 'CH-', pad: 2 } }
   },
   Promotions: {
-    headers: ["Promo ID", "Promo Name", "Discount Type", "Value", "Status"],
-    create: 'extra', read: ROLES_ALL_, id: 'Promo ID', edit: true, cache: true, bulkDelete: true, bulkStatus: true, free: ["Promo Name"], text: ['Promo ID']
+    // สองคอลัมน์ท้าย = ใช้กับสินค้า / ช่องทางไหน (ว่าง = ทั้งหมด) ; ชีตเก่าเติมด้วย ensurePromoColumns_
+    headers: ["Promo ID", "Promo Name", "Discount Type", "Value", "Status", "Target Mobile (SKU or Group)", "Channel"],
+    create: 'extra', read: ROLES_ALL_, id: 'Promo ID', edit: true, cache: true, bulkDelete: true, bulkStatus: true, free: ["Promo Name"], text: ['Promo ID', "Target Mobile (SKU or Group)"]
   },
   Interests: { headers: ["Interest Name", "Status"], create: 'extra', read: ROLES_ALL_, id: 'Interest Name', edit: true, cache: true, free: ["Interest Name"] },
   OrderStatus: { headers: ["Status ID", "Status Name", "Color Code"], create: 'extra', read: ROLES_ALL_ },

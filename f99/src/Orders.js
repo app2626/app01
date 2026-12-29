@@ -239,6 +239,7 @@ function checkoutLocked_(payload, secureUser, ss, after) {
     let totalMobileQty = 0;
     let catTotals = {};   // ยอดเงินต่อหมวด (ราคาจากชีต) — ใช้คำนวณ Auto Bundle ซ้ำฝั่ง server
     let catQtys = {};     // จำนวนชิ้นต่อหมวด
+    const cartLines = []; // ชื่อที่ใช้จับคู่กับส่วนลดตอนจอง + ยอดเงินของแต่ละรายการ
 
     const giftMappings = getTableDataAsJson_(ss.getSheetByName("GiftMappings"));
     payload.cart.forEach(item => {
@@ -276,6 +277,7 @@ function checkoutLocked_(payload, secureUser, ss, after) {
       const allowedGifts = { brand: [], channel: [], channelSets: GIFT_SET_COLS_.map(() => []) };
       const mainProductRow = prodData.find(r => String(r[skuIdx]) === String(item.SKU)) || [];
       const groupIdx = headers.indexOf("Product Group");
+      cartLines.push({ names: PROMO_NAME_COLS_.map(c => mainProductRow[headers.indexOf(c)]), amount: itemPrice * qty });
       const addGiftNames = (value, target) => (value || '').toString().split(',').map(v => v.trim().toLowerCase()).filter(Boolean).forEach(v => target.push(v));
       giftMappings.forEach(mapping => {
         const target = (mapping['Target Mobile (SKU or Group)'] || '').toString().trim();
@@ -436,7 +438,7 @@ function checkoutLocked_(payload, secureUser, ss, after) {
         }
       });
       let autoBundleUsed = 0;
-      // สะสมยอดใช้ต่อชื่อโปรโมชั่น — กัน client ส่งชื่อโปรเดิมซ้ำหลายแถวแล้วแต่ละแถวผ่านเพดานแยกกันเป็นเอกเทศ (เพดานจริงต้องนับรวมต่อโปรหนึ่งชื่อ)
+      // สะสมยอดใช้ต่อแถวในชีต Promotions — กัน client ส่งโปรเดิมซ้ำหลายแถวแล้วแต่ละแถวผ่านเพดานแยกกันเป็นเอกเทศ (เพดานจริงต้องนับรวมต่อโปรหนึ่งแถว)
       const promoUsed = {};
       // โค้ดคูปอง (ชื่อส่วนลดขึ้นต้นด้วย COUPON:) — ตรวจกับชีต Coupons ฝั่ง server ทุกครั้ง และนับการใช้งานหลังบันทึกออเดอร์สำเร็จ
       const couponRows = getTableDataAsJson_(ss.getSheetByName("Coupons"), true);
@@ -459,16 +461,22 @@ function checkoutLocked_(payload, secureUser, ss, after) {
           if (val > ev.discount + 0.01) throw new Error("มูลค่าส่วนลดเกินที่คูปองกำหนด: " + cCode);
           if (goodsLeft > 0) couponCodesUsed.push(cCode.toUpperCase()); // ไม่ได้ลดจริง = ไม่นับสิทธิ์คูปอง
         } else {
-          const promo = promoList.find(p => (p['Promo Name'] || '').toString().trim() === dName && ['เปิด', 'open', 'active', 'on', 'true'].includes((p.Status || '').toString().trim().toLowerCase()));
-          if (!promo) throw new Error("ไม่พบโปรโมชั่นส่วนลด หรือโปรโมชั่นถูกปิดใช้งาน: " + dName);
-          // รองรับค่าที่มีสัญลักษณ์ เช่น "฿500", "10%", "1,000 บาท" ให้ตรงกับที่หน้า POS อ่านได้
-          const promoVal = parseFloat((promo.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0;
-          // โปร Percent: เพดานส่วนลด = pct% ของยอดสินค้ารวมในออเดอร์ (ราคาจากชีต) — Fixed: เพดาน = Value ตรงๆ
-          const promoType = /percent|%/i.test((promo['Discount Type'] || '').toString()) ? 'Percent' : 'Fixed';
-          const goodsTotal = Object.keys(catTotals).reduce((s, k) => s + catTotals[k], 0);
-          const maxVal = promoType === 'Percent' ? (goodsTotal * promoVal) / 100 : promoVal;
-          promoUsed[dName] = (promoUsed[dName] || 0) + val;
-          if (promoUsed[dName] > maxVal + 0.01) throw new Error("มูลค่าส่วนลดเกินที่โปรโมชั่นกำหนด: " + dName);
+          // ชื่อซ้ำกันได้ (แยกแถวตามรุ่น) จึงดูจากรหัสที่หน้าเว็บส่งมา ; หน้าที่เปิดค้างไว้ก่อนอัปเดตไม่ส่งรหัส = แถวที่ใช้กับตะกร้านี้ได้และเพดานพอดีกับยอดที่สุด
+          // ผิดข้อไหนก็ตอบ CART_CHANGED: หน้าเว็บโหลดส่วนลดใหม่ ถอดตัวที่ใช้ไม่ได้ออก แล้วให้ยืนยันอีกครั้ง
+          const dId = cellText_(d.id);
+          const offers = promoList.filter(p => cellText_(p['Promo Name']) === dName && ['เปิด', 'open', 'active', 'on', 'true'].includes(cellText_(p.Status).toLowerCase()) && (!dId || cellText_(p['Promo ID']) === dId)).map(p => {
+            const base = listHits_(p[PROMO_SCOPE_COLS_[1]], [actualChannel]) ? cartLines.reduce((s, l) => s + (listHits_(p[PROMO_SCOPE_COLS_[0]], l.names) ? l.amount : 0), 0) : 0; // ยอดสินค้าที่ร่วมรายการ (ราคาจากชีต)
+            // รองรับค่าที่มีสัญลักษณ์ เช่น "฿500", "10%", "1,000 บาท" ให้ตรงกับที่หน้า POS อ่านได้
+            const promoVal = parseFloat((p.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0, used = promoUsed[p._rowIndex] || 0;
+            // โปร Percent: เพดานส่วนลด = pct% ของยอดสินค้าที่ร่วมรายการ — Fixed: เพดาน = Value ตรงๆ (ครั้งเดียวต่อบิล)
+            return { row: p._rowIndex, base: base, used: used, left: (/percent|%/i.test(cellText_(p['Discount Type'])) ? (base * promoVal) / 100 : promoVal) - used };
+          });
+          if (!offers.length) throw cartChangedError_("ไม่พบโปรโมชั่นส่วนลด หรือโปรโมชั่นถูกปิดใช้งาน: " + dName + " (ยังไม่มีการบันทึก)");
+          const fits = offers.filter(o => o.base > 0), offer = fits.filter(o => val <= o.left + 0.01).sort((a, b) => a.left - b.left)[0];
+          if (!fits.length) throw cartChangedError_('"' + dName + '" ใช้กับสินค้าในตะกร้านี้หรือช่องทาง ' + actualChannel + " ไม่ได้ (ยังไม่มีการบันทึก)");
+          if (!offer) throw cartChangedError_("มูลค่าส่วนลดเกินที่โปรโมชั่นกำหนด: " + dName + " (ยังไม่มีการบันทึก)");
+          promoUsed[offer.row] = offer.used + val;
+          val = Math.min(val, offer.base - offer.used); // ไม่เกินราคาของสินค้าที่ร่วมรายการ
         }
         val = Math.min(val, goodsLeft);
         if (!(val > 0)) return;

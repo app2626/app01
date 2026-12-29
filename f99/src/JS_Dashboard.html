@@ -229,10 +229,10 @@ window.app.dashboard = {
       const noPrice = sellable.filter(p => !((parseFloat(txt(p.Price).replace(/[^\d.\-]/g, '')) || 0) > 0)).length;
       const end = txt(st.ReserveEnd) ? new Date(st.ReserveEnd) : null;
       const windowSet = !!txt(st.ReserveStart) && !!end && !isNaN(end.getTime());
-      // ช่องทางที่ชุดของแถม/โปรโมชั่นอัตโนมัติอ้างถึง แต่ไม่มีสาขาไหนใช้ = เงื่อนไขนั้นจะไม่ตรงกับช่องทางใดในหน้าร้าน
+      // ช่องทางที่ชุดของแถม/โปรโมชั่นอัตโนมัติ/ส่วนลดตอนจองอ้างถึง แต่ไม่มีสาขาไหนใช้ = เงื่อนไขนั้นจะไม่ตรงกับช่องทางใดในหน้าร้าน
       const used = {}; branches.forEach(b => { const c = txt(b.Channel).toLowerCase(); if (c) used[c] = true; });
       const orphan = [];
-      (g.giftMappings || []).concat(g.autoPromotions || []).filter(open).forEach(r => txt(r.Channel).split(',').map(t => t.trim()).filter(t => t && !isAll(t)).forEach(t => { if (!used[t.toLowerCase()] && orphan.indexOf(t) === -1) orphan.push(t); }));
+      (g.giftMappings || []).concat(g.autoPromotions || [], g.promotions || []).filter(open).forEach(r => txt(r.Channel).split(',').map(t => t.trim()).filter(t => t && !isAll(t)).forEach(t => { if (!used[t.toLowerCase()] && orphan.indexOf(t) === -1) orphan.push(t); }));
       const left = windowSet ? end.getTime() - Date.now() : 0;
       return [
         { id: 'branches', need: true, ok: branches.length > 0, title: 'เพิ่มสาขา', detail: 'ยังไม่มีสาขา หน้าร้านจะเลือกช่องทางและสาขาไม่ได้', href: '#branches' },

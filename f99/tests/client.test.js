@@ -2924,6 +2924,110 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     });
   }
 
+  section('DISCOUNTS BY PRODUCT AND CHANNEL (2026-12-29)', 4);
+  curPhase = 'promo29';
+  if (inPart()) {
+    const TGT = 'Target Mobile (SKU or Group)', prow = id => sheets.Promotions.rows.find(r => r[0] === id), pcol = n => sheets.Promotions.rows[0].indexOf(n), ocol = n => sheets.Orders.rows[0].indexOf(n);
+    const go = async (hash, ready) => { await ev("window.Swal&&Swal.close();location.hash='" + hash + "';true"); await waitFor(ready); await sleep(250); };
+    const pick = async (id, v) => { await ev("(()=>{const e=document.getElementById('" + id + "');e.value='" + v + "';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()"); };
+    const shop = async (channel, branch) => { await go('#pos', "window.app.currentRoute==='pos'&&!!document.getElementById('posBranchSelect')"); await pick('posChannelSelect', channel || 'Retail'); await pick('posBranchSelect', branch || 'B01'); await waitFor("document.getElementById('criteriaOverlay').classList.contains('hidden')"); };
+    const P = (id, name, value, target, channel, more) => Object.assign({ 'Promo ID': id, 'Promo Name': name, 'Discount Type': 'Fixed', Value: String(value), Status: 'เปิด', [TGT]: target || '', Channel: channel || '' }, more);
+    // the discounts the page knows, and the goods in the cart: {SKU: pieces}
+    const promos = list => ev("(()=>{const g=window.app.globalData;window.__promos=window.__promos||g.promotions;g.promotions=" + JSON.stringify(list) + ";window.app.pos.populateSelects();return true})()");
+    const cart = async goods => { await ev("(()=>{const p=window.app.pos,q=" + JSON.stringify(goods) + ";p._companionPrompted={};p.isBookingBlocked=false;p.appliedCoupons=[];p.cartData=Object.keys(q).map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:q[s],brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()"); };
+    const leave = async () => { await ev("(()=>{const p=window.app.pos,g=window.app.globalData;window.Swal&&Swal.close();if(window.__promos){g.promotions=window.__promos;delete window.__promos}['promoHubModal','checkoutModal','orderDoneModal','cartDrawer'].forEach(m=>{if(m!=='cartDrawer'&&document.getElementById(m))window.app.hideModal(m)});p.cartData=[];if(document.getElementById('cartPromosContainer')){p.populateSelects();p.saveAndRender()}return true})()"); await waitFor("!document.querySelector('.swal2-container')"); };
+    // rows of the cart: the names offered (* chosen, - cannot be chosen again), whether a row can be added, the money taken off
+    const look = async () => JSON.parse(await ev("JSON.stringify({rows:[...document.querySelectorAll('.cart-promo-select')].map(s=>[...s.options].slice(1).map(o=>(o.selected?'*':'')+(o.disabled?'-':'')+o.textContent)),add:!document.getElementById('cartAddPromo').classList.contains('hidden'),off:document.getElementById('cartDiscount').textContent})"));
+    const add = () => ev("document.getElementById('cartAddPromo').click();true"), choose = (row, i) => ev("(()=>{const s=document.querySelectorAll('.cart-promo-select')[" + row + "];s.selectedIndex=" + i + ";s.onchange();return true})()");
+    const toast = () => ev("(()=>{const t=document.querySelector('.swal2-toast .swal2-title');return t?t.textContent:''})()"), quiet = async () => { await ev("window.Swal&&Swal.close();true"); await waitFor("!document.querySelector('.swal2-container')"); };
+    const T1 = 'ลดเปิดตัว · เฉพาะ Samsung Galaxy Test1', T4 = 'ลดเปิดตัว · เฉพาะ Samsung Galaxy Test4';
+
+    await T('cart: only discounts for the goods in it are offered (the whole model name counts), each says for which model, two models with one discount name are two choices', async () => {
+      try {
+        await shop(); await cart({}); await promos([P('P-1', 'ลดเปิดตัว', 300, 'Galaxy Test1'), P('P-2', 'ลดเปิดตัว', 900, 'galaxy test4, T7-0'), P('P-3', 'ลดทั้งร้าน', 100), P('P-4', 'ปิดอยู่', 5, 'Galaxy Test1', '', { Status: 'ปิด' })]);
+        await add(); eq(await look(), { rows: [['ลดทั้งร้าน']], add: false, off: '-฿0' }, 'empty cart');
+        await cart({ 'T10-0': 1 }); eq((await look()).rows, [['ลดทั้งร้าน']], 'Galaxy Test10 is not Galaxy Test1');
+        await cart({ 'T1-0': 1 }); eq(await look(), { rows: [[T1, 'ลดทั้งร้าน']], add: true, off: '-฿0' }, 'Test1');
+        await cart({ 'T1-1': 1, 'T4-0': 1 }); const both = 'ลดเปิดตัว · เฉพาะ Samsung Galaxy Test4, Galaxy Test7 Black'; eq((await look()).rows, [[T1, both, 'ลดทั้งร้าน']], 'another colour of Test1, and Test4');
+        await choose(0, 1); await add(); await choose(1, 2); eq(await look(), { rows: [['*' + T1, '-' + both, 'ลดทั้งร้าน'], ['-' + T1, '*' + both, 'ลดทั้งร้าน']], add: true, off: '-฿1,200' }, 'both chosen');
+      } finally { await leave(); }
+    });
+    await T('cart: percent is counted on the goods it is for, a fixed amount never takes off more than these goods cost', async () => {
+      try {
+        await shop(); await promos([P('P-1', 'ลด 10%', 10, 'Galaxy Test1', '', { 'Discount Type': 'Percent' }), P('P-2', 'ลดหนัก', 8000, 'Series-1')]); await cart({ 'T1-0': 2, 'T4-0': 1 });
+        await add(); await choose(0, 1); eq((await look()).off, '-฿1,300', '10% of 2 x 6,500'); await add(); await choose(1, 2); eq((await look()).off, '-฿9,300', 'and 8,000 of 13,000');
+        await cart({ 'T1-0': 1, 'T4-0': 1 }); eq((await look()).off, '-฿7,150', '650 + 6,500 (the goods cost 6,500)'); eq((await look()).rows[0][0], '*ลด 10% (10%) · เฉพาะ Samsung Galaxy Test1');
+      } finally { await leave(); }
+    });
+    await T('cart: a chosen discount goes away with its goods or its channel and the page says which one; the others stay', async () => {
+      try {
+        await shop(); await promos([P('P-1', 'ลด <b>เปิดตัว</b>', 300, 'Galaxy Test1'), P('P-2', 'ลดหน้าร้าน', 200, '', 'Retail'), P('P-3', 'ลดทั้งร้าน', 100), P('P-4', 'ลดออนไลน์', 50, '', 'B2B, online')]); await cart({ 'T1-0': 1, 'T4-0': 1 });
+        eq((await look()).rows, []); for (const i of [1, 2, 3]) { await add(); await choose(i - 1, i); } eq(await look().then(x => [x.off, x.add, x.rows[0].length]), ['-฿600', false, 3], 'three chosen, the online one is not offered'); await quiet();
+        await ev("window.app.pos.removeCartItem(0);true"); eq((await look()).off, '-฿300', 'its goods were taken out'); ok(/^เอา "ลด <b>เปิดตัว<\/b>" ออกแล้ว/.test(await toast()) && !/หน้าร้าน|ทั้งร้าน/.test(await toast()), 'message: ' + await toast()); await sleep(250); await shot('cart-discount-gone'); await quiet();
+        await pick('posChannelSelect', 'Online'); eq(await look().then(x => [x.rows.map(r => r.find(o => o[0] === '*')), x.off, x.add]), [['*ลดทั้งร้าน'], '-฿100', true], 'other channel'); ok(/ลดหน้าร้าน/.test(await toast()), 'message: ' + await toast());
+        eq((await look()).rows, [['*ลดทั้งร้าน', 'ลดออนไลน์']]); await quiet(); await cart({}); eq(await look().then(x => x.rows.length), 1, 'a discount for everything stays with an empty cart'); eq(await toast(), '');
+      } finally { await leave(); }
+    });
+    await T('promotions window: the discounts of the chosen channel with the models they are for; without such goods in the cart it says so and adds nothing; pressed again it is taken out', async () => {
+      const cards = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#promoHubBody .sf-promo-coupon[onclick*=applyVoucher]')].map(c=>[c.querySelector('.pm-v-val').textContent,c.querySelector('.pm-v-name').textContent,c.querySelector('.pm-v-note').textContent,c.classList.contains('applied')]))"));
+      const open = () => ev("window.app.hideModal('promoHubModal');window.app.pos.openPromoHub();true"), press = async i => { await quiet(); await ev("document.querySelectorAll('#promoHubBody .sf-promo-coupon[onclick*=applyVoucher]')[" + i + "].click();true"); };
+      try {
+        await shop(); await cart({}); await promos([P('P-1', 'ลดเปิดตัว', 300, 'Galaxy Test1'), P('P-2', 'ลดเปิดตัว', 5, 'Series-1', '', { 'Discount Type': 'Percent' }), P('P-3', 'ลดทั้งร้าน', 100), P('P-4', 'ลดออนไลน์', 50, '', 'Online'), P('P-5', 'รุ่นที่ไม่ขายแล้ว', 50, 'ไม่มีรุ่นนี้')]); await open();
+        eq(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#promoHubBody .sf-promo-coupon[onclick*=applyVoucher] .pm-v-note')].map(n=>getComputedStyle(n).color===getComputedStyle(n.parentElement.querySelector('.pm-v-name')).color))")), [true, true, false], 'the models are as easy to read as the name');
+        const all = 'คูปองส่วนลดท้ายบิล', list = [['ลด ฿300', 'ลดเปิดตัว', 'เฉพาะ Samsung Galaxy Test1', false], ['ลด 5%', 'ลดเปิดตัว', 'เฉพาะ Samsung Galaxy Test1, Samsung Galaxy Test5 และอีก 6 รุ่น', false], ['ลด ฿100', 'ลดทั้งร้าน', all, false]];
+        eq(await cards(), list); await sleep(300); await shot('promo-page-by-model');
+        await press(0); ok(/Samsung Galaxy Test1/.test(await toast()) && /ตะกร้า/.test(await toast()), 'message: ' + await toast()); eq([(await look()).rows.length, (await cards())[0][3]], [0, false], 'nothing was added');
+        await press(2); eq([(await look()).rows.length, (await cards())[2][3]], [1, true], 'one for everything can be taken first');
+        await cart({ 'T1-0': 1 }); await open(); await press(1); eq([(await look()).off, (await cards()).map(c => c[3])], ['-฿425', [false, true, true]], '5% of 6,500 + 100'); await press(1); eq([(await look()).off, (await cards()).map(c => c[3])], ['-฿100', [false, false, true]], 'pressed again');
+        await ev("window.app.hideModal('promoHubModal');true"); await pick('posChannelSelect', 'Online'); await open(); eq((await cards()).map(c => c[1]), ['ลดเปิดตัว', 'ลดเปิดตัว', 'ลดทั้งร้าน', 'ลดออนไลน์'], 'channel Online');
+      } finally { await leave(); }
+    });
+    await T('booking: the chosen row is what the sheet records; a discount that was given to another model meanwhile is taken out, the typed data stays, the next confirm books without it', async () => {
+      const keep = JSON.stringify(sheets.Promotions.rows), rowsOf = () => sheets.Orders.rows.slice(1), fresh = async () => { ctx.clearTableCache_('Promotions'); await ev("window.app.refreshGlobalData().then(()=>true)"); };
+      const fill = async () => { await ev("(()=>{window.app.pos.openCheckoutModal();const set=(id,v)=>{document.getElementById(id).value=v};set('coCustomer','ลูกค้า ทดสอบ');set('coPhone','0812345678');set('coEmail','a@b.co');set('coIdCard','AB123456');set('bkStaffName','พนักงาน');set('bkPhone','0899999999');document.getElementById('radResF').checked=true;document.getElementById('coConsent').checked=true;return true})()"); await sleep(300); };
+      const confirm = async done => { await ev("window.app.pos.submitCheckout();true"); await waitFor("Swal.isVisible()&&/ยืนยัน/.test(Swal.getConfirmButton().textContent)"); await ev("Swal.getConfirmButton().click();true"); await waitFor(done); }, saved = "!document.getElementById('orderDoneModal').classList.contains('hidden')";
+      try {
+        await ctx.apiHandler('GET_TABLE', { tableName: 'Promotions' }, AT); [['P-901', 300, 'Galaxy Test1'], ['P-902', 900, 'Galaxy Test4']].forEach(([id, v, t]) => { const r = ctx.apiHandler('SAVE_RECORD', { tableName: 'Promotions', data: P(id, 'ลดเปิดตัว', v, t) }, AT); if (r.status !== 'success') throw new Error(r.message); });
+        await fresh(); await shop(); await cart({ 'T4-0': 1 }); await add(); await choose(0, await ev("[...document.querySelector('.cart-promo-select').options].findIndex(o=>/Test4/.test(o.textContent))")); await fill();
+        const n0 = rowsOf().length; prow('P-902')[pcol(TGT)] = 'Galaxy Test1'; ctx.clearTableCache_('Promotions');
+        await confirm("Swal.isVisible()&&/ลดเปิดตัว/.test(document.querySelector('.swal2-html-container').textContent)"); const say = await ev("document.querySelector('.swal2-html-container').textContent"); ok(/ยังไม่มีการบันทึก/.test(say) && /ปรับยอดให้แล้ว/.test(say), 'message: ' + say); eq(rowsOf().length, n0, 'nothing saved'); await shot('checkout-discount-gone');
+        await quiet(); eq(JSON.parse(await ev("JSON.stringify([document.getElementById('coCustomer').value,document.getElementById('coBarTotal').textContent,document.querySelectorAll('.cart-promo-select').length,document.getElementById('checkoutModal').classList.contains('hidden')])")), ['ลูกค้า ทดสอบ', '฿11,000', 0, false], 'form and total');
+        await confirm(saved); eq(rowsOf().slice(n0).map(r => [r[ocol('SKU')], Number(r[ocol('Row Total')])]), [['T4-0', 11000]], 'booked without it'); await ev("window.app.hideModal('orderDoneModal');true"); await quiet();
+        prow('P-902')[pcol(TGT)] = 'Galaxy Test4'; await fresh(); await cart({ 'T4-0': 1 }); await add(); await choose(0, await ev("[...document.querySelector('.cart-promo-select').options].findIndex(o=>/Test4/.test(o.textContent))")); await fill();
+        const n1 = rowsOf().length; await confirm(saved); eq(rowsOf().slice(n1).map(r => [r[ocol('SKU')], r[ocol('SKU')] === 'DISCOUNT' ? r[ocol('Product Name')] : '', Number(r[ocol('Row Total')])]), [['T4-0', '', 11000], ['DISCOUNT', 'ลดเปิดตัว', -900]], 'booked with it');
+        await sleep(300); ok(!/ลดเปิดตัว/.test(await toast()), 'no message about the discount after the booking: ' + await toast()); eq(await ev("document.querySelectorAll('.cart-promo-select').length"), 0, 'no row is left for the next customer');
+      } finally { sheets.Promotions.rows = JSON.parse(keep); await fresh(); await leave(); }
+    });
+    await T('back office: the discount form has product and channel like the gift sets; the hint counts whole names and says which were not found; saved values and "everything" are readable in the table', async () => {
+      const keep = JSON.stringify(sheets.Promotions.rows), ready = "window.app.grid.tableName==='Promotions'&&(window.app.grid.dataList||[]).length>0&&!!document.getElementById('formModal')";
+      const hint = v => ev("(()=>{const i=document.getElementById('field_" + TGT + "'),h=document.getElementById('giftTargetHint');i.value=" + JSON.stringify(v) + ";i.dispatchEvent(new Event('input',{bubbles:true}));return h.textContent+(getComputedStyle(h).color==='rgb(225, 29, 72)'?' (red)':'')})()");
+      try {
+        await go('#promotions', ready); await ev("window.app.grid.handleAddClick();true"); await sleep(300);
+        eq(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#dynamicForm .fm-field>label')].map(l=>l.textContent))")), ['รหัสโปรโมชัน', 'ชื่อโปรโมชัน', 'ประเภทส่วนลด', 'มูลค่า', 'ใช้กับสินค้า', 'ช่องทางที่ใช้ได้', 'สถานะ']);
+        const offered = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#targetList option')].map(o=>o.value))")); ['*', 'Series-1', 'Galaxy Test1', 'Samsung Galaxy Test1', 'T1-0'].forEach(v => ok(offered.includes(v), 'suggestion ' + v)); eq(await ev("(()=>{const G=window.app.grid;return [...document.querySelectorAll('#targetList option')].filter(o=>!G.targetProducts(o.value).length).length})()"), 0, 'every suggestion matches something');
+        ok(/ทุกรุ่น/.test(await hint('')) && !/red/.test(await hint('')), 'blank: ' + await hint('')); eq(await hint('Galaxy Test1'), 'ตรงกับสินค้า 2 รายการ (1 รุ่น): Galaxy Test1');
+        eq(await hint('Galaxy Test1, galaxy tset4, T4-0'), 'ตรงกับสินค้า 3 รายการ (2 รุ่น): Galaxy Test1, Galaxy Test4 · ไม่พบ: galaxy tset4'); ok(/ไม่ตรงกับสินค้าใดเลย.*\(red\)$/.test(await hint('Galaxy Tes')), 'part of a name: ' + await hint('Galaxy Tes'));
+        await ev("(()=>{const v={'Promo Name':'ลดรุ่นใหม่','Value':'250','" + TGT + "':'Galaxy Test1'};for(const k in v)document.getElementById('field_'+k).value=v[k];document.querySelector('.chk-group-Channel[value=\"Online\"]').click();return true})()"); await sleep(200); await shot('admin-promo-form');
+        const id = await ev("document.getElementById('field_Promo ID').value"); await ev("window.app.grid.saveForm();true"); await waitFor("window.app.grid.dataList.some(r=>r['Promo ID']==='" + id + "')"); eq([TGT, 'Channel', 'Value'].map(k => String(prow(id)[pcol(k)])), ['Galaxy Test1', 'Online', '250']);
+        const shown = i => ev("(()=>{const td=[...document.querySelectorAll('#dataGridBody tr')].find(t=>t.textContent.includes('" + i + "'));return [...td.querySelectorAll('td[data-label]')].slice(4,6).map(x=>x.textContent.trim()).join('|')})()"); eq([await shown(id), await shown('P-001')], ['Galaxy Test1|Online', 'ทุกรุ่น|ทุกช่องทาง']); await quiet();
+        eq(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.cms-wrap th')].map(t=>t.textContent.trim()).filter(Boolean))")), ['รหัสโปรโมชัน', 'ชื่อโปรโมชัน', 'ประเภทส่วนลด', 'มูลค่า', 'ใช้กับสินค้า', 'ช่องทางที่ใช้ได้', 'สถานะ', 'จัดการ'], 'short headings'); eq(await ev("(()=>{const w=document.querySelector('.cms-wrap');return w.scrollWidth-w.clientWidth})()"), 0, 'the whole table is on the screen'); await shot('admin-promo-table');
+      } finally { await ev("window.Swal&&Swal.close();if(document.getElementById('formModal'))window.app.hideModal('formModal');true"); sheets.Promotions.rows = JSON.parse(keep); ctx.clearTableCache_('Promotions'); await ev("window.app.refreshGlobalData().then(()=>true)"); }
+    });
+    await T('setup checklist: a channel in an open discount that no branch sells in is reported', async () => {
+      const orphans = p => ev("(()=>{const g=window.app.globalData,k=g.promotions;g.promotions=" + JSON.stringify(p) + ";const i=window.app.dashboard.setupItems().find(x=>x.id==='orphanChannel');g.promotions=k;return i.ok?'':i.detail})()");
+      ok(/NoSuchChannel/.test(await orphans([P('P-1', 'x', 1, '', 'Retail, NoSuchChannel')])), 'open'); eq([await orphans([P('P-1', 'x', 1, '', 'NoSuchChannel', { Status: 'ปิด' })]), await orphans([P('P-1', 'x', 1, '', 'ALL'), P('P-2', 'x', 1, '', 'Online')])], ['', ''], 'closed, all, known');
+    });
+    await T('phone: a discount with a long model list stays inside the cart and inside its card, its amount in the quote is not broken over two lines', async () => {
+      try {
+        await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await shop(); await promos([P('P-1', 'ส่วนลดเปิดตัวสำหรับลูกค้าที่จองล่วงหน้า', 300, 'Series-1, Series-2, Series-3')]); await cart({ 'T1-0': 1 });
+        await ev("window.app.pos.toggleCart();true"); await add(); await choose(0, 1); await quiet(); await sleep(450);
+        const r = JSON.parse(await ev("JSON.stringify((()=>{const s=document.querySelector('.cart-promo-select'),b=s.parentElement.querySelector('button').getBoundingClientRect(),d=document.getElementById('cartDrawer').getBoundingClientRect();return {bin:b.width>20&&b.right<=d.right,box:document.getElementById('cartPromosContainer').scrollWidth-document.getElementById('cartPromosContainer').clientWidth}})())")); eq(r, { bin: true, box: 0 }); await ev("document.querySelector('.cart-promo-select').scrollIntoView({block:'center'});true"); await sleep(150); await shot('phone-cart-discount');
+        await ev("window.app.pos.toggleCart();window.app.pos.openPromoHub();true"); await sleep(450); eq(await ev("Math.max(...[...document.querySelectorAll('#promoHubBody .sf-promo-coupon')].map(c=>c.scrollWidth-c.clientWidth))"), 0, 'card'); await ev("document.querySelector('#promoHubBody .sf-promo-coupon').scrollIntoView({block:'center'});true"); await sleep(150); await shot('phone-promo-by-model');
+        await ev("window.app.hideModal('promoHubModal');window.app.pos.openQuoteModal();true"); await sleep(450); eq(await ev("(()=>{const m=document.getElementById('quoteSummaryModal'),e=[...m.querySelectorAll('span')].find(s=>/^-฿300$/.test(s.textContent.trim()));const r=document.createRange();r.selectNodeContents(e);return new Set([...r.getClientRects()].map(q=>Math.round(q.top))).size})()"), 1, 'the amount in the quote stays on one line'); await shot('phone-quote-discount');
+      } finally { await ev("window.app.hideModal('quoteSummaryModal');true"); await leave(); await send('Emulation.clearDeviceMetricsOverride'); }
+    });
+  }
+
   section('SALES USER', 5);
   curPhase = 'sales';
   await ev("window.app.logout ? window.app.logout() : (window.app.user=null,true)"); await sleep(600);

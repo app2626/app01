@@ -2174,5 +2174,90 @@ t('a sheet without blank rows left still takes new rows from every form and ever
   const bad = Object.keys(ways).filter(k => { Object.values(s.g.sheets).forEach(x => { x.maxRows = x.getLastRow(); }); try { ways[k](); return false; } catch (e) { return true; } }); eq(bad, []);
 });
 
+console.log('== DISCOUNTS BY PRODUCT AND CHANNEL');
+// ร้านที่ชื่อสินค้าซ้อนกันเหมือนร้านจริง: BUDS4 / BUDS4 PRO, FOLD 8 สองความจุ (ชื่อทางการตลาดเดียวกัน) และ FOLD 8 ULTRA
+const TGT = 'Target Mobile (SKU or Group)';
+const promoShop = opt => {
+  const s = roundShop(opt), P = s.g.sheets.Products, h = P.rows[0];
+  [['BD4', 'GALAXY BUDS4', 'GALAXY BUDS4', 'BUDS4', 5000, 'หูฟัง'], ['BD4P', 'GALAXY BUDS4 PRO', 'GALAXY BUDS4 PRO', 'BUDS4 PRO', 8000, 'หูฟัง'],
+    ['F8-256', 'GALAXY Z FOLD 8 12/256GB', 'GALAXY Z FOLD 8', 'Fold_256', 60000, 'โมบาย'], ['F8-512', 'GALAXY Z FOLD 8 12/512GB', 'GALAXY Z FOLD 8', 'Fold_512', 70000, 'โมบาย'],
+    ['F8U', 'GALAXY Z FOLD 8 ULTRA 12/256GB', 'GALAXY Z FOLD 8 ULTRA', 'Fold Ultra_256', 80000, 'โมบาย']].forEach(([sku, model, mm, group, price, cat]) => {
+    const o = { SKU: sku, 'Product Name': model + ' (BLACK)', Model: model, 'Marketing Model': mm, 'Product Group': group, Color: 'BLACK', Price: price, Stock: 99, Category: cat, Status: 'เปิด', Channel: 'ALL' };
+    P.rows.push(h.map(k => o[k] === undefined ? '' : o[k]));
+  });
+  s.g.cache.remove('TABLE_Products');
+  const price = sku => Number(P.rows.find(r => r[0] === sku)[h.indexOf('Price')]);
+  const promo = o => s.good('SAVE_RECORD', { tableName: 'Promotions', data: Object.assign({ 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด' }, o) });
+  // cart = ['BD4', ['F8-256', 1]] ; คืนคำตอบของ server
+  const ask = (cart, discounts, over) => s.call('CHECKOUT', Object.assign({ channel: 'Retail', branch: 'B01', customerName: 'ก', contactPhone: '0812345678', idCard: 'AB123456', clientRequestId: 'p' + Math.random(), discounts,
+    cart: cart.map(x => [].concat(x)).map(([sku, qty]) => ({ SKU: sku, qty: qty || 1, Price: price(sku), brandGifts: [], channelGifts: [] })) }, over));
+  // แถวส่วนลดที่ถูกบันทึก [ชื่อ, จำนวนเงิน]
+  const off = r => { if (r.status !== 'success') throw new Error(r.message); return s.g.sheets.Orders.rows.filter(x => x[0] === r.orderId && x[OC('SKU')] === 'DISCOUNT').map(x => [x[OC('Product Name')], Number(x[OC('Row Total')])]); };
+  return Object.assign(s, { promo, ask, off });
+};
+t('discounts: an older sheet gets the two columns at its end when the Admin opens the page; rows, own columns and old discounts stay as they are', () => {
+  const s = roundShop(), P = s.g.sheets.Promotions, old = ['Promo ID', 'Promo Name', 'Discount Type', 'Value', 'Status', 'หมายเหตุร้าน'];
+  P.rows = [old.slice(), ['P-001', 'ลูกค้าเก่า', 'Fixed', 500, 'เปิด', 'จดไว้'], ['P-002', 'พนักงาน', 'Percent', 10, 'ปิด', '']]; s.g.cache.remove('TABLE_Promotions');
+  const sale = addMember(s, 'sale', 'Sales', 'B01'), open = u => unwrap(s.call('GET_TABLE', { tableName: 'Promotions' }, u)).data;
+  open(sale); eq(P.rows[0], old, 'only the Admin changes the sheet');
+  const rows = open(); eq(P.rows[0], old.concat([TGT, 'Channel'])); eq(rows.map(r => [r['Promo ID'], r.Value, r['หมายเหตุร้าน'], r[TGT], r.Channel]), [['P-001', '500', 'จดไว้', '', ''], ['P-002', '10', '', '', '']]);
+  const again = JSON.stringify(P.rows); open(); eq(JSON.stringify(P.rows), again, 'opening the page again changes nothing');
+  const o = bookOne(s, { discounts: [{ name: 'ลูกค้าเก่า', value: 500 }] }); eq(s.g.sheets.Orders.rows.filter(r => r[0] === o.id && r[OC('SKU')] === 'DISCOUNT').map(r => r[OC('Row Total')]), [-500]);
+});
+t('discounts: a new sheet has the columns from the start, and saving into an older sheet adds them first', () => {
+  const s = roundShop(); eq(s.g.sheets.Promotions.rows[0].slice(-2), [TGT, 'Channel']);
+  s.g.sheets.Promotions.rows = [['Promo ID', 'Promo Name', 'Discount Type', 'Value', 'Status']]; s.g.cache.remove('TABLE_Promotions');
+  s.good('SAVE_RECORD', { tableName: 'Promotions', data: { 'Promo ID': 'P-001', 'Promo Name': 'ก', 'Discount Type': 'Fixed', Value: 5, Status: 'เปิด', [TGT]: 'BUDS4', Channel: 'Retail, Online' } });
+  eq([s.col('Promotions', TGT), s.col('Promotions', 'Channel')], [['BUDS4'], ['Retail, Online']]);
+});
+t('discounts by product: product group, model, marketing name or SKU, the whole name only (BUDS4 is not BUDS4 PRO, FOLD 8 is not FOLD 8 ULTRA)', () => {
+  const all = ['BD4', 'BD4P', 'F8-256', 'F8-512', 'F8U'];
+  const want = { BUDS4: ['BD4'], ' buds4 ': ['BD4'], 'GALAXY BUDS4': ['BD4'], 'BUDS4 PRO': ['BD4P'], 'GALAXY Z FOLD 8': ['F8-256', 'F8-512'], 'galaxy z fold 8 12/512gb': ['F8-512'], 'F8U': ['F8U'], 'Fold_256, BUDS4 PRO': ['BD4P', 'F8-256'], FOLD: [], 'ไม่มีรุ่นนี้': [], '': all, '*': all, all: all };
+  Object.keys(want).forEach(text => {
+    const s = promoShop(); s.promo({ 'Promo ID': 'P-T', 'Promo Name': 'ลดรุ่นนี้', [TGT]: text });
+    eq(all.filter(sku => { const r = s.ask([sku], [{ id: 'P-T', name: 'ลดรุ่นนี้', value: 100 }]); if (r.status !== 'success') ok(r.code === 'CART_CHANGED' && r.message.startsWith('"ลดรุ่นนี้" ') && /ยังไม่มีการบันทึก/.test(r.message), JSON.stringify(r)); return r.status === 'success'; }), want[text], 'target "' + text + '"');
+  });
+});
+t('discounts by product: a name with a comma in it is one name', () => {
+  const s = promoShop(), P = s.g.sheets.Products, g = P.rows[0].indexOf('Product Group'), set = (sku, v) => { P.rows.find(r => r[0] === sku)[g] = v; s.g.cache.remove('TABLE_Products'); };
+  set('BD4', 'PACK 10,000MAH'); set('BD4P', '000MAH'); s.promo({ 'Promo ID': 'P-C', 'Promo Name': 'ลดแพ็ก', [TGT]: 'Fold_256, PACK 10,000MAH' });
+  const d = [{ id: 'P-C', name: 'ลดแพ็ก', value: 100 }]; eq(['BD4', 'F8-256', 'F8-512'].map(k => s.ask([k], d).status), ['success', 'success', 'error']);
+});
+t('discounts by product: percent counts the matching goods only, a fixed amount is taken once and never more than these goods cost', () => {
+  const s = promoShop(); s.promo({ 'Promo ID': 'P-10', 'Promo Name': 'หูฟัง 10%', 'Discount Type': 'Percent', Value: 10, [TGT]: 'BUDS4' }); s.promo({ 'Promo ID': 'P-F', 'Promo Name': 'ลดหูฟัง', Value: 6000, [TGT]: 'BUDS4' });
+  const cart = [['BD4', 2], 'F8-256'], ten = v => [{ id: 'P-10', name: 'หูฟัง 10%', value: v }], fix = v => ({ id: 'P-F', name: 'ลดหูฟัง', value: v });
+  eq(s.off(s.ask(cart, ten(1000))), [['หูฟัง 10%', -1000]]); const r = s.ask(cart, ten(7000)); ok(r.code === 'CART_CHANGED' && /เกินที่โปรโมชั่นกำหนด/.test(r.message), '10% of everything: ' + JSON.stringify(r));
+  eq(s.off(s.ask(['BD4', 'F8-256'], [fix(6000)])), [['ลดหูฟัง', -5000]], 'goods for 5,000'); eq(s.off(s.ask(cart, [fix(6000)])), [['ลดหูฟัง', -6000]], 'two pieces: once per booking');
+  eq(s.off(s.ask(['BD4', 'F8-256'], [fix(3000), fix(3000)])), [['ลดหูฟัง', -3000], ['ลดหูฟัง', -2000]], 'split into two rows it still stops at the goods'); eq(s.ask(cart, [fix(6000), fix(1)]).status, 'error', 'more than the amount');
+});
+t('discounts by channel: only the channels that are ticked, blank or ALL = every channel', () => {
+  const s = promoShop(); const ask = (channel, text) => { s.promo({ 'Promo ID': 'P-' + text, 'Promo Name': 'ลด' + text, Channel: text }); return s.ask(['BD4'], [{ id: 'P-' + text, name: 'ลด' + text, value: 100 }], { channel, branch: channel === 'Retail' ? 'B01' : 'O01' }); };
+  [['Retail', true, false], ['Online, retail', true, true], ['Ret', false, false], ['Online', false, true], ['', true, true], ['ALL', true, true], ['*', true, true]].forEach(([text, retail, online]) => {
+    const got = ['Retail', 'Online'].map(ch => { const r = ask(ch, text); s.good('DELETE_RECORD', { tableName: 'Promotions', idValue: 'P-' + text }); if (r.status !== 'success') ok(r.code === 'CART_CHANGED' && r.message.includes(ch), JSON.stringify(r)); return r.status === 'success'; }); eq(got, [retail, online], 'channels "' + text + '"');
+  });
+});
+t('discounts with one name and a row per model: the row that was chosen counts; a page without row numbers (opened before the update) gets the row that fits; each row once', () => {
+  const s = promoShop(), N = 'ลดเปิดตัว', d = (value, id) => Object.assign({ name: N, value }, id ? { id } : {});
+  s.promo({ 'Promo ID': 'P-A', 'Promo Name': N, Value: 300, [TGT]: 'BUDS4' }); s.promo({ 'Promo ID': 'P-B', 'Promo Name': N, Value: 900, [TGT]: 'BUDS4 PRO' });
+  const st = (cart, list) => s.ask(cart, list).status;
+  eq([st(['BD4P'], [d(900, 'P-B')]), st(['BD4P'], [d(300, 'P-A')]), st(['BD4'], [d(900, 'P-B')]), st(['BD4'], [d(301, 'P-A')])], ['success', 'error', 'error', 'error'], 'with the id');
+  eq([st(['BD4P'], [d(900)]), st(['BD4P'], [d(901)]), st(['BD4'], [d(300)]), st(['BD4'], [d(900)]), st(['F8U'], [d(300)])], ['success', 'error', 'success', 'error', 'error'], 'without an id');
+  const both = ['BD4', 'BD4P']; [[d(300, 'P-A'), d(900, 'P-B')], [d(900), d(300)], [d(300), d(900)]].forEach(list => eq(s.off(s.ask(both, list)).map(x => x[1]).sort(), [-300, -900], JSON.stringify(list)));
+  eq([st(both, [d(900, 'P-B'), d(900, 'P-B')]), st(both, [d(900), d(900)]), st(both, [d(300, 'P-A'), d(300, 'P-A')])], ['error', 'error', 'error'], 'one row twice');
+});
+t('discounts: closed, deleted or lowered after the page was opened = the page is told to load again, nothing is written', () => {
+  const s = promoShop(), N = 'ลดวันนี้', n = s.g.sheets.Orders.rows.length, stock = JSON.stringify(s.col('Products', 'Stock')), d = [{ id: 'P-X', name: N, value: 500 }];
+  const refused = why => { const r = s.ask(['BD4'], d); ok(r.status === 'error' && r.code === 'CART_CHANGED' && r.message.includes(N) && /ยังไม่มีการบันทึก/.test(r.message), why + ': ' + JSON.stringify(r)); eq([s.g.sheets.Orders.rows.length, JSON.stringify(s.col('Products', 'Stock'))], [n, stock], why); };
+  refused('not there'); s.promo({ 'Promo ID': 'P-X', 'Promo Name': N, Value: 500, Status: 'ปิด' }); refused('closed');
+  s.good('DELETE_RECORD', { tableName: 'Promotions', idValue: 'P-X' }); s.promo({ 'Promo ID': 'P-X', 'Promo Name': N, Value: 400 }); refused('lowered');
+  s.good('DELETE_RECORD', { tableName: 'Promotions', idValue: 'P-X' }); s.promo({ 'Promo ID': 'P-X', 'Promo Name': N, Value: 500, [TGT]: 'BUDS4 PRO' }); refused('for another model');
+});
+t('discounts: a SKU typed as the product stays as typed (00123), text starting with = is not a formula, and a restored backup keeps both', () => {
+  const s = roundShop({ strict: true }), one = id => s.g.ctx.getTableDataAsJson_(s.g.sheets.Promotions, true).find(r => r['Promo ID'] === id);
+  const save = (id, target) => s.good('SAVE_RECORD', { tableName: 'Promotions', data: { 'Promo ID': id, 'Promo Name': 'ก', 'Discount Type': 'Fixed', Value: 1, Status: 'เปิด', [TGT]: target, Channel: '' } });
+  save('P-1', '00123'); save('P-2', SPY); eq([one('P-1')[TGT], one('P-2')[TGT]], ['00123', "'" + SPY]); eq(s.g.formulas(), []);
+  ok(s.g.ctx.BACKUP_TEXT_COLS_.includes(TGT), 'restored as text');
+});
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }
