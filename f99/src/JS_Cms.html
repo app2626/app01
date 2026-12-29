@@ -166,7 +166,7 @@
               + '<div class="cms-two">' + self.field('ลำดับ (Seq)', '<input type="number" min="0" max="9999" id="cmsSeq" class="cms-in" value="' + self.esc(r ? r.seq : 0) + '">')
               + self.field('สถานะ', '<select id="cmsStatus" class="cms-in"><option value="เปิด"' + (!r || r.status !== 'ปิด' ? ' selected' : '') + '>เปิด</option><option value="ปิด"' + (r && r.status === 'ปิด' ? ' selected' : '') + '>ปิด</option></select>') + '</div>'
               + '<div class="cms-two">' + self.field('วันที่เริ่ม', '<input type="date" id="cmsStart" class="cms-in" value="' + self.esc(r ? r.startDate : '') + '">') + self.field('วันที่สิ้นสุด (รวมวันนั้น)', '<input type="date" id="cmsEnd" class="cms-in" value="' + self.esc(r ? r.endDate : '') + '">') + '</div>'
-              + '<p class="cms-hint">ข่าวแสดงหน้าร้านเมื่อสถานะ "เปิด" และอยู่ในช่วงวันที่ · Seq น้อยขึ้นก่อน · เว้นวันที่ว่าง = ไม่จำกัด</p>';
+              + '<p class="cms-hint">ข่าวแสดงในเมนู "ข่าวสาร" ของหน้าร้านเมื่อสถานะ "เปิด" และอยู่ในช่วงวันที่ · Seq น้อยขึ้นก่อน · เว้นวันที่ว่าง = ไม่จำกัด</p>';
           },
           readForm: function(r) {
             const g = function(id) { const e = document.getElementById(id); return e ? e.value.trim() : ''; };

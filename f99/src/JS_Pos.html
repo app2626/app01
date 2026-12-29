@@ -241,7 +241,7 @@ window.app.pos = {
       try { const r = localStorage.getItem('bnn_recent_skus'); if(r) this.recentSkus = JSON.parse(r) || []; }
       catch(e) { this.recentSkus = []; localStorage.removeItem('bnn_recent_skus'); }
       const repriced = this.syncCart();
-      this.initWishlist(); this.populateSelects(); this.renderPosHeroAndVouchers(); this.renderStoreHeader(); this.renderRecentlyViewed(); this.renderCompareBar(); this.filter(); this.renderCart(); this.renderCompanions(); this.checkCriteria();
+      this.initWishlist(); this.populateSelects(); this.renderHero(); this.renderStoreHeader(); this.renderRecentlyViewed(); this.renderCompareBar(); this.filter(); this.renderCart(); this.renderCompanions(); this.checkCriteria();
       this.renderCouponChips(); // คูปองที่ใช้อยู่ยังหักจากยอด จึงต้องเห็นและเอาออกได้เสมอเมื่อกลับเข้าหน้านี้
       this.restoreCheckout_();
       this.startCountdown();
@@ -422,7 +422,7 @@ window.app.pos = {
         if(ch) { window.app.globalData.branches.filter(b => b.Channel === ch).forEach(b => { bHtml += '<option value="' + window.app.esc(b['Branch Code']) + '">' + window.app.esc(b['Branch Name']) + ' (' + window.app.esc(b['Branch Code']) + ')</option>'; }); }
         bSel.innerHTML = bHtml;
       }
-      this.checkCriteria(); this.renderVoucherStrip(); this.filter();
+      this.checkCriteria(); this.filter();
     },
     checkCriteria: function() {
       const ch = document.getElementById('posChannelSelect'); const br = document.getElementById('posBranchSelect'); const ov = document.getElementById('criteriaOverlay');
@@ -438,13 +438,12 @@ window.app.pos = {
     // Phase 2 E-Commerce Upgrade: Hero Carousel, Voucher Strip, Compare, Recent
     // =========================================================================
 
-    renderPosHeroAndVouchers: function() {
+    renderHero: function() {
       if (this.heroTimer) { clearInterval(this.heroTimer); this.heroTimer = null; }
       const wrap = document.getElementById('posHeroBannerWrap');
       const track = document.getElementById('posHeroTrack');
       const dots = document.getElementById('posHeroDots');
-      const vWrap = document.getElementById('posVoucherStripWrap');
-      const esc = window.app.esc, escJs = window.app.escAttrJs;
+      const esc = window.app.esc;
 
       const parseBannerObj = (b) => {
         if (!b) return null;
@@ -469,7 +468,6 @@ window.app.pos = {
       if (wrap && track && dots) {
         if (banners.length > 0) {
           wrap.classList.remove('hidden');
-          if (vWrap) { vWrap.classList.remove('lg:col-span-12'); vWrap.classList.add('lg:col-span-7'); }
           this.heroIndex = 0;
           this._heroBanners = banners;
           let slidesHtml = '';
@@ -502,10 +500,8 @@ window.app.pos = {
           }
         } else {
           wrap.classList.add('hidden');
-          if (vWrap) { vWrap.classList.remove('lg:col-span-7'); vWrap.classList.add('lg:col-span-12'); }
         }
       }
-      this.renderVoucherStrip();
     },
 
     // กดแบนเนอร์ (สไลด์หลักและการ์ดแคมเปญใช้กฎเดียวกัน): เว็บภายนอก = เปิดแท็บใหม่, #pos = ดูสินค้าทั้งร้าน, #หน้าอื่น = ไปหน้านั้น,
@@ -553,68 +549,7 @@ window.app.pos = {
       }
     },
 
-    renderVoucherStrip: function() {
-      const vWrap = document.getElementById('posVoucherStripWrap');
-      if (!vWrap) return;
-      const esc = window.app.esc, escJs = window.app.escAttrJs;
-      const promos = (window.app.globalData.promotions || []).filter(p => ['เปิด','open','active','on','true'].includes((p.Status || '').toString().trim().toLowerCase()));
-
-      // ตรวจสอบว่ามีโปรโมชั่นใดถูกเลือกอยู่ในตะกร้าแล้วบ้าง
-      const selectedNames = [];
-      document.querySelectorAll('.cart-promo-select').forEach(el => {
-        if (!el.value) return;
-        const opt = el.options[el.selectedIndex];
-        const name = opt ? (opt.getAttribute('data-name') || '') : '';
-        if (name) selectedNames.push(name);
-      });
-
-      let html = '<div class="pm-vouchers">';
-      html += '<div class="pm-sec-head"><h2 class="pm-sec-title">คูปองและโปรโมชั่น</h2><span class="pm-sec-sub">กดเพื่อใช้กับตะกร้าทันที</span><button type="button" class="pm-sec-more" onclick="window.app.pos.openPromoHub()">ดูทั้งหมด <i class="fas fa-chevron-right"></i></button></div>';
-      html += '<div class="flex items-center gap-2.5 overflow-x-auto custom-scrollbar pb-1">';
-
-      if (promos.length > 0) {
-        promos.forEach(p => {
-          const name = (p['Promo Name'] || '').toString().trim();
-          const dType = /percent|%/i.test((p['Discount Type'] || '').toString()) ? 'Percent' : 'Fixed';
-          const dVal = parseFloat((p.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0;
-          const isApplied = selectedNames.includes(name);
-          const badgeVal = dType === 'Percent' ? ('ลด ' + dVal + '%') : ('ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY));
-
-          html += '<div class="bnn-voucher-card' + (isApplied ? ' applied' : '') + ' shrink-0 w-[210px] md:w-[225px] rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer select-none" onclick="window.app.pos.applyVoucher(\'' + escJs(name) + '\')">';
-          html += '  <div class="min-w-0 pl-1">';
-          html += '    <div class="pm-v-val truncate">' + esc(badgeVal) + '</div>';
-          html += '    <div class="pm-v-name truncate" title="' + esc(name) + '">' + esc(name) + '</div>';
-          html += '    <div class="pm-v-note">คูปองส่วนลดท้ายบิล</div>';
-          html += '  </div>';
-          html += '  <button type="button" class="pm-v-btn shrink-0' + (isApplied ? ' on' : '') + '">'
-            + (isApplied ? '<i class="fas fa-check mr-0.5"></i>ใช้อยู่' : 'เก็บใช้')
-            + '</button>';
-          html += '</div>';
-        });
-      }
-
-      // แสดงการ์ดโปรโมชั่นอัตโนมัติ (Bundle AutoPromotions) เสริมในแถบคูปอง
-      // ไม่มีกติกาที่เปิดอยู่ = ไม่แสดงการ์ดซื้อคู่ (เอาส่วนลด 10% ในตัวออก 2026-12-15)
-      let autoRules = (window.app.globalData.autoPromotions || []).filter(r => window.app.statusOn(r.Status) && (parseFloat(r['Discount Percent']) || 0) > 0);
-      autoRules.slice(0, 2).forEach(r => {
-        const buyCat = (r['Buy Category'] || 'โมบาย').toString().trim();
-        const getCat = (r['Get Discount Category'] || 'อุปกรณ์เสริม').toString().trim();
-        const pct = parseFloat(r['Discount Percent']) || 0;
-        html += '<div class="bnn-voucher-card shrink-0 w-[215px] md:w-[235px] rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer select-none" onclick="window.app.pos.setStoreCategory(\'' + escJs(getCat) + '\')">';
-        html += '  <div class="min-w-0 pl-1">';
-        html += '    <div class="pm-v-val truncate">ซื้อคู่ ลด ' + esc(pct) + '%</div>';
-        html += '    <div class="pm-v-name truncate">ซื้อ ' + esc(buyCat) + ' คู่ ' + esc(getCat) + '</div>';
-        html += '    <div class="pm-v-note">ระบบคำนวณลดอัตโนมัติ</div>';
-        html += '  </div>';
-        html += '  <span class="pm-v-btn shrink-0">ดูสินค้า</span>';
-        html += '</div>';
-      });
-
-      html += '</div></div>';
-      vWrap.innerHTML = html;
-      vWrap.classList.remove('hidden');
-    },
-
+    // คูปองส่วนลดในหน้าโปรโมชั่นทั้งหมด (openPromoHub)
     applyVoucher: function(promoName) {
       if (!promoName) return;
       const container = document.getElementById('cartPromosContainer');
@@ -1290,7 +1225,7 @@ window.app.pos = {
       this.renderProducts(list);
       this.syncUrl();
       this.renderFeatured(); this.renderPopularShelf();
-      this.renderBrandStrip(); this.renderNewsShelf();
+      this.renderBrandStrip(); this.syncNewsMenu();
     },
     // 6B — มี filter storefront ตัวใดตัวหนึ่ง active อยู่ไหม (ใช้โชว์ปุ่มล้างตัวกรอง + เลือก empty state)
     storeFiltersActive: function() {
@@ -1373,51 +1308,30 @@ window.app.pos = {
       el.innerHTML = html;
     },
 
-    // ข่าวสารร้าน: globalData.news (server กรองเฉพาะ Active + อยู่ในช่วงวันที่ และไม่ส่งข้อมูลผู้สร้าง)
-    // โชว์เฉพาะหน้าแรกที่ยังไม่ค้น/ไม่กรอง/ไม่ใช่หน้า 2+ เหมือนชั้นยอดนิยม — กดการ์ดเปิดรายละเอียดเต็ม
-    renderNewsShelf: function() {
-      const el = document.getElementById('posNews');
-      if (!el) return;
-      const esc = window.app.esc;
-      const searchEl = document.getElementById('searchProduct');
-      const idle = !(searchEl && searchEl.value.trim() !== '') && !this.storeFiltersActive() && (this.storePage || 1) === 1;
-      const g = window.app.globalData || {};
-      const list = idle && Array.isArray(g.news) ? g.news.filter(n => n && n.id && n.title).slice(0, 12) : [];
-      const sig = JSON.stringify(list.map(n => [n.id, n.title, n.imageUrl]));
-      if (el.dataset.sig === sig) return;
-      el.dataset.sig = sig;
-      if (!list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
-      let html = '<div class="pm-sec-head"><h2 class="pm-sec-title">ข่าวสาร</h2><span class="pm-sec-sub">อัปเดตล่าสุดจากร้าน</span><button type="button" class="sf-btn-2 ml-auto text-xs" onclick="window.app.openNewsPopup(0)"><i class="fas fa-window-restore"></i> เปิดดูแบบป๊อปอัป</button></div>';
-      html += '<div class="sf-news-row custom-scrollbar">';
-      list.forEach(n => {
-        const img = n.imageUrl ? '<img src="' + esc(window.app.formatImageUrl(n.imageUrl)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.style.display=\'none\';">' : '<span class="sf-news-noimg"><i class="fas fa-newspaper"></i></span>';
-        html += '<button type="button" class="sf-news-card" data-news-id="' + esc(n.id) + '" onclick="window.app.pos.openNews(this.getAttribute(\'data-news-id\'))">'
-          + '<span class="sf-news-img">' + img + '</span>'
-          + (n.category ? '<span class="sf-news-cat">' + esc(n.category) + '</span>' : '')
-          + '<span class="sf-news-title">' + esc(n.title) + '</span></button>';
-      });
-      html += '</div>';
-      el.classList.remove('hidden');
-      el.innerHTML = html;
+    // ===== ข่าวสาร: เมนูต่อจาก "โปรโมชั่น" (แถบบนสุดและเมนูหมวด) เปิดหน้ารายการ #newsModal — แทนแถวข่าวท้ายหน้าแรก (เจ้าของร้าน 2026-12-29) =====
+    // globalData.news: server กรองเฉพาะข่าวที่เปิดและอยู่ในช่วงวันที่แล้ว และไม่ส่งข้อมูลผู้สร้าง
+    liveNews_: function() {
+      const list = (window.app.globalData || {}).news;
+      return (Array.isArray(list) ? list : []).filter(n => n && n.id && n.title);
     },
-    // เปิดรายละเอียดข่าว (ข้อความล้วน — ผ่าน esc ทุกช่อง); ลิงก์ http(s) เปิดแท็บใหม่, #route ไปหน้านั้นในแอป
-    openNews: function(id) {
-      const n = ((window.app.globalData || {}).news || []).find(x => x && x.id === id);
-      if (!n) return;
+    // ไม่มีข่าวให้อ่าน = ไม่มีเมนูนี้
+    syncNewsMenu: function() {
+      const none = !this.liveNews_().length;
+      document.querySelectorAll('.sf-news-link').forEach(b => b.classList.toggle('hidden', none));
+    },
+    // before = คำสั่งก่อนเปิดอ่าน (หน้าโปรโมชั่นปิดตัวเองก่อน ส่วนหน้าข่าวสารเปิดค้างไว้ข้างหลัง)
+    newsCardHtml_: function(n, before) {
       const esc = window.app.esc;
-      const link = String(n.link || '');
-      const internal = /^#[A-Za-z0-9_-]{1,40}$/.test(link), external = /^https?:\/\/[^\s<>"']+$/i.test(link);
-      const html = (n.imageUrl ? '<img src="' + esc(window.app.formatImageUrl(n.imageUrl)) + '" alt="" style="max-width:100%;max-height:260px;border-radius:12px;margin:0 auto 12px;display:block;object-fit:contain" onerror="this.onerror=null;this.style.display=\'none\';">' : '')
-        + (n.category ? '<div style="font-size:11px;font-weight:800;color:#FF6B00;margin-bottom:6px">' + esc(n.category) + '</div>' : '')
-        + '<div style="text-align:left;white-space:pre-line;font-size:13px;line-height:1.6">' + esc(n.detail || '') + '</div>';
-      Swal.fire({
-        title: esc(n.title), html: html, showCloseButton: true,
-        showConfirmButton: internal || external, confirmButtonText: 'ดูเพิ่มเติม', showCancelButton: true, cancelButtonText: 'ปิด'
-      }).then(r => {
-        if (!r.isConfirmed) return;
-        if (internal) window.location.hash = link;
-        else if (external) window.open(link, '_blank', 'noopener');
-      });
+      return '<button type="button" class="sf-news-card" data-news-id="' + esc(n.id) + '" onclick="' + (before || '') + 'window.app.openNewsPopup(this.getAttribute(\'data-news-id\'))">'
+        + '<span class="sf-news-img">' + (n.imageUrl ? '<img src="' + esc(window.app.formatImageUrl(n.imageUrl)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.style.display=\'none\';">' : '<span class="sf-news-noimg"><i class="fas fa-newspaper"></i></span>') + '</span>'
+        + (n.category ? '<span class="sf-news-cat">' + esc(n.category) + '</span>' : '')
+        + '<span class="sf-news-title">' + esc(n.title) + '</span></button>';
+    },
+    openNewsList: function() {
+      const body = document.getElementById('newsListBody'), list = this.liveNews_();
+      if (!body || !list.length) return;
+      body.innerHTML = list.map(n => this.newsCardHtml_(n)).join('');
+      window.app.showModal('newsModal');
     },
 
     // หมวดสินค้าที่เปิดขาย เรียง โมบาย → แท็บเล็ต → วอทช์ → หูฟัง → อื่นๆ → ของแถม (ใช้ร่วมกัน: แถบกรอง, ไทล์, เมนูหมวดใน header, footer)
@@ -1434,7 +1348,9 @@ window.app.pos = {
       const esc = window.app.esc, escJs = window.app.escAttrJs, cur = this.storeFilters.category;
       const item = (val, label, ico) => '<button type="button" class="sf-nav-a' + (cur === val ? ' on' : '') + '" aria-current="' + (cur === val ? 'page' : 'false') + '" onclick="window.app.pos.setStoreCategory(\'' + escJs(val) + '\')">' + (ico ? '<i class="fas ' + ico + '"></i>' : '') + esc(label) + '</button>';
       nav.innerHTML = item('', 'สินค้าทั้งหมด', 'fa-bars') + cats.filter(c => !c.includes('ของแถม')).map(c => item(c, c, '')).join('')
-        + '<button type="button" class="sf-nav-a sf-nav-promo" onclick="window.app.pos.openPromoHub()"><i class="fas fa-fire"></i>โปรโมชั่น</button>';
+        + '<button type="button" class="sf-nav-a" onclick="window.app.pos.openPromoHub()"><i class="fas fa-fire"></i>โปรโมชั่น</button>'
+        + '<button type="button" class="sf-nav-a sf-news-link" onclick="window.app.pos.openNewsList()"><i class="fas fa-newspaper"></i>ข่าวสาร</button>';
+      this.syncNewsMenu();
     },
     renderStoreHeader: function() {
       const bar = document.getElementById('storeFilterBar');
@@ -1554,7 +1470,7 @@ window.app.pos = {
       this.renderProducts(this.lastList);
       this.syncUrl();
       this.renderFeatured(); this.renderPopularShelf();
-      this.renderBrandStrip(); this.renderNewsShelf();
+      this.renderBrandStrip();
       const row = document.getElementById('productGrid');
       if (row) { row.scrollTop = 0; if (row.scrollIntoView && window.innerWidth < 1024) row.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     },
@@ -1714,17 +1630,10 @@ window.app.pos = {
       });
       if (rules.length) html += '</div></section>';
       // 4) ข่าวสารโปรโมชั่น (globalData.news) — กดเพื่อเปิดอ่านในรูปแบบ Popup (openNewsPopup)
-      const newsList = (g.news || []).filter(n => n && n.id && n.title).slice(0, 12);
+      const newsList = this.liveNews_().slice(0, 12);
       if (newsList.length) {
-        html += '<section id="promoHubNews"><div class="pm-sec-head"><h3 class="pm-sec-title">ข่าวสารโปรโมชั่น</h3><span class="pm-sec-sub">' + newsList.length + ' รายการ</span><button type="button" class="sf-btn-2 ml-auto text-xs" onclick="window.app.hideModal(\'promoHubModal\');window.app.openNewsPopup(0)"><i class="fas fa-window-restore"></i> เปิดดูแบบป๊อปอัป</button></div><div class="sf-news-row custom-scrollbar">';
-        newsList.forEach(n => {
-          const img = n.imageUrl ? '<img src="' + esc(window.app.formatImageUrl(n.imageUrl)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.style.display=\'none\';">' : '<span class="sf-news-noimg"><i class="fas fa-newspaper"></i></span>';
-          html += '<button type="button" class="sf-news-card" data-news-id="' + esc(n.id) + '" onclick="window.app.hideModal(\'promoHubModal\');window.app.openNewsPopup(this.getAttribute(\'data-news-id\'))">'
-            + '<span class="sf-news-img">' + img + '</span>'
-            + (n.category ? '<span class="sf-news-cat">' + esc(n.category) + '</span>' : '')
-            + '<span class="sf-news-title">' + esc(n.title) + '</span></button>';
-        });
-        html += '</div></section>';
+        html += '<section id="promoHubNews"><div class="pm-sec-head"><h3 class="pm-sec-title">ข่าวสารโปรโมชั่น</h3><span class="pm-sec-sub">' + newsList.length + ' รายการ</span><button type="button" class="sf-btn-2 ml-auto text-xs" onclick="window.app.hideModal(\'promoHubModal\');window.app.openNewsPopup(0)"><i class="fas fa-window-restore"></i> เปิดดูแบบป๊อปอัป</button></div><div class="sf-news-row custom-scrollbar">'
+          + newsList.map(n => this.newsCardHtml_(n, "window.app.hideModal('promoHubModal');")).join('') + '</div></section>';
       }
       body.innerHTML = html || '<div class="sf-blank"><i class="fas fa-tags" aria-hidden="true"></i><p class="sf-blank-t">ยังไม่มีโปรโมชั่นในตอนนี้</p><button type="button" class="sf-btn-2 sf-blank-btn" onclick="window.app.hideModal(\'promoHubModal\')">เลือกสินค้าต่อ</button></div>';
       window.app.showModal('promoHubModal');
@@ -2086,20 +1995,11 @@ window.app.pos = {
       for (let i = 0; i < table.length; i++) { if (n.includes(table[i][0])) return table[i][1]; }
       return '#cbd5e1';
     },
-    // สีพื้นอ่อนหลังรูปสินค้า ตามสีเครื่อง (ไม่รู้จักสี = '' ใช้สีเทากลางเดิม) — โหมดมืดไม่ใช้ (CSS บล็อก COLOUR 1)
-    TINTS_: [
-      [/lavender|violet|purple/, '#ebe3f9'], [/pink|rose|coral/, '#fce3ec'], [/mint|green|lime/, '#dff2e6'],
-      [/navy|blue|sky|cyan/, '#dfecfb'], [/red|orange/, '#fde5dd'], [/cream|beige|gold|yellow|natural|bronze|brown/, '#f8eddb'],
-      [/black|graphite/, '#e3e9f2'], [/silver|gr[ae]y|white|titanium/, '#edf1f6']
-    ],
-    tintOf: function(color) {
-      const n = String(color || '').toLowerCase(), hit = this.TINTS_.find(t => t[0].test(n));
-      return hit ? hit[1] : '';
-    },
-    // --blend: พื้นสีสดห้ามย้อมรูป (เครื่องสีขาว/ครีมจะดูผิดสีจากของจริง); พื้นเทาอมฟ้าของเครื่องดำ/เงิน/ขาวใช้ multiply เพื่อกลืนพื้นขาวของรูป JPG
-    tintStyle_: function(color) {
-      const t = this.tintOf(color);
-      return t ? '--tint:' + t + (t === '#e3e9f2' || t === '#edf1f6' ? '' : ';--blend:normal') : '';
+    // กลุ่มสีของเครื่อง เรียงจากสดไปหาเรียบ — ใช้เลือกรูปของ "รุ่นเด่น" เท่านั้น (พื้นหลังรูปสินค้าเป็นสีขาวเสมอ ดู --photo-bg)
+    HUES_: [/lavender|violet|purple/, /pink|rose|coral/, /mint|green|lime/, /navy|blue|sky|cyan/, /red|orange/, /cream|beige|gold|yellow|natural|bronze|brown/, /black|graphite/, /silver|gr[ae]y|white|titanium/],
+    hueOf_: function(p) {
+      const n = String(p.Color || '').toLowerCase(), i = this.HUES_.findIndex(r => r.test(n));
+      return i === -1 ? 99 : i;
     },
     // รุ่นเด่นใต้แบนเนอร์: มือถือ/แท็บเล็ตที่มีของ รวมตาม Marketing Model — เรียงตามยอดจอง แล้วตามราคา; การ์ดเปิดตัวที่ราคาต่ำสุด และเลือกสีที่สดกว่าเป็นรูป
     renderFeatured: function() {
@@ -2117,19 +2017,18 @@ window.app.pos = {
         l.items.push(p);
         if (r !== -1 && r < l.rank) l.rank = r;
       });
-      const vivid = (p) => { const t = this.TINTS_.findIndex(x => x[0].test(String(p.Color || '').toLowerCase())); return t === -1 ? 99 : t; };
       const list = Object.keys(lines).map(k => {
         const l = lines[k];
         l.min = Math.min.apply(null, l.items.map(priceOf));
         l.colors = [...new Set(l.items.map(p => p.Color).filter(c => c && c !== '-'))];
         return l;
       }).sort((a, b) => (a.rank - b.rank) || (b.min - a.min)).slice(0, 3);
-      // รูปของแต่ละการ์ด = สีที่สดที่สุดซึ่งการ์ดก่อนหน้ายังไม่ใช้ (พื้นไม่ซ้ำกัน) เฉพาะตัวที่ราคาเท่ากับราคาเริ่มต้น
+      // รูปของแต่ละการ์ด = สีที่สดที่สุดซึ่งการ์ดก่อนหน้ายังไม่ใช้ (จะได้ไม่เป็นเครื่องสีเดียวกันหมด) เฉพาะตัวที่ราคาเท่ากับราคาเริ่มต้น
       const used = [];
       list.forEach(l => {
-        const c = l.items.filter(p => priceOf(p) === l.min).sort((a, b) => vivid(a) - vivid(b));
-        l.rep = c.find(p => used.indexOf(this.tintOf(p.Color)) === -1) || c[0];
-        used.push(this.tintOf(l.rep.Color));
+        const c = l.items.filter(p => priceOf(p) === l.min).sort((a, b) => this.hueOf_(a) - this.hueOf_(b));
+        l.rep = c.find(p => used.indexOf(this.hueOf_(p)) === -1) || c[0];
+        used.push(this.hueOf_(l.rep));
       });
       const show = list.length >= 2;
       const sig = show ? JSON.stringify(list.map(l => [l.rep.SKU, l.min, l.colors])) : '';
@@ -2137,7 +2036,7 @@ window.app.pos = {
       el.dataset.sig = sig;
       el.classList.toggle('hidden', !show);
       el.innerHTML = !show ? '' : '<div class="pm-sec-head"><h2 class="pm-sec-title">รุ่นเด่น</h2></div><div class="ft-row n' + list.length + '">' + list.map(l =>
-        '<button type="button" class="ft-card" style="' + (this.tintStyle_(l.rep.Color) || '--tint:#edf1f6') + '" onclick="window.app.pos.openAddToCartModal(\'' + escJs(l.rep.SKU) + '\')">'
+        '<button type="button" class="ft-card" onclick="window.app.pos.openAddToCartModal(\'' + escJs(l.rep.SKU) + '\')">'
         + '<span class="ft-txt"><span class="ft-name">' + window.app.pn(l.name.replace(/^SAMSUNG\s+/i, '')) + '</span>'
         + '<span class="ft-price">เริ่มต้น <b>฿' + l.min.toLocaleString('en-US', window.app.MONEY) + '</b></span>'
         + '<span class="ft-dots" aria-hidden="true">' + l.colors.slice(0, 5).map(c => '<i style="background:' + esc(this.colorHex(c)) + '"></i>').join('') + '</span>'
@@ -2312,7 +2211,7 @@ window.app.pos = {
       let card = '<div class="pos-card pm-card group relative flex flex-col h-full' + (isGift ? ' opacity-80' : '') + (openable ? ' pm-open' : '') + '" data-card-key="' + esc(cardKey) + '"' + (openable ? ' onclick="window.app.pos.openCardDetail(event,\'' + escJs(variant.SKU) + '\')"' : '') + '>';
       card +=      topLeftBadge;
       card +=      topRightBadge;
-      card += '    <div class="pm-media relative flex items-center justify-center overflow-hidden' + (openable ? ' cursor-pointer' : '') + '"' + ' style="' + this.tintStyle_(variant.Color) + '"' + '>';
+      card += '    <div class="pm-media relative flex items-center justify-center overflow-hidden' + (openable ? ' cursor-pointer' : '') + '">';
       card +=        soldOutOverlay;
       card +=        compareBtnHtml;
       card +=        wishlistBtnHtml;
@@ -2644,8 +2543,7 @@ window.app.pos = {
         setHtml('pdInstLine', canInstall ? '<i class="far fa-credit-card"></i> ผ่อน 0% ฿' + Math.ceil(priceNum / 10).toLocaleString('en-US', window.app.MONEY) + '/เดือน นาน 10 เดือน <button type="button" onclick="window.app.pos.setDetailTab(\'install\', true)">ดูตารางผ่อน</button>' : '');
         const cKey = (prod.Model && prod.Model !== '-') ? prod.Model : ('SKU:' + prod.SKU);
         setHtml('pdActions', isGiftProd ? '' :
-          '<button type="button" onclick="window.app.pos.openTradeInStandalone(\'' + escJs(prod.SKU) + '\')"><i class="fas fa-retweet"></i> คำนวณเก่าแลกใหม่</button>'
-          + '<button type="button" onclick="window.app.hideModal(\'addToCartModal\'); window.app.pos.addCompareFromSelect(\'' + escJs(cKey) + '\');"><i class="fas fa-scale-balanced"></i> เทียบสเปคกับรุ่นอื่น</button>');
+          '<button type="button" onclick="window.app.hideModal(\'addToCartModal\'); window.app.pos.addCompareFromSelect(\'' + escJs(cKey) + '\');"><i class="fas fa-scale-balanced"></i> เทียบสเปคกับรุ่นอื่น</button>');
 
         // แท็บสเปค: ทุกหัวข้อที่มีข้อมูล (ค่าจากคอลัมน์สเปคในชีต Products)
         const sp = isGiftProd ? {} : this.getDeviceSpecs({ variant: prod, variants: this.currentGroupProducts || [prod] });
@@ -2915,7 +2813,7 @@ window.app.pos = {
       const after = s.pct > 0 ? Math.round(s.price * (100 - s.pct) / 100) : s.price;
       const img = window.app.formatImageUrl(p['Image URL']);
       return '<div class="sf-comp flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-white text-left" data-sku="' + esc(p.SKU) + '">'
-        + '<img src="' + esc(img) + '" alt="" loading="lazy" onerror="this.onerror=null;this.style.visibility=\'hidden\'" class="w-12 h-12 object-contain rounded-lg bg-slate-50 shrink-0">'
+        + '<img src="' + esc(img) + '" alt="" loading="lazy" onerror="this.onerror=null;this.style.visibility=\'hidden\'" class="w-12 h-12 object-contain rounded-lg bg-white shrink-0">'
         + '<div class="min-w-0 flex-1">'
         + '<div class="text-xs font-bold text-slate-900 leading-snug line-clamp-2">' + window.app.pn(p['Product Name']) + '</div>'
         + '<div class="flex items-baseline gap-1.5 flex-wrap mt-0.5"><span class="text-sm font-black text-slate-900 tabular-nums">฿' + after.toLocaleString('en-US', window.app.MONEY) + '</span>'
@@ -3111,7 +3009,7 @@ window.app.pos = {
         const variantTxt = [i.Color, i.Capacity].map(v => (v === null || v === undefined) ? '' : String(v).trim()).filter(v => v && v !== '-').map(window.app.titleCaseName).join(' · ');
         const unitNum = i.Price ? (parseFloat(i.Price.toString().replace(/[^\d.\-]/g,'')) || 0) : 0;
         html+='  <div class="pr-7 flex gap-3 items-start">';
-        html+='    <div class="w-14 h-14 shrink-0 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden"><img src="' + window.app.esc(window.app.formatImageUrl(i['Image URL'] || '', 'w200')) + '" loading="lazy" alt="" onerror="this.onerror=null;this.src=window.app.NO_IMG;" class="max-w-full max-h-full object-contain"></div>';
+        html+='    <div class="w-14 h-14 shrink-0 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden"><img src="' + window.app.esc(window.app.formatImageUrl(i['Image URL'] || '', 'w200')) + '" loading="lazy" alt="" onerror="this.onerror=null;this.src=window.app.NO_IMG;" class="max-w-full max-h-full object-contain"></div>';
         html+='    <div class="min-w-0"><span class="inline-block px-1.5 py-0.5 rounded bg-orange-50 text-[#E05300] border border-orange-200 text-[9px] font-black mb-1">ราคา Pre Booking</span><h6 class="text-xs md:text-sm font-extrabold text-slate-900 leading-snug mb-0.5">' + window.app.pn(i['Product Name']) + '</h6>' + (variantTxt ? '<div class="text-[11px] text-slate-500 font-semibold">' + window.app.esc(variantTxt) + '</div>' : '') + '</div>';
         html+='  </div>';
         html+=   gHtml;
@@ -3167,7 +3065,6 @@ window.app.pos = {
       if(document.getElementById('cartBarTotal')) document.getElementById('cartBarTotal').innerText = '฿'+finalTot;
       if(document.getElementById('cartTotal')) document.getElementById('cartTotal').innerText = '฿'+finalTot;
       if(document.getElementById('mobileStickyTotal')) document.getElementById('mobileStickyTotal').innerText = '฿'+finalTot;
-      this.renderVoucherStrip();
     },
     // 8A.2 — จำลูกค้าเก่าจากเบอร์โทร: ครบ 10 หลักแล้วหน่วง 400ms ค่อยถาม server, เติมเฉพาะช่องที่ยังว่าง
     custLookupTimer: null,
@@ -3230,11 +3127,6 @@ window.app.pos = {
       const phEl = document.getElementById('bkPhone');
       if (stEl && !stEl.value) stEl.value = sessionStorage.getItem('tg_bk_staff') || '';
       if (phEl && !phEl.value) phEl.value = sessionStorage.getItem('tg_bk_phone') || '';
-
-      // ผลเก่าแลกใหม่ของรุ่นที่ไม่มีในตะกร้า (เช่น ของลูกค้าคนก่อนที่ไปโดยไม่ได้จอง) ต้องไม่ติดไปในหมายเหตุของใบจองนี้
-      if (!this.cartData.some(c => this.tradeInFits_(c.SKU)) && this.tradeNote_(false)) {
-        window.app.toast('เอาผลเก่าแลกใหม่ของ ' + window.app.pn(this.activeTradeIn.newName) + ' ออกจากหมายเหตุแล้ว เพราะไม่มีรุ่นนี้ในตะกร้า', 'info');
-      }
 
       this.updateTotal(); // ให้ส่วนลดอัตโนมัติ (cartAutoDiscount) เป็นค่าล่าสุดก่อนวาดสรุป
       this.renderCheckoutSummary();
@@ -3430,7 +3322,6 @@ window.app.pos = {
                   window.app.pos.dropLookup_();
                   window.app.pos.CO_FIELDS.forEach(id => { if(document.getElementById(id)) document.getElementById(id).value = ''; });
                   if (document.getElementById('coConsent')) document.getElementById('coConsent').checked = false; // ลูกค้ารายถัดไปต้องยืนยันใหม่
-                  window.app.pos.setTradeIn_(null); // ผลประเมินเครื่องเก่าเป็นของลูกค้ารายนี้
                   document.getElementsByName('resStatus').forEach(r => r.checked = false);
                   
                   const pContainer = document.getElementById('cartPromosContainer');
@@ -3465,204 +3356,6 @@ window.app.pos = {
              }
           }
       }, 350);
-    },
-
-    // =========================================================================
-    // 1. เครื่องคำนวณเทรดอิน "เก่าแลกใหม่" (Smart Trade-In Calculator)
-    // =========================================================================
-    tradeInCatalog: [
-      { label: 'iPhone 15 Pro Max (256GB/512GB)', base: 31500, topup: 3000 },
-      { label: 'iPhone 15 Pro (128GB/256GB)', base: 26500, topup: 3000 },
-      { label: 'iPhone 15 / 15 Plus', base: 20500, topup: 2500 },
-      { label: 'iPhone 14 Pro Max', base: 23500, topup: 2500 },
-      { label: 'iPhone 14 Pro', base: 19500, topup: 2500 },
-      { label: 'iPhone 14 / 14 Plus', base: 14500, topup: 2000 },
-      { label: 'iPhone 13 Pro Max / 13 Pro', base: 16000, topup: 2000 },
-      { label: 'iPhone 13 / 12 Series', base: 10500, topup: 1500 },
-      { label: 'Samsung Galaxy S24 Ultra', base: 27000, topup: 3000 },
-      { label: 'Samsung Galaxy S23 Ultra', base: 20500, topup: 3000 },
-      { label: 'Samsung Galaxy S23 / S23+', base: 14500, topup: 2000 },
-      { label: 'Samsung Galaxy S22 Ultra', base: 14000, topup: 2000 },
-      { label: 'Samsung Galaxy Z Fold5 / Z Flip5', base: 18500, topup: 3000 },
-      { label: 'iPad Pro / iPad Air (รุ่นที่ร่วมรายการ)', base: 13500, topup: 2000 },
-      { label: 'ระบุราคาประเมินเครื่องเก่าเอง (Custom)', base: 10000, topup: 2000, custom: true }
-    ],
-    activeTradeIn: null,
-
-    openTradeInStandalone: function(targetSku) {
-      const body = document.getElementById('tradeInModalBody');
-      if (!body) return;
-      const esc = window.app.esc;
-      const allDevices = (window.app.globalData.products || []).filter(p => p.Status === 'เปิด' && !(p.Category || '').includes('ของแถม'));
-      const currentModalSku = (document.getElementById('modalProdSKU') || {}).value || '';
-      const selectedNewSku = targetSku || currentModalSku || (allDevices[0] ? allDevices[0].SKU : '');
-
-      body.innerHTML = `
-        <div class="space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            <div>
-              <label class="block text-xs font-extrabold text-slate-700 mb-1"><i class="fas fa-mobile-screen-button text-[#E11D48] mr-1"></i>1. เลือกรุ่นเครื่องใหม่ที่ต้องการซื้อ</label>
-              <select id="tiNewProductSelect" onchange="window.app.pos.recalcTradeInModal()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-slate-900">
-                ${allDevices.map(p => {
-                  const pr = parseFloat(String(p.Price || 0).replace(/[^\d.\-]/g, '')) || 0;
-                  return `<option value="${esc(p.SKU)}" data-price="${pr}" data-name="${esc(p['Product Name'])}" ${p.SKU === selectedNewSku ? 'selected' : ''}>${window.app.pn(p['Product Name'])} (฿${pr.toLocaleString('en-US', window.app.MONEY)})</option>`;
-                }).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-extrabold text-slate-700 mb-1"><i class="fas fa-retweet text-amber-500 mr-1"></i>2. เลือกรุ่นเครื่องเก่าที่นำมาเทรดอิน</label>
-              <select id="tiOldModelSelect" onchange="window.app.pos.recalcTradeInModal()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-slate-900">
-                ${this.tradeInCatalog.map((item, idx) => `<option value="${idx}">${esc(item.label)}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-
-          <div id="tiCustomPriceWrap" class="hidden grid grid-cols-2 gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
-            <div>
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">ราคาประเมินเครื่องเก่า (บาท)</label>
-              <input type="number" id="tiCustomBaseInput" value="10000" min="0" oninput="window.app.pos.recalcTradeInModal()" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-black">
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">โบนัสพิเศษ Top-up (บาท)</label>
-              <input type="number" id="tiCustomTopupInput" value="2000" min="0" oninput="window.app.pos.recalcTradeInModal()" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-black">
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-extrabold text-slate-700 mb-1.5"><i class="fas fa-clipboard-check text-emerald-600 mr-1"></i>3. ประเมินสภาพเครื่องเก่า (Condition Grade)</label>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <label class="cursor-pointer border-2 border-emerald-500 bg-emerald-50/50 rounded-xl p-2.5 flex items-start gap-2">
-                <input type="radio" name="tiGradeRadio" value="A" checked onchange="window.app.pos.recalcTradeInModal()" class="mt-0.5">
-                <div>
-                  <div class="text-xs font-black text-emerald-900">เกรด A (สวยนางฟ้า 100%)</div>
-                  <div class="text-[10px] text-slate-600">ไร้รอย จอปกติ แบต ≥ 85% รับเต็มจำนวน + Top-up 100%</div>
-                </div>
-              </label>
-              <label class="cursor-pointer border border-slate-200 bg-white rounded-xl p-2.5 flex items-start gap-2">
-                <input type="radio" name="tiGradeRadio" value="B" onchange="window.app.pos.recalcTradeInModal()" class="mt-0.5">
-                <div>
-                  <div class="text-xs font-black text-slate-800">เกรด B (มีรอยเล็กน้อย 85%)</div>
-                  <div class="text-[10px] text-slate-500">มีรอยขนแมวตามการใช้งาน การทำงานครบทุกจุด</div>
-                </div>
-              </label>
-              <label class="cursor-pointer border border-slate-200 bg-white rounded-xl p-2.5 flex items-start gap-2">
-                <input type="radio" name="tiGradeRadio" value="C" onchange="window.app.pos.recalcTradeInModal()" class="mt-0.5">
-                <div>
-                  <div class="text-xs font-black text-slate-800">เกรด C (มีรอยชัด/แบตเสื่อม 65%)</div>
-                  <div class="text-[10px] text-slate-500">มีรอยตกกระแทกหรือแบตเตอรี่ต่ำกว่า 80%</div>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          <div id="tiResultCard" class="rounded-2xl bg-[#141416] text-white p-4 border-2 border-[#FF6B00] shadow-lg"></div>
-
-          <div class="flex flex-wrap justify-between items-center gap-2 pt-2">
-            <button type="button" onclick="window.app.pos.applyTradeInNote()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-xl flex items-center gap-1.5 shadow-sm">
-              <i class="fas fa-check-circle"></i> นำผลประเมินนี้แนบเข้าใบเสนอราคา / หมายเหตุใบจอง
-            </button>
-            <button type="button" onclick="window.app.hideModal('tradeInModal')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">ปิดหน้าต่าง</button>
-          </div>
-        </div>
-      `;
-      this.recalcTradeInModal();
-      window.app.showModal('tradeInModal');
-    },
-
-    recalcTradeInModal: function() {
-      const newSel = document.getElementById('tiNewProductSelect');
-      const oldSel = document.getElementById('tiOldModelSelect');
-      const resBox = document.getElementById('tiResultCard');
-      if (!newSel || !oldSel || !resBox) return;
-
-      const newOpt = newSel.options[newSel.selectedIndex];
-      const newPrice = newOpt ? (parseFloat(newOpt.getAttribute('data-price')) || 0) : 0;
-      const newName = newOpt ? (newOpt.getAttribute('data-name') || '') : '';
-      const catItem = this.tradeInCatalog[parseInt(oldSel.value, 10) || 0] || this.tradeInCatalog[0];
-
-      const customWrap = document.getElementById('tiCustomPriceWrap');
-      if (customWrap) customWrap.classList.toggle('hidden', !catItem.custom);
-
-      let baseVal = catItem.base;
-      let topupVal = catItem.topup;
-      if (catItem.custom) {
-        baseVal = parseFloat((document.getElementById('tiCustomBaseInput') || {}).value || '0') || 0;
-        topupVal = parseFloat((document.getElementById('tiCustomTopupInput') || {}).value || '0') || 0;
-      }
-
-      let grade = 'A';
-      document.getElementsByName('tiGradeRadio').forEach(r => { if (r.checked) grade = r.value; });
-      const gradeMul = grade === 'A' ? 1.0 : (grade === 'B' ? 0.85 : 0.65);
-      const estOldVal = Math.round((baseVal * gradeMul) / 100) * 100;
-      const totalTradeDiscount = estOldVal + topupVal;
-      const netPayable = Math.max(0, newPrice - totalTradeDiscount);
-
-      this.lastTradeInCalc = {
-        newSku: newSel.value,
-        newName: newName,
-        newPrice: newPrice,
-        oldModel: catItem.label,
-        grade: grade,
-        estOldVal: estOldVal,
-        topupVal: topupVal,
-        totalTradeDiscount: totalTradeDiscount,
-        netPayable: netPayable
-      };
-
-      const esc = window.app.esc;
-      resBox.innerHTML = `
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
-          <div class="space-y-1 border-b md:border-b-0 md:border-r border-white/15 pb-3 md:pb-0 md:pr-3">
-            <div class="text-[10px] font-bold text-slate-300 uppercase">ส่วนลดเก่าแลกใหม่รวม</div>
-            <div class="text-xl font-black text-emerald-400 tabular-nums">-฿${totalTradeDiscount.toLocaleString('en-US', window.app.MONEY)}</div>
-            <div class="text-[10px] text-slate-300">ประเมินเครื่องเก่า ฿${estOldVal.toLocaleString('en-US', window.app.MONEY)} + โบนัส Top-up ฿${topupVal.toLocaleString('en-US', window.app.MONEY)}</div>
-          </div>
-          <div class="space-y-1 border-b md:border-b-0 md:border-r border-white/15 pb-3 md:pb-0 md:pr-3">
-            <div class="text-[10px] font-bold text-[#FF6B00] uppercase">ยอดจ่ายสุทธิหลังหักเทรดอิน</div>
-            <div class="text-2xl font-black text-[#FF6B00] tabular-nums">฿${netPayable.toLocaleString('en-US', window.app.MONEY)}</div>
-            <div class="text-[10px] text-slate-300">จากราคาเครื่องใหม่ ฿${newPrice.toLocaleString('en-US', window.app.MONEY)}</div>
-          </div>
-          <div class="space-y-1">
-            <div class="text-[10px] font-bold text-slate-300 uppercase"><i class="fas fa-credit-card text-[#FF6B00] mr-1"></i>ผ่อน 0% หลังหักเทรดอิน</div>
-            <div class="text-sm font-black text-white">10 เดือน: <span class="text-[#FF6B00]">฿${Math.ceil(netPayable / 10).toLocaleString('en-US', window.app.MONEY)}</span>/ด.</div>
-            <div class="text-[10px] text-slate-300">6 เดือน: ฿${Math.ceil(netPayable / 6).toLocaleString('en-US', window.app.MONEY)}/ด. • 24 เดือน: ฿${Math.ceil(netPayable / 24).toLocaleString('en-US', window.app.MONEY)}/ด.</div>
-          </div>
-        </div>
-      `;
-    },
-
-    applyTradeInNote: function() {
-      if (!this.lastTradeInCalc) return;
-      this.setTradeIn_(this.lastTradeInCalc);
-      window.app.hideModal('tradeInModal');
-      window.app.toast('แนบข้อมูลส่วนลดเก่าแลกใหม่เข้าใบเสนอราคาและหมายเหตุใบจองแล้ว!');
-    },
-    // ผลประเมินเก่าแลกใหม่ที่ใช้อยู่ มีได้ครั้งละหนึ่งรายการ (null = เอาออก)
-    setTradeIn_: function(calc) {
-      this.tradeNote_(false);
-      const t = this.activeTradeIn = calc ? Object.assign({}, calc) : null, m = n => '฿' + n.toLocaleString('en-US', window.app.MONEY);
-      if (!t) return;
-      t.note = '[เทรดอิน: ' + t.oldModel + ' เกรด ' + t.grade + ' ลด ' + m(t.totalTradeDiscount) + ' (ประเมิน ' + m(t.estOldVal) + ' + Top-up ' + m(t.topupVal) + ') เหลือจ่ายสุทธิ ' + m(t.netPayable) + ']';
-      this.tradeNote_(true);
-    },
-    // ใส่/เอาออก ข้อความของผลประเมินในหมายเหตุใบจอง (มีได้ข้อความเดียว) ข้อความอื่นที่พนักงานพิมพ์ไว้ไม่ถูกแตะ; คืน true เมื่อเอาข้อความออกจริง
-    tradeNote_: function(on) {
-      const el = document.getElementById('coRemark'), note = (this.activeTradeIn || {}).note;
-      if (!el || !note) return false;
-      const parts = el.value.split(note), had = parts.length > 1;
-      el.value = parts.map(s => s.trim()).concat(on ? note : []).filter(Boolean).join('\n');
-      return had && !on;
-    },
-    // ผลประเมินทำไว้สำหรับเครื่องใหม่รุ่นหนึ่ง (สีหรือความจุอื่นของรุ่นเดียวกันนับด้วย) — ใบเสนอราคาของรุ่นอื่นต้องไม่ถูกหัก
-    tradeInFits_: function(sku) {
-      const t = this.activeTradeIn, model = s => String((((window.app.globalData || {}).products || []).find(p => p.SKU == s) || {}).Model || '').trim();
-      return !!t && (t.newSku == sku || (model(sku) !== '' && model(sku) === model(t.newSku)));
-    },
-    // ปุ่มบนแถบเหนือใบเสนอราคา: use = ย้ายผลประเมินมาใช้กับสินค้าราคาสูงสุดในใบนี้, drop = เอาออก
-    quoteTradeIn: function(act) {
-      const it = act === 'use' && this.activeTradeIn ? (this.quoteItems || []).slice().sort((a, b) => b.price - a.price)[0] : null;
-      this.setTradeIn_(it ? Object.assign({}, this.activeTradeIn, { newSku: it.sku, newName: it.name, newPrice: it.price, netPayable: Math.max(0, it.price - this.activeTradeIn.totalTradeDiscount) }) : null);
-      this.openQuoteModal(this.quoteSource);
     },
 
     // =========================================================================
@@ -3714,10 +3407,7 @@ window.app.pos = {
       }
 
       const subtotal = items.reduce((s, it) => s + (it.price * it.qty), 0);
-      this.quoteSource = source; this.quoteItems = items;
-      const trade = this.activeTradeIn, tradeOn = items.some(it => this.tradeInFits_(it.sku));
-      const tradeInVal = tradeOn ? (trade.totalTradeDiscount || 0) : 0;
-      const netTotal = Math.max(0, subtotal - promoDiscount - tradeInVal);
+      const netTotal = Math.max(0, subtotal - promoDiscount);
 
       // เก็บข้อความสำหรับคัดลอกส่ง LINE
       const txtLines = [
@@ -3734,20 +3424,13 @@ window.app.pos = {
         }
       });
       if (promoDiscount > 0) txtLines.push('🏷️ ส่วนลดโปรโมชัน: -฿' + promoDiscount.toLocaleString('en-US', window.app.MONEY));
-      if (tradeInVal > 0) txtLines.push('🔄 ส่วนลดเก่าแลกใหม่ (' + trade.oldModel + '): -฿' + tradeInVal.toLocaleString('en-US', window.app.MONEY));
       txtLines.push('💰 ยอดสุทธิที่ต้องชำระ: ฿' + netTotal.toLocaleString('en-US', window.app.MONEY));
       if (netTotal >= 3000) {
         txtLines.push('💳 ผ่อน 0% นาน 10 เดือน: เพียง ฿' + Math.ceil(netTotal / 10).toLocaleString('en-US', window.app.MONEY) + '/เดือน (หรือ 24 เดือน ฿' + Math.ceil(netTotal / 24).toLocaleString('en-US', window.app.MONEY) + '/เดือน)');
       }
       this.currentQuoteText = txtLines.join('\n');
 
-      // แถบนี้อยู่นอกใบเสนอราคา จึงไม่ติดไปกับการพิมพ์
-      const tradeBtn = (act, label) => '<button type="button" class="sf-btn-2" data-act="' + act + '" onclick="window.app.pos.quoteTradeIn(\'' + act + '\')">' + label + '</button>';
-      const tradeBar = !trade ? '' : '<div id="quoteTradeBar" class="' + (tradeOn ? 'on' : '') + '"><span>' + (tradeOn
-        ? 'หักส่วนลดเก่าแลกใหม่ ' + esc(trade.oldModel) + ' ในใบนี้แล้ว'
-        : 'มีผลประเมินเก่าแลกใหม่ของ ' + window.app.pn(trade.newName) + ' ค้างอยู่ ใบนี้ไม่ได้หักให้') + '</span>'
-        + (tradeOn ? tradeBtn('drop', 'เอาออก') : tradeBtn('use', 'ใช้กับใบนี้') + tradeBtn('drop', 'ลบผลประเมิน')) + '</div>';
-      body.innerHTML = tradeBar + `
+      body.innerHTML = `
         <div id="quotePrintableCard" class="bg-white border-2 border-slate-900 rounded-2xl overflow-hidden shadow-md">
           <div class="bg-[#141416] text-white px-5 py-4 border-b-2 border-[#FF6B00] flex justify-between items-center">
             <div>
@@ -3792,7 +3475,6 @@ window.app.pos = {
             <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5 text-xs">
               <div class="flex justify-between text-slate-600 font-bold"><span>ราคารวมสินค้า</span><span>฿${subtotal.toLocaleString('en-US', window.app.MONEY)}</span></div>
               ${promoDiscount > 0 ? `<div class="flex justify-between text-[#E11D48] font-bold"><span>ส่วนลดคูปอง / โปรโมชัน ${promoLabel ? '(' + esc(promoLabel) + ')' : ''}</span><span>-฿${promoDiscount.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
-              ${tradeInVal > 0 ? `<div class="flex justify-between text-emerald-700 font-bold"><span>ส่วนลดเก่าแลกใหม่ (${esc(trade.oldModel)} เกรด ${esc(trade.grade)})</span><span>-฿${tradeInVal.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
               <div class="flex justify-between items-center pt-2 border-t border-slate-200">
                 <span class="text-sm font-black text-slate-900">ยอดชำระสุทธิ (Net Total)</span>
                 <span class="text-xl font-black text-[#E11D48] tabular-nums">฿${netTotal.toLocaleString('en-US', window.app.MONEY)}</span>

@@ -910,10 +910,10 @@ window.app = {
     for (let k = 0; k < n; k++) { h += '<div class="pm-skel" aria-hidden="true"><div class="skeleton mb-3" style="aspect-ratio:1/1; width:100%; border-radius:12px;"></div><div class="skeleton mb-2" style="height:10px; width:30%;"></div><div class="skeleton mb-3" style="height:14px; width:80%;"></div><div class="skeleton mb-2" style="height:18px; width:45%;"></div><div class="skeleton" style="height:10px; width:65%;"></div></div>'; }
     return h + '</div>';
   },
-  // โครงร่างทั้งหน้าร้าน: header (โลโก้ / ค้นหา / ไอคอน) + แถวเมนูหมวด + แบนเนอร์ (3:1, จอคอม 4:1) + การ์ด
+  // โครงร่างทั้งหน้าร้าน: แถบเมนูบนสุด + header (โลโก้ / ค้นหา / ไอคอน) + แถวเมนูหมวด + แบนเนอร์ (3:1, จอคอม 4:1) + การ์ด
   bootSkeletonHtml: function() {
     const s = (cls) => '<span class="skeleton ' + cls + '"></span>';
-    return '<div class="sk-boot" role="status" aria-label="กำลังโหลดหน้าร้าน">'
+    return '<div class="sk-boot" role="status" aria-label="กำลังโหลดหน้าร้าน"><div class="sk-top"></div>'
       + '<div class="sk-hdr">' + s('sk-logo') + s('sk-search') + s('sk-ic') + s('sk-ic') + s('sk-ic') + '</div>'
       + '<div class="sk-nav">' + s('sk-navi') + s('sk-navi') + s('sk-navi') + s('sk-navi') + s('sk-navi') + s('sk-sel') + s('sk-sel') + '</div>'
       + '<div class="skeleton sk-hero"></div>'
@@ -976,7 +976,7 @@ window.app = {
   // พรีโหลดรูป Banner ทันทีหลังได้ข้อมูล — browser จะ cache ไว้ก่อนถึงหน้า Dashboard
   preloadBanners: function() {
     const g = window.app.globalData || {};
-    (g.heroBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1600'); }); // ต้องเป็นขนาดเดียวกับที่ pos.renderPosHeroAndVouchers ขอ ไม่งั้นพรีโหลดไม่ถูกใช้
+    (g.heroBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1600'); }); // ต้องเป็นขนาดเดียวกับที่ pos.renderHero ขอ ไม่งั้นพรีโหลดไม่ถูกใช้
     (g.gridBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1000'); });
     (g.popupBanners || []).forEach(b => { const im = new Image(); im.src = window.app.formatImageUrl(b.url, 'w1600'); }); // ขนาดเดียวกับ openPopupModal
   },
@@ -1471,7 +1471,7 @@ window.app = {
       const btnLabel = item.buttonText || (hasSafeLink ? 'ดูเพิ่มเติม' : '');
       let ctaHtml = `<button type="button" onclick="window.app.closePopupBanner()" class="pp-dismiss">ปิดหน้าต่างนี้</button>`;
       if (btnLabel && isInternal) {
-        ctaHtml = `<button type="button" class="pp-cta" onclick="window.app.closePopupBanner();window.location.hash='${this.escAttrJs(rawLink)}'">${this.esc(btnLabel)}<i class="fas fa-arrow-right"></i></button>`;
+        ctaHtml = `<button type="button" class="pp-cta" onclick="window.app.closePopupBanner();window.app.hideModal('newsModal');window.location.hash='${this.escAttrJs(rawLink)}'">${this.esc(btnLabel)}<i class="fas fa-arrow-right"></i></button>`;
       } else if (btnLabel && isExternal) {
         ctaHtml = `<a href="${this.esc(rawLink)}" target="_blank" rel="noopener" class="pp-cta">${this.esc(btnLabel)}<i class="fas fa-arrow-right"></i></a>`;
       }
@@ -1591,7 +1591,8 @@ window.app = {
     if(modal) {
         this.popupStop_();
         modal.classList.add('hidden');
-        document.body.style.overflow = '';
+        const list = document.getElementById('newsModal'); // เปิดอ่านจากหน้าข่าวสาร: ปิดแล้วกลับไปที่รายการ หน้าเว็บข้างหลังยังต้องไม่เลื่อน
+        document.body.style.overflow = list && !list.classList.contains('hidden') ? 'hidden' : '';
     }
   },
 
@@ -2449,7 +2450,7 @@ window.app = {
     setTimeout(() => { Swal.fire({ icon: 'info', title: 'กรุณาเข้าสู่ระบบใหม่', text: 'การเข้าสู่ระบบครั้งก่อนใช้ไม่ได้แล้ว (หมดอายุ หรือมีการเปลี่ยนรหัสผ่าน)' + kept, confirmButtonText: 'ตกลง' }); }, 300);
   },
 
-  // ===== งานค้างของผู้ใช้: ตะกร้า คูปอง ผลเก่าแลกใหม่ ช่องที่พิมพ์ในหน้าสั่งจอง ชื่อและเบอร์พนักงาน =====
+  // ===== งานค้างของผู้ใช้: ตะกร้า คูปอง ช่องที่พิมพ์ในหน้าสั่งจอง ชื่อและเบอร์พนักงาน =====
   // เครื่องหน้าร้านใช้ร่วมกันหลายคน — กดออกจากระบบเอง = ล้างทันที ; ระบบให้เข้าสู่ระบบใหม่เอง = เก็บไว้ให้คนเดิมทำต่อ (tg_work_user = ชื่อผู้ใช้เจ้าของงาน)
   // คนอื่นเข้าสู่ระบบ หรือไม่รู้ว่าเป็นของใคร = ล้างก่อนเริ่ม (startSession_) ; งานค้างอย่างใหม่ต้องเพิ่มใน clearWork_ ด้วย
   holdWork_: function(user) {
@@ -2466,7 +2467,7 @@ window.app = {
       localStorage.removeItem('tg_cart'); localStorage.removeItem('tg_work_user');
       sessionStorage.removeItem('tg_bk_staff'); sessionStorage.removeItem('tg_bk_phone');
     } catch (e) {}
-    if (window.app.pos) Object.assign(window.app.pos, { cartData: [], appliedCoupons: [], activeTradeIn: null, coDraft: null, pendingRequestId: null, ownChannel: '' });
+    if (window.app.pos) Object.assign(window.app.pos, { cartData: [], appliedCoupons: [], coDraft: null, pendingRequestId: null, ownChannel: '' });
   },
   startSession_: function(user) {
     let owner = null; try { owner = localStorage.getItem('tg_work_user'); localStorage.removeItem('tg_work_user'); } catch (e) {}

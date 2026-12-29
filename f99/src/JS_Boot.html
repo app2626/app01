@@ -19,7 +19,7 @@ document.addEventListener('keydown', function(e) {
   const popup = document.getElementById('popupBannerModal');
   if (popup && !popup.classList.contains('hidden')) { window.app.closePopupBanner(); return; }
   if (window.app.pos && window.app.pos.sidebarOpen && window.innerWidth < 1024 && window.app.currentRoute === 'pos') { window.app.pos.toggleStoreSidebar(false); return; }
-  const modalOrder = ['orderDoneModal', 'promoHubModal', 'formModal', 'checkoutModal', 'addToCartModal'];
+  const modalOrder = ['orderDoneModal', 'promoHubModal', 'newsModal', 'formModal', 'checkoutModal', 'addToCartModal'];
   for (let i = 0; i < modalOrder.length; i++) {
     const el = document.getElementById(modalOrder[i]);
     if (el && !el.classList.contains('hidden')) { window.app.hideModal(modalOrder[i]); return; }
