@@ -79,7 +79,6 @@ var TABLES_ = {
     headers: ["Rule ID", "Buy Category", "Get Discount Category", "Discount Percent", "Message Suggest", "Message Apply", "Status", "Channel"],
     read: ROLES_ALL_, id: 'Rule ID', edit: true, cache: true, bulkDelete: true, bulkStatus: true, free: ["Message Suggest", "Message Apply"], text: ['Rule ID']
   },
-  Coupons: { headers: () => COUPON_HEADERS_, read: ['Admin'], id: 'Code', edit: true, free: ["Code", "Description"], text: ['Code', 'Start Date', 'Expiry Date'] },
   OrderStatusLog: { headers: () => ORDER_STATUS_LOG_HEADERS_, read: ['Admin'], text: ['OrderID', 'Timestamp'] },
   News: { headers: () => NEWS_HEADERS_, read: ['Admin'], text: ['News ID', 'Start Date', 'End Date'] },
   NewsCategories: { headers: () => NEWS_CAT_HEADERS_, read: ['Admin'], text: ['Category ID'] }

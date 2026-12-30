@@ -722,7 +722,7 @@
     transform: translateY(0) scale(0.98);
   }
 
-  /* คูปองส่วนลด BNN Voucher Card (รอยปรุตั๋วด้านข้าง) */
+  /* การ์ดส่วนลดในหน้าโปรโมชั่น (ทรงตั๋ว รอยปรุด้านข้าง) */
   .bnn-voucher-card {
     position: relative;
     background: linear-gradient(135deg, #fffaf5 0%, #fff7ed 100%);
@@ -1686,14 +1686,14 @@
   html.sf-site #posHeroDots { bottom: 14px; gap: 6px; }
   @media (min-width: 768px) { .pm-hero-cap { padding: 64px 32px 36px; } .pm-hero-title { font-size: 24px; } .pm-hero-sub { font-size: 14px; } .pm-hero-cta { padding: 10px 20px; font-size: 13px; } }
 
-  /* ---------- หัวข้อแต่ละชั้น (คูปอง / ข่าวสาร / ยอดนิยม) ---------- */
+  /* ---------- หัวข้อแต่ละชั้น (ส่วนลด / ข่าวสาร / ยอดนิยม) ---------- */
   .pm-sec-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
   .pm-sec-title { font-size: 18px; font-weight: 700; letter-spacing: -.02em; color: var(--pm-ink, #111318); line-height: 1.2; }
   .pm-sec-sub { font-size: 12.5px; color: var(--pm-mute, #868c98); }
   @media (min-width: 768px) { .pm-sec-title { font-size: 22px; } }
   html.sf-site #posPopular { margin-bottom: 32px; }
 
-  /* คูปอง */
+  /* การ์ดส่วนลด */
   html.sf-site .bnn-voucher-card { background: var(--pm-bg); border: 1px solid var(--pm-line); border-left-width: 1px; border-radius: 16px; padding: 14px 14px 14px 16px; width: 250px; }
   html.sf-site .bnn-voucher-card:hover { border-color: var(--pm-ink); transform: none; box-shadow: none; }
   html.sf-site .bnn-voucher-card.applied { background: var(--pm-well); border-color: var(--pm-ink); }
@@ -1931,7 +1931,7 @@
   /* หัวข้อ: แท่งสีไล่เฉดหน้าชื่อ */
   .pm-sec-title::before { content: ''; display: inline-block; width: 5px; height: .95em; margin-right: 10px; border-radius: 3px; vertical-align: -.1em; background: var(--pm-grad); }
 
-  /* คูปอง: ใบตั๋วสีอ่อน + แถบสีด้านซ้าย */
+  /* การ์ดส่วนลด: ใบตั๋วสีอ่อน + แถบสีด้านซ้าย */
   html.sf-site .bnn-voucher-card { position: relative; overflow: hidden; border: 1px solid var(--pm-line); background: var(--pm-bg); padding-left: 20px; transition: transform .25s var(--ease-out), box-shadow .25s, border-color .25s; animation: pmRise .5s var(--ease-out) both; }
   html.sf-site .bnn-voucher-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--pm-grad); }
   html.sf-site .bnn-voucher-card:nth-child(2) { animation-delay: 70ms; } html.sf-site .bnn-voucher-card:nth-child(3) { animation-delay: 140ms; } html.sf-site .bnn-voucher-card:nth-child(4) { animation-delay: 210ms; }
@@ -2052,8 +2052,6 @@
   }
   html.sf-site .pos-storefront .pm-card:active .pm-media { transform: translateY(-2px) scale(.985); }
 
-  /* คูปอง: แสงตามเมาส์ */
-
   /* ตะกร้าเด้งเมื่อจำนวนเปลี่ยน */
   html.sf-site .pos-cart-count.pm-bump { animation: pmPop .5s var(--ease-out); }
 
@@ -2079,7 +2077,7 @@
   .pm-flag-hot { background: #0f2a43; }
   .pm-flag-hot i { font-size: 10px; color: #FF9A3D; }
 
-  /* หน้าโปรโมชั่นทั้งหมด (promoHubModal): กริดแบนเนอร์แคมเปญ + การ์ดคูปอง/ซื้อคู่ */
+  /* หน้าโปรโมชั่นทั้งหมด (promoHubModal): กริดแบนเนอร์แคมเปญ + การ์ดส่วนลด/ซื้อคู่ */
   .sf-promo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .sf-promo-grid-sm { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
   .sf-camp { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; padding: 0; border-radius: 18px; overflow: hidden; background: var(--pm-well); text-align: left; box-shadow: 0 14px 28px -20px rgba(15, 42, 67, .7); transition: transform .25s var(--ease-out), box-shadow .25s; animation: pmRise .45s var(--ease-out) backwards; }
@@ -2091,11 +2089,9 @@
   .sf-camp-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 12px; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(to top, rgba(15, 42, 67, .88), transparent); color: #fff; }
   .sf-camp-cap b { font-size: 14px; font-weight: 700; }
   .sf-camp-cap span { font-size: 12px; opacity: .85; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-  html.sf-site .sf-promo-coupon { width: 100%; } /* กว้าง 250px ของ .bnn-voucher-card มีไว้สำหรับแถวคูปองที่เลื่อนข้างในหน้าแรก */
+  html.sf-site .sf-promo-coupon { width: 100%; } /* แทนความกว้าง 250px ของ .bnn-voucher-card */
   .sf-promo-coupon { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 12px 20px; border-radius: 14px; cursor: pointer; }
   .sf-promo-coupon .pm-v-name { white-space: normal; }
-  .sf-promo-code .pm-v-code { display: inline-block; margin: 4px 0 2px; padding: 2px 8px; border: 1px dashed #0f2a43; border-radius: 6px; background: #ffffff; font-size: 13px; font-weight: 700; letter-spacing: .04em; color: #0f2a43; }
-  html.dark .sf-promo-code .pm-v-code { background: #0f172a; border-color: #93c5fd; color: #e2e8f0; }
 
   .sf-brand-row { scrollbar-width: none; } .sf-brand-row::-webkit-scrollbar { display: none; }
 
@@ -2458,7 +2454,7 @@
   @media (min-width: 768px) { html.sf-site .sf-after { margin-top: 48px; } }
   html.sf-site .sf-after:empty { margin-top: 0; }
 
-  /* ---------- คูปอง / ชั้นสินค้า / ไทล์หมวด ---------- */
+  /* ---------- การ์ดส่วนลด / ชั้นสินค้า / ไทล์หมวด ---------- */
   html.sf-site .bnn-voucher-card { border-radius: var(--r-card); padding-left: 16px; }
   html.sf-site .bnn-voucher-card::before { content: none; }
   html.sf-site .bnn-voucher-card:hover { transform: none; box-shadow: none; border-color: var(--pm-ink); }

@@ -51,7 +51,6 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
     if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
     idField = recordIdField_(tableName);
     if (tableName === 'Products') ensureProductSpecColumns_(ss);
-    if (tableName === 'Coupons') ensureCouponsSheet_(ss);
     if (tableName === 'GiftMappings') ensureGiftSetColumns_(ss);
     if (tableName === 'Promotions') ensurePromoColumns_(ss);
     // ชีตเสริม (Channels, Promotions, Interests, OrderStatus, Target, ...) ไม่ถูกสร้างตอนติดตั้งแล้ว — สร้างตอนบันทึกรายการแรก
@@ -118,20 +117,6 @@ function saveRecord_(tableName, dataObj, idField, secureUser, ss, confirmed) {
       }
       dataObj['Branch Code'] = branch;
     }
-    // Coupons: วันที่เก็บเป็นข้อความ yyyy-MM-dd เสมอ (ค่าที่อ่านไม่ได้ถูกปฏิเสธ เว้นแต่เป็นค่าเดิมที่ไม่ได้แก้)
-    const couponDateCols = tableName === 'Coupons' ? ['Start Date', 'Expiry Date'] : [];
-    couponDateCols.forEach(k => {
-      const raw = (dataObj[k] === undefined || dataObj[k] === null ? '' : dataObj[k]).toString().trim();
-      const ci = headers.indexOf(k);
-      const prev = (rowIndex > -1 && ci > -1) ? data[rowIndex - 1][ci].toString().trim() : null;
-      if (!raw) { dataObj[k] = ''; return; }
-      const d = parseCouponDate_(raw, false);
-      if (!d) { if (raw === prev) return; throw new Error((k === 'Start Date' ? 'วันเริ่มใช้' : 'วันหมดอายุ') + " ไม่ถูกต้อง — ใช้รูปแบบ ปี-เดือน-วัน เช่น 2026-12-31"); }
-      dataObj[k] = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-    });
-    if (couponDateCols.length && dataObj['Start Date'] && dataObj['Expiry Date'] && /^\d{4}-\d{2}-\d{2}$/.test(dataObj['Start Date']) && /^\d{4}-\d{2}-\d{2}$/.test(dataObj['Expiry Date']) && dataObj['Start Date'] > dataObj['Expiry Date']) {
-      throw new Error("วันเริ่มใช้ต้องไม่หลังวันหมดอายุ");
-    }
     let generatedPassword = null;
     if (tableName === "Members") {
       if (!dataObj.Password || dataObj.Password.trim() === "") {
@@ -182,7 +167,7 @@ function deleteOrder_(sheet, data, idIndex, idValue, secureUser, ss, lock) {
   const prodSheet = ss.getSheetByName("Products"), prodData = prodSheet.getDataRange().getValues();
   const pSkuIdx = prodData[0].indexOf("SKU"), pStockIdx = prodData[0].indexOf("Stock");
   const skuIdx = data[0].indexOf("SKU"), qtyIdx = data[0].indexOf("Qty"), statusIdx = data[0].indexOf("Order Status");
-  const branchIdx = data[0].indexOf("Branch Code"), remarkIdx = data[0].indexOf("Remark"), nameIdx = data[0].indexOf("Product Name");
+  const branchIdx = data[0].indexOf("Branch Code"), remarkIdx = data[0].indexOf("Remark");
   const rows = [];
   for (let i = 1; i < data.length; i++) {
     if (data[i][idIndex] != idValue) continue;
@@ -192,8 +177,7 @@ function deleteOrder_(sheet, data, idIndex, idValue, secureUser, ss, lock) {
     const back = live && sku && sku !== 'DISCOUNT' && !(remarkIdx > -1 && cellText_(data[i][remarkIdx]) === 'รอสต๊อกของแถม');
     rows.push({
       row: i + 1, text: JSON.stringify(data[i]), sku: sku, qty: parseInt(data[i][qtyIdx] || 0), branch: data[i][branchIdx],
-      prod: back ? prodData.findIndex((p, k) => k > 0 && p[pSkuIdx] == sku) : -1,
-      coupon: live && nameIdx > -1 ? couponCodeOfRow_(sku, data[i][nameIdx]) : ''
+      prod: back ? prodData.findIndex((p, k) => k > 0 && p[pSkuIdx] == sku) : -1
     });
   }
   if (!rows.length) return { status: 'error', message: 'Record not found' };
@@ -231,8 +215,6 @@ function deleteOrder_(sheet, data, idIndex, idValue, secureUser, ss, lock) {
     try { appendInventoryLog_(ss.getSheetByName("InventoryLog"), inv); } catch (invErr) {
       logAudit_(secureUser.Username, "DELETE_ORDER_WARN", "Order " + idValue + " deleted but InventoryLog was not written: " + invErr);
     }
-    const codes = gone.map(r => r.coupon).filter(Boolean);
-    if (codes.length) shiftCouponUsage_(ss, codes, -1, idValue, secureUser.Username);
     logAudit_(secureUser.Username, "DELETE_ORDER", "Deleted Order ID: " + idValue + " (" + gone.length + (gone.length < rows.length ? " of " + rows.length : "") + " rows)");
   }
   if (gone.length < rows.length) throw (gone.length ? new Error("ลบใบจองได้ไม่ครบทุกรายการ กรุณากดลบอีกครั้ง") : failed);

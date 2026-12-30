@@ -315,7 +315,7 @@ t('status log: public tracking returns history without staff names', () => { con
 t('status log: staff TRACK_ORDER includes who changed it', () => { const r = api('TRACK_ORDER', { query: oid }, admin); ok(r.orders[0].history.some(h => h.by === 'admin'), JSON.stringify(r.orders[0].history)); });
 t('status log: OrderStatusLog table readable by Admin only', () => { eq(api('GET_TABLE', { tableName: 'OrderStatusLog' }, sales).status, 'error'); });
 
-console.log('== SETTINGS / COUPON / INVOICE / CACHE');
+console.log('== SETTINGS / INVOICE / CACHE');
 console.log('== SETTINGS HARDENING (A: secrets never leave Admin, B: server-side validation)');
 const ksv = () => ctx.getKeyValueSettings_(ctx.SpreadsheetApp.getActiveSpreadsheet());
 const saveSet = (settings, u) => api('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings }, u || admin);
@@ -898,7 +898,6 @@ t('import: empty / >1000 rows rejected; malformed payload never throws', () => {
   eq([odd.created, odd.errorCount], [0, 5]);
 });
 t('popular: no Orders sheet data => empty list, never throws', () => { const o = sheets.Orders.rows.splice(1); cache.remove('POPULAR_MODELS_V1'); try { eq(ctx.getPopularModels_(ss, new Date()), []); } finally { sheets.Orders.rows.push(...o); cache.remove('POPULAR_MODELS_V1'); } });
-t('VALIDATE_COUPON unknown code', () => { const r = api('VALIDATE_COUPON', { code: 'NOPE', total: 1000 }, sales); ok(r && (r.valid === false || r.status === 'error' || r.success === false), JSON.stringify(r)); });
 let invId;
 t('SAVE_INVOICE', () => { const r = api('SAVE_INVOICE', { data: { invoiceNo: 'INV-T1', invoiceDate: '=1+1', customerName: 'x', itemsJson: JSON.stringify([{ desc: 'ของ', qty: 1, price: 100 }]) } }, sales); eq(r.status, 'success', JSON.stringify(r)); invId = r.invoiceId || r.id; });
 t('SAVE_INVOICE Invoice Date formula-injection sanitized', () => { const row = sheets.Invoices.rows[sheets.Invoices.rows.length - 1]; ok(!row.some(v => v === '=1+1'), 'raw formula stored: ' + JSON.stringify(row)); });
@@ -1003,7 +1002,7 @@ console.log('== SET_ORDER_STATUS');
     eq(statusOf(b), 'Confirmed');
   });
 }
-console.log('== SAVE_RECORD field rules (Members branch / Coupons dates)');
+console.log('== SAVE_RECORD field rules (Members branch)');
 const mem = (d) => api('SAVE_RECORD', { tableName: 'Members', idField: 'Username', data: Object.assign({ Password: 'Pass1234!', Name: 'ทดสอบ', 'Accessible Menus': '' }, d) }, admin);
 t('Members: unknown branch / blank branch for Sales / bad role rejected, nothing written', () => {
   const n = tbl('Members').length;
@@ -1025,31 +1024,6 @@ t('Members: a stored branch that no longer exists does not block editing other f
   eq(api('SAVE_RECORD', { tableName: 'Members', idField: 'Username', data: Object.assign({}, row, { Password: '', Name: 'เปลี่ยนชื่อ' }) }, admin).status, 'success');
   const after = tbl('Members').find(x => x.Username === 'rule.f'); eq(after.Name, 'เปลี่ยนชื่อ'); eq(after['Branch Code'], 'GONE-01');
   eq(api('SAVE_RECORD', { tableName: 'Members', idField: 'Username', data: Object.assign({}, after, { Password: '', 'Branch Code': 'GONE-02' }) }, admin).status, 'error');
-});
-const cpn = (d) => api('SAVE_RECORD', { tableName: 'Coupons', idField: 'Code', data: Object.assign({ Description: 'ทดสอบ', 'Discount Type': 'Fixed', Value: 100, 'Min Spend': 0, 'Max Uses': 0, 'Used Count': 0, Status: 'เปิด' }, d) }, admin);
-t('Coupons: dates are stored as yyyy-MM-dd text (dd/mm/yyyy and Buddhist year accepted), blank stays blank', () => {
-  eq(cpn({ Code: 'RULE1', 'Start Date': '2026-12-01', 'Expiry Date': '31/12/2569' }).status, 'success');
-  const c = tbl('Coupons').find(x => x.Code === 'RULE1'); eq(c['Start Date'], '2026-12-01'); eq(c['Expiry Date'], '2026-12-31');
-  eq(cpn({ Code: 'RULE2', 'Start Date': '', 'Expiry Date': '' }).status, 'success');
-  eq(tbl('Coupons').find(x => x.Code === 'RULE2')['Expiry Date'], '');
-});
-t('Coupons: unreadable date and start-after-end rejected', () => {
-  ok(/ไม่ถูกต้อง/.test(cpn({ Code: 'RULE3', 'Start Date': 'สิ้นปี', 'Expiry Date': '' }).message));
-  ok(/ไม่หลัง/.test(cpn({ Code: 'RULE4', 'Start Date': '2026-12-31', 'Expiry Date': '2026-12-01' }).message));
-  ok(!tbl('Coupons').some(x => x.Code === 'RULE3' || x.Code === 'RULE4'));
-});
-t('Coupons: only codes with Show On Store = เปิด reach the storefront, with no usage or limit fields', () => {
-  eq(cpn({ Code: 'SHOWME', Value: 500, 'Min Spend': 5000, 'Show On Store': 'เปิด' }).status, 'success');
-  eq(cpn({ Code: 'SECRET1', 'Show On Store': 'ปิด' }).status, 'success');
-  eq(cpn({ Code: 'OFFSHOW', Status: 'ปิด', 'Show On Store': 'เปิด' }).status, 'success');
-  eq(cpn({ Code: 'OLDSHOW', 'Expiry Date': '2020-01-01', 'Show On Store': 'เปิด' }).status, 'success');
-  eq(cpn({ Code: 'FULLSHOW', 'Max Uses': 1, 'Used Count': 1, 'Show On Store': 'เปิด' }).status, 'success');
-  [sales, admin].forEach(u => {
-    const pc = unwrap(api('GET_ALL_DATA', {}, u)).publicCoupons;
-    eq(pc.map(c => c.code).join(','), 'SHOWME', JSON.stringify(pc));
-    eq(Object.keys(pc[0]).sort().join(','), 'code,description,expiry,minSpend,type,value'); eq(pc[0].value, 500); eq(pc[0].minSpend, 5000); eq(pc[0].type, 'Fixed');
-  });
-  ok(!JSON.stringify(api('GET_ALL_DATA', {}, sales)).includes('SECRET1'), 'a hidden code leaked to the storefront payload');
 });
 t('unknown action rejected', () => eq(api('NOPE', {}, admin).status, 'error'));
 
@@ -1143,7 +1117,7 @@ t('GET_TABLE: a sheet outside the allowlist (hand-made backup copy) cannot be re
   } finally { delete sheets.Members_backup; }
 });
 t('GET_TABLE: Sales is refused the Admin tables and Target; still reads Products and its own Orders', () => {
-  ['Members', 'Settings', 'AuditLog', 'OrderStatusLog', 'Coupons', 'UI_Banners', 'News', 'NewsCategories', 'Target'].forEach(n => { const r = api('GET_TABLE', { tableName: n }, sales); ok(r.status === 'error' && /Permission Denied/.test(r.message), n + ' ' + JSON.stringify(r).slice(0, 120)); });
+  ['Members', 'Settings', 'AuditLog', 'OrderStatusLog', 'UI_Banners', 'News', 'NewsCategories', 'Target'].forEach(n => { const r = api('GET_TABLE', { tableName: n }, sales); ok(r.status === 'error' && /Permission Denied/.test(r.message), n + ' ' + JSON.stringify(r).slice(0, 120)); });
   ok(tbl('Products', sales).length > 0); ok(tbl('Orders', sales).every(o => o['Branch Code'] === sales['Branch Code']));
 });
 t('member directory: GET_ALL_DATA and the dashboard send only Name/Username/Role/Branch Code; Sales gets own branch only, Admin gets everyone', () => {
@@ -1388,7 +1362,7 @@ t('tidy sheets: preview writes nothing, apply orders / colours / freezes / names
     if (!sheets.UI_Banners.rows[0].includes('Details')) throw new Error('fixture'); sheets.UI_Banners.rows[0][5] = '';
     const bh = sheets.Branches.rows[0]; const b = bh.map(() => ''); b[0] = 'Retail'; b[1] = 'DUP1'; sheets.Branches.rows.push(b, b.slice()); const b2 = b.slice(); b2[0] = 'Online'; sheets.Branches.rows.push(b2);
     const mh = sheets.Members.rows[0], m = mh.map(() => ''); m[mh.indexOf('Username')] = 'lost1'; m[mh.indexOf('Role')] = 'Sales'; m[mh.indexOf('Branch Code')] = 'NOPE'; sheets.Members.rows.push(m);
-    sheets.Coupons && sheets.Coupons._protect('SHEET', null); // the shop's own (blocking) protection must be left alone
+    sheets.GiftMappings._protect('SHEET', null); // the shop's own (blocking) protection must be left alone
     const snap = () => JSON.stringify(Object.keys(sheets).map(n => [n, sheets[n].rows, sheets[n].tabColor, sheets[n].frozen, (sheets[n].prot || []).length])), before = snap();
     eq(tidy(true, sales).status, 'error');
     const p = unwrap(tidy(true)); eq(snap(), before, 'preview wrote something'); ok(p.changes.some(x => x.sheet === 'UI_Banners' && /F = Details/.test(x.text)), JSON.stringify(p.changes));
@@ -1399,7 +1373,7 @@ t('tidy sheets: preview writes nothing, apply orders / colours / freezes / names
     const want = ctx.SHEET_GROUPS_.reduce((a, g) => a.concat(g.tables), []).filter(n => sheets[n]); eq(Object.keys(sheets).slice(0, want.length), want); eq(Object.keys(sheets).indexOf('ขนาดรูป') >= want.length, true); eq(sheets['ขนาดรูป'].tabColor, undefined);
     ok(sheets['ขนาดรูป'].hidden, 'a hidden tab stays hidden'); eq(sheets.UI_Banners.rows[0][5], 'Details'); eq(sheets.Orders.tabColor, '#0f2a43'); eq(sheets.Orders.frozen, 1);
     eq([sheets.AuditLog.prot[0].type, sheets.AuditLog.prot[0].warn, sheets.Orders.prot[0].type, sheets.Orders.prot[0].warn], ['SHEET', true, 'RANGE', true]);
-    if (sheets.Coupons) eq([sheets.Coupons.prot.length, sheets.Coupons.prot[0].warn], [1, false]);
+    eq([sheets.GiftMappings.prot.length, sheets.GiftMappings.prot[0].warn], [1, false]);
     eq(JSON.stringify(sheets.Products.rows) + JSON.stringify(sheets.Orders.rows), data, 'row data must not change');
     ok(sheets.AuditLog.rows.slice(logs).some(x => x.includes('TIDY_SHEETS'))); eq(unwrap(tidy(true)).changes, []);
     sheets.Orders.rows[0].splice(0, 2, sheets.Orders.rows[0][1], sheets.Orders.rows[0][0]); const w = unwrap(tidy(true)); sheets.Orders.rows[0].splice(0, 2, sheets.Orders.rows[0][1], sheets.Orders.rows[0][0]); ok(w.issues.some(x => x.sheet === 'Orders' && /ลำดับคอลัมน์/.test(x.text)));
@@ -1700,31 +1674,25 @@ t('rounds: a waiting round keeps what was edited meanwhile, "use what is open" s
   go(); const h = s.g.sheets.Products.rows[0], row = s.g.sheets.Products.rows[1]; row[h.indexOf('Status')] = 'ปิด'; back(); ok(by('S27').products.close.includes(row[0])); eq(s.status('Products')[row[0]], 'เปิด');
   go(); const oh = s.g.sheets.Orders.rows[0], o = oh.map(() => ''); o[oh.indexOf('OrderID')] = 'X-1'; o[oh.indexOf('Campaign')] = 'S27'; s.g.sheets.Orders.rows.push(o); back(); eq(by('S27').state, 'past');
 });
-// ----- ยกเลิกใบจอง: เขียนไม่สำเร็จต้องคืนค่าเดิม, คูปองคืนสิทธิ์ -----
+// ----- ยกเลิกใบจอง: เขียนไม่สำเร็จต้องคืนค่าเดิม -----
 const bookOne = (s, more) => {
   const p = s.g.ctx.getTableDataAsJson_(s.g.sheets.Products, true).find(x => x.Status === 'เปิด' && Number(x.Stock) > 0 && !/ของแถม/.test(x.Category)), b = s.g.ctx.getTableDataAsJson_(s.g.sheets.Branches, true)[0];
   const id = s.good('CHECKOUT', Object.assign({ channel: b.Channel, branch: b['Branch Code'], customerName: 'ก', contactPhone: '0812345678', idCard: 'AB123456', cart: [{ SKU: p.SKU, qty: 1, Price: p.Price, brandGifts: [], channelGifts: [] }], clientRequestId: 'b' + Math.random() }, more || {})).orderId;
   return { id, stock: () => Number(s.col('Products', 'Stock')[s.col('Products', 'SKU').indexOf(String(p.SKU))]), set: st => s.good('SET_ORDER_STATUS', { orderIds: [id], status: st }), state: () => s.col('Orders', 'Order Status') };
 };
+// ร้านที่มีส่วนลด 100 บาทให้เลือกตอนจอง — ใบจองที่ใช้มีแถวส่วนลดด้วย
+const withOff = s => { s.good('SAVE_RECORD', { tableName: 'Promotions', data: { 'Promo ID': 'P-ONE', 'Promo Name': 'ลด 100', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด' } }); return s; }, offShop = () => withOff(roundShop()), OFF1 = { discounts: [{ id: 'P-ONE', name: 'ลด 100', value: 100 }] };
 t('cancel: when the order rows cannot be written the stock and rows go back, so trying again returns the stock once', () => {
-  const s = roundShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', idField: 'Code', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, 'Max Uses': 1, Status: 'เปิด' } });
-  const o = bookOne(s, { discounts: [{ name: 'COUPON:ONE', value: 100 }] }), after = o.stock(), used = () => s.col('Coupons', 'Used Count')[s.col('Coupons', 'Code').indexOf('ONE')], O = s.g.sheets.Orders, real = O.getRange, rows = JSON.stringify(O.rows), log = s.g.sheets.InventoryLog.rows.length;
+  const s = offShop(), o = bookOne(s, OFF1), after = o.stock(), O = s.g.sheets.Orders, real = O.getRange, rows = JSON.stringify(O.rows), log = s.g.sheets.InventoryLog.rows.length;
   let n = 0; O.getRange = function (...a) { const r = real.apply(this, a), w = r.setValues; r.setValues = function (v) { if (a[1] === OC('Order Status') + 1 && ++n === 1) throw new Error('Service error'); return w.call(this, v); }; return r; };
   let f; try { f = o.set('Cancelled'); } finally { delete O.getRange; }
-  eq(f.failed.length, 1); ok(n >= 2, 'the status cells were put back'); eq([o.stock(), used(), s.g.sheets.InventoryLog.rows.length], [after, '1', log]); eq(JSON.stringify(O.rows), rows);
+  eq(f.failed.length, 1); ok(n >= 2, 'the status cells were put back'); eq([o.stock(), s.g.sheets.InventoryLog.rows.length], [after, log]); eq(JSON.stringify(O.rows), rows);
   eq(o.set('Cancelled').updated.length, 1); eq(o.stock(), after + 1); ok(o.state().every(x => x === 'Cancelled'));
 });
 t('cancel: a failed InventoryLog does not turn a saved cancel into an error', () => {
   const s = roundShop(), o = bookOne(s), a = o.stock(), I = s.g.sheets.InventoryLog, real = I.getRange; I.getRange = () => { throw new Error('Service error'); };
   let r; try { r = o.set('Cancelled'); } finally { I.getRange = real; }
   eq(r.updated.length, 1); eq(o.stock(), a + 1); ok(s.col('AuditLog', 'Action').includes('EDIT_ORDER_WARN'));
-});
-t('coupon: cancelling or deleting the order gives the use back, bringing the order back counts it again, other status changes do not', () => {
-  const s = roundShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', idField: 'Code', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, 'Max Uses': 1, Status: 'เปิด' } });
-  const used = () => s.col('Coupons', 'Used Count')[s.col('Coupons', 'Code').indexOf('ONE')], d = { discounts: [{ name: 'COUPON:ONE', value: 100 }] }, o = bookOne(s, d);
-  o.set('Paid'); eq(used(), '1'); o.set('Cancelled'); eq(used(), '0'); eq(s.call('VALIDATE_COUPON', { code: 'ONE', subtotal: 50000 }).status, 'success');
-  o.set('Pending'); eq(used(), '1'); s.good('DELETE_RECORD', { tableName: 'Orders', idValue: o.id }); eq(used(), '0');
-  const o2 = bookOne(s, d); o2.set('Cancelled'); s.good('DELETE_RECORD', { tableName: 'Orders', idValue: o2.id }); eq(used(), '0', 'a cancelled order gives it back only once');
 });
 t('bundle discount: the new and the old name are both checked against the rules', () => {
   ['ส่วนลดพิเศษ (Bundle x)', 'ส่วนลดพิเศษ (Auto Bundle x)'].forEach(name => { let m = ''; try { bookOne(roundShop(), { discounts: [{ name, value: 100 }] }); } catch (e) { m = e.message; } ok(/ส่วนลด Bundle ไม่ตรงกับเงื่อนไข/.test(m), name + ': ' + m); });
@@ -1899,20 +1867,19 @@ t('product form: whichever write fails, no colour is lost: an error leaves the o
 });
 
 // ----- ข้อ 8: เขียนไม่ครบเมื่อ Google ขัดข้อง -----
-const couponShop = () => { const s = roundShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', idField: 'Code', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด' } }); return s; }, OFF1 = { discounts: [{ name: 'COUPON:ONE', value: 100 }] };
-const LOGS = ['InventoryLog', 'Coupons', 'AuditLog'];
+const LOGS = ['InventoryLog', 'AuditLog'];
 t('checkout: whichever write fails, the answer matches the sheet: an error leaves nothing behind, a saved booking is answered as saved', () => {
-  const s = couponShop(), first = bookOne(s, OFF1), had = first.stock(), rows = () => s.g.sheets.Orders.getLastRow(), old = rows();
+  const s = offShop(), first = bookOne(s, OFF1), had = first.stock(), rows = () => s.g.sheets.Orders.getLastRow(), old = rows();
   const run = () => { try { return { status: 'success', id: bookOne(s, OFF1).id }; } catch (e) { return { status: 'error', message: e.message }; } };
   ok(failEverywhere(s.g, ['Products', 'Orders'].concat(LOGS), run, (r, why) => { const saved = rows() > old; eq([r.status, first.stock()], [saved ? 'success' : 'error', saved ? had - 1 : had], why); }) >= 5);
 });
 t('cancel: whichever write fails, the answer, the rows and the stock agree', () => {
-  const s = couponShop(), o = bookOne(s, OFF1), had = o.stock();
+  const s = offShop(), o = bookOne(s, OFF1), had = o.stock();
   ok(failEverywhere(s.g, ['Products', 'Orders'].concat(LOGS), () => o.set('Cancelled'), (r, why) => { const st = o.state(), done = st.every(x => x === 'Cancelled'); ok(done || st.every(x => x === 'Pending'), why + ' ' + st); eq([r.updated.length, o.stock()], done ? [1, had + 1] : [0, had], why); }) >= 5);
 });
 t('delete an order: whichever write fails, the rows and the stock agree, also when the rows are not next to each other', () => {
   [false, true].forEach(mixed => {
-    const s = couponShop(), o = bookOne(s, OFF1), other = bookOne(s, OFF1), O = s.g.sheets.Orders, had = o.stock(), main = O.rows.find(r => r[0] === o.id && Number(r[OC('Unit Price')]) > 0)[OC('SKU')];
+    const s = offShop(), o = bookOne(s, OFF1), other = bookOne(s, OFF1), O = s.g.sheets.Orders, had = o.stock(), main = O.rows.find(r => r[0] === o.id && Number(r[OC('Unit Price')]) > 0)[OC('SKU')];
     if (mixed) O.rows = [O.rows[0]].concat([1, 3, 2, 4].map(i => O.rows[i]));
     const left = id => O.rows.filter(r => r[0] === id), n = left(o.id).length; eq([n, left(other.id).length], [2, 2]);
     const tried = failEverywhere(s.g, ['Products', 'Orders'].concat(LOGS), () => s.call('DELETE_RECORD', { tableName: 'Orders', idValue: o.id }), (r, why) => {
@@ -2077,8 +2044,8 @@ const S24 = ['SKU-S24U', 'โมบาย', '0815'], CAM = ['00222', 'ของ�
 const beforeCols = s => { const O = s.g.sheets.Orders, n = O.rows[0].indexOf('Campaign') + 1; O.rows.forEach((r, i) => { r.length = n; r.push(i ? 'โน้ต ' + r[0] : 'โน้ตร้าน'); }); Object.keys(O.fmt).forEach(k => { if (Number(k.split(':')[1]) > n) delete O.fmt[k]; }); };
 const kindShop = () => { const s = twinShop(); s.set('SKU-S24U', { Model: '0815' }); return s; };
 t('orders keep the category and model of what was booked: goods and gifts, nothing on a discount line', () => {
-  const s = kindShop(); s.good('SAVE_RECORD', { tableName: 'Coupons', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด' } });
-  const id = s.good('CHECKOUT', { channel: 'Retail', branch: 'B01', customerName: 'ก', contactPhone: '0812345678', idCard: 'AB123456', cart: [{ SKU: 'SKU-S24U', qty: 1, Price: 46900, brandGifts: [], channelGifts: [HERO('00222')] }], discounts: [{ name: 'COUPON:ONE', value: 100 }], clientRequestId: 'k1' }).orderId;
+  const s = withOff(kindShop());
+  const id = s.good('CHECKOUT', { channel: 'Retail', branch: 'B01', customerName: 'ก', contactPhone: '0812345678', idCard: 'AB123456', cart: [{ SKU: 'SKU-S24U', qty: 1, Price: 46900, brandGifts: [], channelGifts: [HERO('00222')] }], discounts: OFF1.discounts, clientRequestId: 'k1' }).orderId;
   eq(kinds(s, id), [S24, CAM, ['DISCOUNT', '', '']]);
   s.good('DELETE_RECORDS', { tableName: 'Products', idValues: ['SKU-S24U', '00222'] }); eq(kinds(s, id), [S24, CAM, ['DISCOUNT', '', '']], 'after the products are gone');
 });
@@ -2149,7 +2116,6 @@ t('codes typed in the forms or pasted from Excel stay as typed: 0012 and 1-5 are
   const l = s.call('LOGIN', { username: '0099', password: 'Pass1234!' }, null); eq([l.status, l.user && l.user['Branch Name']], ['success', 'สาขาศูนย์']);
   save('Branches', Object.assign({}, row('Branches', '0012'), { 'Branch Name': 'ชื่อใหม่', _orig: { id: '0012', channel: 'Retail' } })); eq([row('Branches', '0012')['Branch Name'], row('Branches', '0012').Area], ['ชื่อใหม่', '01'], 'after an edit');
   save('Target', { Area: '1-5', 'เป้า': 10 }); eq(row('Target', '1-5')['เป้า'], '10');
-  save('Coupons', { Code: '0500', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด', 'Start Date': '2026-1-5' }); eq([row('Coupons', '0500')['Start Date'], row('Coupons', '0500').Value], ['2026-01-05', '100']);
   const bring = (table, rows, more) => { const r = s.good('IMPORT_RECORDS', Object.assign({ table, rows, dryRun: false }, more)); eq(r.errorCount, 0, JSON.stringify(r.errors)); return r; };
   bring('Branches', [{ Channel: 'Retail', 'Branch Code': '0013', 'Branch Name': 'x', Area: '1-5' }]); eq(row('Branches', '0013').Area, '1-5');
   bring('Members', [{ Username: '0100', Password: 'Pass1234!', Role: 'Sales', Name: 'ข', 'Branch Code': '0013' }]); eq(row('Members', '0100')['Branch Code'], '0013');
@@ -2258,10 +2224,30 @@ t('discounts: a SKU typed as the product stays as typed (00123), text starting w
   save('P-1', '00123'); save('P-2', SPY); eq([one('P-1')[TGT], one('P-2')[TGT]], ['00123', "'" + SPY]); eq(s.g.formulas(), []);
   ok(s.g.ctx.BACKUP_TEXT_COLS_.includes(TGT), 'restored as text');
 });
-t('coupons: the sheet made on the first visit to the page has no sample code; the first code that is typed is the only one', () => {
-  const s = roundShop(); ok(!s.g.sheets.Coupons, 'the setup does not make the sheet');
-  s.call('GET_TABLE', { tableName: 'Coupons' }); eq(s.g.sheets.Coupons.rows, [s.g.ctx.COUPON_HEADERS_], 'headers only');
-  s.good('SAVE_RECORD', { tableName: 'Coupons', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด' } }); eq(s.col('Coupons', 'Code'), ['ONE']);
+
+// ----- เอาโค้ดคูปองออกทั้งระบบ (เจ้าของร้านไม่ได้ใช้ 2026-12-30) -----
+// ร้านที่เปิดก่อนอัปเดตอาจยังมีแท็บนี้อยู่ในชีต
+const COUPON_ROWS = [['Code', 'Description', 'Discount Type', 'Value', 'Min Spend', 'Max Uses', 'Used Count', 'Start Date', 'Expiry Date', 'Status', 'Show On Store'], ['ONE', '', 'Fixed', 100, 0, 5, 1, '', '', 'เปิด', 'เปิด']];
+const oldTab = s => { const tab = s.g.ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('Coupons'); COUPON_ROWS.forEach(r => tab.appendRow(r)); return tab; };
+t('coupon codes are gone: no action, table or answer knows them and a booking cannot use one, also where the old tab is still in the sheet', () => {
+  const s = roundShop(), tab = oldTab(s), before = JSON.stringify(tab.rows), booked = s.g.sheets.Orders.rows.length;
+  const r = s.call('VALIDATE_COUPON', { code: 'ONE', subtotal: 50000 }); eq([r.status, r.message], ['error', s.call('NOPE').message]);
+  [['GET_TABLE', { tableName: 'Coupons' }], ['SAVE_RECORD', { tableName: 'Coupons', data: { Code: 'TWO', Value: 1, Status: 'เปิด' } }], ['DELETE_RECORD', { tableName: 'Coupons', idValue: 'ONE' }]].forEach(a => eq(s.call(a[0], a[1]).status, 'error', a[0]));
+  eq(Object.keys(s.good('GET_ALL_DATA')).filter(k => /coupon/i.test(k)), [], 'sent to the page');
+  let m = ''; try { bookOne(s, { discounts: [{ name: 'COUPON:ONE', value: 100 }] }); } catch (e) { m = e.message; } ok(/ไม่พบโปรโมชั่นส่วนลด.*ยังไม่มีการบันทึก/.test(m), 'a code in a booking: ' + m);
+  eq([s.g.sheets.Orders.rows.length, JSON.stringify(tab.rows)], [booked, before], 'nothing was booked, the tab is as it was');
+  const n = roundShop(); n.call('GET_TABLE', { tableName: 'Coupons' }); ok(!n.g.sheets.Coupons, 'no tab is made in a shop without it');
+});
+t('a booking from before with a coupon line is cancelled, brought back and deleted like any other: the stock follows and the old tab is not touched', () => {
+  const s = offShop(), tab = oldTab(s), o = bookOne(s, OFF1), had = o.stock(), before = JSON.stringify(tab.rows), off = () => s.g.sheets.Orders.rows.filter(r => r[0] === o.id && r[OC('SKU')] === 'DISCOUNT');
+  off()[0][OC('Product Name')] = 'COUPON:ONE';
+  o.set('Cancelled'); eq([o.stock(), JSON.stringify(tab.rows)], [had + 1, before]); o.set('Pending'); eq([o.stock(), JSON.stringify(tab.rows)], [had, before]);
+  eq(off().map(r => [r[OC('Product Name')], Number(r[OC('Row Total')])]), [['COUPON:ONE', -100]], 'the line keeps its name and amount');
+  s.good('DELETE_RECORD', { tableName: 'Orders', idValue: o.id }); eq([o.stock(), off().length, JSON.stringify(tab.rows)], [had + 1, 0, before]);
+});
+t('a backup from before with the coupon tab in it is restored without that tab and says so', () => {
+  const s = roundShop(), backup = { sheets: { Interests: [['Interest Name', 'Status'], ['กล้อง', 'เปิด']], Coupons: COUPON_ROWS } };
+  const r = s.good('IMPORT_BACKUP', { backup, dryRun: false }); eq([r.restored, r.skipped], [1, ['Coupons']]); eq(s.col('Interests', 'Interest Name').filter(Boolean), ['กล้อง']); ok(!s.g.sheets.Coupons);
 });
 
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');

@@ -242,7 +242,6 @@ window.app.pos = {
       catch(e) { this.recentSkus = []; localStorage.removeItem('bnn_recent_skus'); }
       const repriced = this.syncCart();
       this.initWishlist(); this.populateSelects(); this.renderHero(); this.renderStoreHeader(); this.renderRecentlyViewed(); this.renderCompareBar(); this.filter(); this.renderCart(); this.renderCompanions(); this.checkCriteria();
-      this.renderCouponChips(); // คูปองที่ใช้อยู่ยังหักจากยอด จึงต้องเห็นและเอาออกได้เสมอเมื่อกลับเข้าหน้านี้
       this.restoreCheckout_();
       this.startCountdown();
       this.initStickyHeader();
@@ -332,31 +331,15 @@ window.app.pos = {
       }
       this.updateTotal();
     },
-    // โค้ดคูปองที่ตรวจผ่านแล้วในตะกร้า — เก็บ {code, type, value, minSpend} มูลค่าส่วนลดคำนวณใหม่จากยอดตะกร้าเสมอ (server ตรวจซ้ำตอนจอง)
-    appliedCoupons: [],
     getCartSubtotal: function() {
       let subtotal = 0;
       this.cartData.forEach(i => { let pr = parseFloat((i.Price||'0').toString().replace(/[^\d.\-]/g,'')); subtotal += (isNaN(pr)?0:pr) * i.qty; });
       return subtotal;
     },
-    getCouponDiscounts: function() {
-      const subtotal = this.getCartSubtotal();
-      const list = [];
-      (this.appliedCoupons || []).forEach(c => {
-        if (c.minSpend > 0 && subtotal < c.minSpend) return;
-        let v = c.type === 'Percent' ? (subtotal * c.value / 100) : c.value;
-        v = Math.min(Math.round(v * 100) / 100, subtotal);
-        if (v > 0) list.push({ name: 'COUPON:' + c.code, value: v });
-      });
-      return list;
-    },
-    getPromoDiscounts: function() {
-      return this.getSelectPromoDiscounts().concat(this.getCouponDiscounts());
-    },
-    // ส่วนลดที่ใช้จริงทั้งบิล เรียงตามที่ส่งไป server: ท้ายบิล → คูปอง → ซื้อคู่ (auto) รวมกันไม่เกินค่าสินค้า รายการที่ไม่เหลือให้ลดถูกตัดออก
+    // ส่วนลดที่ใช้จริงทั้งบิล เรียงตามที่ส่งไป server: ที่เลือกในตะกร้า → ซื้อคู่ (auto) รวมกันไม่เกินค่าสินค้า รายการที่ไม่เหลือให้ลดถูกตัดออก
     // ตะกร้า สรุปยอด ใบเสนอราคา และใบจองใช้ตัวนี้ที่เดียว — กติกาเดียวกับ goodsLeft ใน checkoutLocked_ (Orders.js) แก้ต้องแก้คู่กัน
     capDiscounts: function() {
-      const list = this.getPromoDiscounts();
+      const list = this.getSelectPromoDiscounts();
       if (this.cartAutoDiscount > 0) list.push({ name: 'ส่วนลดพิเศษ (Bundle ' + (this.autoDiscountDesc || '') + ')', value: this.cartAutoDiscount, auto: true });
       let left = this.getCartSubtotal();
       return list.map(x => {
@@ -377,46 +360,6 @@ window.app.pos = {
       });
       if (changed.length) localStorage.setItem('tg_cart', JSON.stringify(this.cartData));
       return changed;
-    },
-    // presetCode = โค้ดที่กดจากหน้า "โปรโมชั่นทั้งหมด" (ไม่ต้องพิมพ์ในช่อง) ; คืน true เมื่อใช้โค้ดสำเร็จ
-    applyCouponCode: async function(presetCode) {
-      const inp = document.getElementById('cartCouponInput');
-      const code = String(typeof presetCode === 'string' ? presetCode : (inp ? inp.value : '')).trim().toUpperCase();
-      if (!code) return;
-      if ((this.appliedCoupons || []).some(c => c.code.toUpperCase() === code)) {
-        return Swal.fire('แจ้งเตือน', 'ใช้โค้ดนี้ในตะกร้าแล้ว', 'info');
-      }
-      const subtotal = this.getCartSubtotal();
-      if (subtotal <= 0) return Swal.fire('แจ้งเตือน', 'กรุณาเลือกสินค้าลงตะกร้าก่อนใช้โค้ดคูปอง', 'info');
-      try {
-        const res = await window.app.api('VALIDATE_COUPON', { code: code, subtotal: subtotal });
-        if (!res || res.status !== 'success') {
-          return window.app.alertError('ใช้โค้ดไม่ได้', (res && res.message) ? res.message : 'ตรวจสอบโค้ดไม่สำเร็จ', 'warning');
-        }
-        this.appliedCoupons.push({ code: res.coupon.code, type: res.coupon.type, value: res.coupon.value, minSpend: res.coupon.minSpend || 0 });
-        if (inp) inp.value = '';
-        this.renderCouponChips();
-        this.updateTotal();
-        window.app.toast('ใช้โค้ด ' + res.coupon.code + ' ลด ฿' + Number(res.coupon.discount).toLocaleString('en-US', window.app.MONEY), 'success');
-        return true;
-      } catch (e) {
-        Swal.fire('ระบบขัดข้อง', 'ตรวจสอบโค้ดไม่สำเร็จ กรุณาลองใหม่', 'error');
-      }
-    },
-    removeCoupon: function(code) {
-      this.appliedCoupons = (this.appliedCoupons || []).filter(c => c.code !== code);
-      this.renderCouponChips();
-      this.updateTotal();
-    },
-    renderCouponChips: function() {
-      const box = document.getElementById('cartCouponChips');
-      if (!box) return;
-      const esc = window.app.esc, escJs = window.app.escAttrJs;
-      box.innerHTML = (this.appliedCoupons || []).map(c =>
-        '<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-black text-emerald-700"><i class="fas fa-ticket-alt"></i>' + esc(c.code) +
-        ' <span class="font-bold text-emerald-600">(' + (c.type === 'Percent' ? c.value + '%' : '฿' + Number(c.value).toLocaleString('en-US', window.app.MONEY)) + ')</span>' +
-        '<button type="button" onclick="window.app.pos.removeCoupon(\'' + escJs(c.code) + '\')" class="ml-0.5 text-rose-500 hover:text-rose-700" title="ยกเลิกโค้ด"><i class="fas fa-times"></i></button></span>'
-      ).join('');
     },
     // แหล่งความจริงเดียวของส่วนลดจาก dropdown (ใช้ทั้ง updateTotal และ submitCheckout)
     getSelectPromoDiscounts: function() {
@@ -565,12 +508,12 @@ window.app.pos = {
       const p = (this._hubPromos || [])[i], box = document.getElementById('cartPromosContainer');
       if (!p || !box) return;
       const key = this.promoKey_(p), name = window.app.esc(p['Promo Name']), rows = () => [...box.querySelectorAll('.cart-promo-select')], mine = rows().find(s => s.value === key);
-      if (mine) { mine.parentElement.remove(); this.updateTotal(); return window.app.toast('ยกเลิกคูปอง ' + name, 'info'); }
-      if (!this.promosFor_().some(o => o.key === key)) return window.app.toast('คูปองนี้ใช้' + window.app.esc(this.promoScope_(p)) + ' กรุณาเลือกสินค้าลงตะกร้าก่อน', 'info');
+      if (mine) { mine.parentElement.remove(); this.updateTotal(); return window.app.toast('ยกเลิกส่วนลด ' + name, 'info'); }
+      if (!this.promosFor_().some(o => o.key === key)) return window.app.toast('ส่วนลดนี้ใช้' + window.app.esc(this.promoScope_(p)) + ' กรุณาเลือกสินค้าลงตะกร้าก่อน', 'info');
       if (!rows().some(s => !s.value)) this.addPromoRow();
       rows().find(s => !s.value).value = key;
       this.updateTotal();
-      window.app.toast('ใช้คูปอง "' + name + '" แล้ว!', 'success');
+      window.app.toast('ใช้ส่วนลด "' + name + '" แล้ว', 'success');
     },
 
     // ของแถมช่องทาง 3 ชุด (GiftMappings): คอลัมน์เดิม = ชุดที่ 1, สองคอลัมน์ใหม่ = ชุดที่ 2/3 — ต้องตรงกับ GIFT_SET_COLS_ ใน Code.js
@@ -1526,7 +1469,7 @@ window.app.pos = {
       el.classList.remove('hidden');
       el.innerHTML = html;
     },
-    // ===== หน้าโปรโมชั่นทั้งหมด (ไอเดียจากหน้า /promotions + /vouchers ของ jaymartstore.com): แคมเปญ(แบนเนอร์) + คูปอง + โปรซื้อคู่ ในหน้าต่างเดียว =====
+    // ===== หน้าโปรโมชั่นทั้งหมด (ไอเดียจากหน้า /promotions + /vouchers ของ jaymartstore.com): แคมเปญ(แบนเนอร์) + ส่วนลดตอนจอง + โปรซื้อคู่ + ข่าวสาร ในหน้าต่างเดียว =====
     // ข้อมูลทั้งหมดมาจากที่หน้าร้านโหลดอยู่แล้ว (แบนเนอร์ที่ server กรองเฉพาะช่วงวันที่แสดงอยู่ / Promotions / AutoPromotions) — ไม่มีการเรียก server เพิ่ม
     // เฉพาะประเภท "แบนเนอร์โปรโมชัน" (gridBanners) — แบนเนอร์หลักกับป๊อปอัปมีที่แสดงของตัวเองแล้ว (เจ้าของร้าน 2026-12-27)
     promoCampaigns_: function() {
@@ -1560,34 +1503,18 @@ window.app.pos = {
         });
         html += '</div></section>';
       }
-      // 2) คูปองส่วนลด — เฉพาะตัวที่ใช้ได้ในช่องทางที่เลือกและมีสินค้าร่วมรายการขายอยู่ ; กด "เก็บใช้" = ใส่คูปองในตะกร้า (applyVoucher) แล้ววาดสถานะ "ใช้อยู่" ใหม่
+      // 2) ส่วนลดตอนจอง — เฉพาะตัวที่ใช้ได้ในช่องทางที่เลือกและมีสินค้าร่วมรายการขายอยู่ ; กด "ใช้ส่วนลด" = เลือกให้ในตะกร้า (applyVoucher) แล้ววาดสถานะ "ใช้อยู่" ใหม่
       const promos = this._hubPromos = this.openPromos_().filter(p => this.promoHits(p) || this.promoScope_(p)), inUse = [...document.querySelectorAll('.cart-promo-select')].map(s => s.value);
       if (promos.length) {
-        html += '<section><div class="pm-sec-head"><h3 class="pm-sec-title">คูปองส่วนลด</h3><span class="pm-sec-sub">กดเพื่อใช้กับตะกร้า</span></div><div class="sf-promo-grid sf-promo-grid-sm">';
+        html += '<section><div class="pm-sec-head"><h3 class="pm-sec-title">ส่วนลดตอนจอง</h3><span class="pm-sec-sub">กดเพื่อใช้กับตะกร้า</span></div><div class="sf-promo-grid sf-promo-grid-sm">';
         promos.forEach((p, i) => {
           const scope = this.promoScope_(p), name = (p['Promo Name'] || '').toString().trim();
           const isPct = /percent|%/i.test((p['Discount Type'] || '').toString());
           const dVal = parseFloat((p.Value || 0).toString().replace(/[^\d.\-]/g, '')) || 0;
           const on = inUse.includes(this.promoKey_(p));
           html += '<div class="bnn-voucher-card sf-promo-coupon' + (on ? ' applied' : '') + '" onclick="window.app.pos.applyVoucher(' + i + ');window.app.pos.openPromoHub()">'
-            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(isPct ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY)) + '</div><div class="pm-v-name" title="' + esc(name) + '">' + esc(name) + '</div><div class="pm-v-note' + (scope ? ' pm-v-only' : '') + '">' + esc(scope || 'คูปองส่วนลดท้ายบิล') + '</div></div>'
-            + '<span class="pm-v-btn shrink-0' + (on ? ' on' : '') + '">' + (on ? '<i class="fas fa-check mr-0.5"></i>ใช้อยู่' : 'เก็บใช้') + '</span></div>';
-        });
-        html += '</div></section>';
-      }
-      // 2.1) โค้ดส่วนลดที่ร้านเลือกให้แสดง (Coupons: Show On Store = เปิด → globalData.publicCoupons) — กดเพื่อใช้กับตะกร้า ; ตะกร้าว่าง = คัดลอกโค้ดไว้ใส่ทีหลัง
-      const pubCoupons = (g.publicCoupons || []).filter(c => c && c.code);
-      if (pubCoupons.length) {
-        const usedCodes = (this.appliedCoupons || []).map(c => String(c.code).toUpperCase());
-        html += '<section id="promoHubCodes"><div class="pm-sec-head"><h3 class="pm-sec-title">โค้ดส่วนลด</h3><span class="pm-sec-sub">กดเพื่อใช้กับตะกร้า หรือกรอกโค้ดในตะกร้า</span></div><div class="sf-promo-grid sf-promo-grid-sm">';
-        pubCoupons.forEach((c, ci) => {
-          const on = usedCodes.indexOf(String(c.code).toUpperCase()) !== -1;
-          const dVal = Number(c.value) || 0, minSp = Number(c.minSpend) || 0;
-          const note = [minSp > 0 ? 'ขั้นต่ำ ฿' + minSp.toLocaleString('en-US', window.app.MONEY) : '', c.expiry ? 'ถึง ' + c.expiry : ''].filter(Boolean).join(' · ') || 'ใช้ได้กับทุกยอดซื้อ';
-          html += '<div class="bnn-voucher-card sf-promo-coupon sf-promo-code' + (on ? ' applied' : '') + '" role="button" tabindex="0" onclick="window.app.pos.usePublicCoupon(' + ci + ')" onkeydown="if(event.key===\'Enter\'){window.app.pos.usePublicCoupon(' + ci + ')}">'
-            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(c.type === 'Percent' ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY)) + '</div><div class="pm-v-code">' + esc(c.code) + '</div>'
-            + (c.description ? '<div class="pm-v-name">' + esc(c.description) + '</div>' : '') + '<div class="pm-v-note">' + esc(note) + '</div></div>'
-            + '<span class="pm-v-btn shrink-0' + (on ? ' on' : '') + '">' + (on ? '<i class="fas fa-check mr-0.5"></i>ใช้อยู่' : 'ใช้โค้ด') + '</span></div>';
+            + '<div class="min-w-0"><div class="pm-v-val truncate">' + esc(isPct ? 'ลด ' + dVal + '%' : 'ลด ฿' + dVal.toLocaleString('en-US', window.app.MONEY)) + '</div><div class="pm-v-name" title="' + esc(name) + '">' + esc(name) + '</div><div class="pm-v-note' + (scope ? ' pm-v-only' : '') + '">' + esc(scope || 'ส่วนลดท้ายบิล') + '</div></div>'
+            + '<span class="pm-v-btn shrink-0' + (on ? ' on' : '') + '">' + (on ? '<i class="fas fa-check mr-0.5"></i>ใช้อยู่' : 'ใช้ส่วนลด') + '</span></div>';
         });
         html += '</div></section>';
       }
@@ -1611,20 +1538,6 @@ window.app.pos = {
       }
       body.innerHTML = html || '<div class="sf-blank"><i class="fas fa-tags" aria-hidden="true"></i><p class="sf-blank-t">ยังไม่มีโปรโมชั่นในตอนนี้</p><button type="button" class="sf-btn-2 sf-blank-btn" onclick="window.app.hideModal(\'promoHubModal\')">เลือกสินค้าต่อ</button></div>';
       window.app.showModal('promoHubModal');
-    },
-    // กดการ์ดโค้ดส่วนลดในหน้าโปรโมชั่นทั้งหมด — index ชี้ไปที่ globalData.publicCoupons (ไม่ฝังข้อความจากชีตใน onclick)
-    usePublicCoupon: async function(i) {
-      const c = ((window.app.globalData || {}).publicCoupons || []).filter(x => x && x.code)[i];
-      if (!c) return;
-      if ((this.appliedCoupons || []).some(x => String(x.code).toUpperCase() === String(c.code).toUpperCase())) { window.app.toast('ใช้โค้ด ' + c.code + ' ในตะกร้าอยู่แล้ว', 'info'); return; }
-      if (this.getCartSubtotal() <= 0) {
-        let copied = false;
-        try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(c.code); copied = true; } } catch (e) {}
-        window.app.toast((copied ? 'คัดลอกโค้ด ' + c.code + ' แล้ว' : 'โค้ด ' + c.code) + ' — เลือกสินค้าลงตะกร้าแล้วกรอกโค้ดนี้ได้เลย', 'info');
-        return;
-      }
-      const done = await this.applyCouponCode(c.code);
-      if (done && !document.getElementById('promoHubModal').classList.contains('hidden')) this.openPromoHub();
     },
     openPromoCampaign: function(i) {
       const c = (this._promoCamps || [])[i];
@@ -3300,8 +3213,6 @@ window.app.pos = {
                   if (document.getElementById('coConsent')) document.getElementById('coConsent').checked = false; // ลูกค้ารายถัดไปต้องยืนยันใหม่
                   document.getElementsByName('resStatus').forEach(r => r.checked = false);
                   
-                  window.app.pos.appliedCoupons = []; window.app.pos.renderCouponChips();
-                  
                   document.querySelectorAll('#dynamicInterests input[type="checkbox"]').forEach(c=>c.checked=false);
                   // ออเดอร์บันทึกสำเร็จไปแล้ว — ถ้ารีเฟรชข้อมูลพลาด ห้ามเด้ง error ให้ผู้ใช้เข้าใจผิดว่าจองไม่สำเร็จ
                   try {
@@ -3446,7 +3357,7 @@ window.app.pos = {
 
             <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5 text-xs">
               <div class="flex justify-between text-slate-600 font-bold"><span>ราคารวมสินค้า</span><span>฿${subtotal.toLocaleString('en-US', window.app.MONEY)}</span></div>
-              ${promoDiscount > 0 ? `<div class="flex justify-between gap-3 text-[#E11D48] font-bold"><span>ส่วนลดคูปอง / โปรโมชัน ${promoLabel ? '(' + esc(promoLabel) + ')' : ''}</span><span class="whitespace-nowrap">-฿${promoDiscount.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
+              ${promoDiscount > 0 ? `<div class="flex justify-between gap-3 text-[#E11D48] font-bold"><span>ส่วนลดโปรโมชั่น ${promoLabel ? '(' + esc(promoLabel) + ')' : ''}</span><span class="whitespace-nowrap">-฿${promoDiscount.toLocaleString('en-US', window.app.MONEY)}</span></div>` : ''}
               <div class="flex justify-between items-center pt-2 border-t border-slate-200">
                 <span class="text-sm font-black text-slate-900">ยอดชำระสุทธิ (Net Total)</span>
                 <span class="text-xl font-black text-[#E11D48] tabular-nums">฿${netTotal.toLocaleString('en-US', window.app.MONEY)}</span>

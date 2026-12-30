@@ -1,8 +1,8 @@
 <script>
 // Split out of JS.html (core). Attaches to window.app; included by Index.html after JS and before JS_Boot.
 window.app.grid = {
-    TITLES: { Products: 'จัดการสินค้า', Branches: 'จัดการสาขา', Channels: 'จัดการช่องทางขาย', Members: 'จัดการผู้ใช้งาน', GiftMappings: 'จัดการชุดของแถม', AutoPromotions: 'จัดการส่วนลดซื้อคู่อัตโนมัติ', Promotions: 'จัดการส่วนลดตอนจอง', Interests: 'จัดการตัวเลือกความสนใจลูกค้า', Coupons: 'จัดการโค้ดส่วนลด', Orders: 'รายการจอง', InventoryLog: 'ประวัติสต๊อก', AuditLog: 'ประวัติการใช้งาน' },
-    // ชื่อสิ่งที่หน้านี้จัดการ (สาขา / โค้ดส่วนลด / รายการจอง ...) — ใช้ในข้อความแจ้งผลบันทึก/ลบ ให้บอกว่าบันทึกอะไร ไม่ใช่แค่ "สำเร็จ"
+    TITLES: { Products: 'จัดการสินค้า', Branches: 'จัดการสาขา', Channels: 'จัดการช่องทางขาย', Members: 'จัดการผู้ใช้งาน', GiftMappings: 'จัดการชุดของแถม', AutoPromotions: 'จัดการส่วนลดซื้อคู่อัตโนมัติ', Promotions: 'จัดการส่วนลดตอนจอง', Interests: 'จัดการตัวเลือกความสนใจลูกค้า', Orders: 'รายการจอง', InventoryLog: 'ประวัติสต๊อก', AuditLog: 'ประวัติการใช้งาน' },
+    // ชื่อสิ่งที่หน้านี้จัดการ (สาขา / ส่วนลดตอนจอง / รายการจอง ...) — ใช้ในข้อความแจ้งผลบันทึก/ลบ ให้บอกว่าบันทึกอะไร ไม่ใช่แค่ "สำเร็จ"
     subject: function() { return (this.TITLES[this.tableName] || '').replace(/^จัดการ/, '') || 'ข้อมูล'; },
     setPageSize: function(v) { const n = parseInt(v, 10); if (n > 0) { this.pageSize = n; this.renderPage(1); } },
     STATUS_TABLES: ['Products', 'GiftMappings', 'AutoPromotions', 'Promotions'],
@@ -672,12 +672,6 @@ window.app.grid = {
           const sgVals = (c.options || []).concat((this.dataList || []).map(r => r[c.key]));
           sgVals.forEach(v => { const t = String(v === undefined || v === null ? '' : v).trim(); if (t && !seenSg[t.toLowerCase()]) { seenSg[t.toLowerCase()] = true; sgOpts += '<option value="' + window.app.esc(t) + '">'; } });
           inp = '<input type="text" class="'+inputClass+'" id="field_' + c.key + '" value="' + escVal + '" list="' + sgId + '" autocomplete="off" ' + dis + '><datalist id="' + sgId + '">' + sgOpts + '</datalist>';
-        }
-        else if(c.type==='date') {
-          // วันที่เก็บเป็นข้อความ yyyy-mm-dd — ค่าเดิมที่อ่านเป็นวันที่ไม่ได้ให้แก้เป็นข้อความตามเดิม (ช่อง date จะโชว์ว่างแล้วบันทึกทับเป็นค่าว่าง)
-          const iso = this.isoDate(val);
-          if (String(val).trim() !== '' && !iso) inp = '<input type="text" class="'+inputClass+'" id="field_' + c.key + '" value="' + escVal + '" placeholder="ปี-เดือน-วัน เช่น 2026-12-31" ' + dis + '>';
-          else inp = '<input type="date" class="'+inputClass+'" id="field_' + c.key + '" value="' + window.app.esc(iso) + '" ' + dis + '>';
         }
         else if(c.type==='product_select') {
           if (data && data.SKU === 'DISCOUNT') {

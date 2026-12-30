@@ -161,7 +161,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
       }
       // ปุ่มนำเข้า CSV ต้องโผล่เฉพาะหน้าสินค้า (Products) เท่านั้น
       if (['products', 'branches', 'channels', 'members', 'giftmappings'].includes(r)) ok(await ev("(()=>{const b=document.getElementById('gridImportBtn');return !!b&&!b.classList.contains('hidden')})()"), 'import button must show on ' + r);
-      else if (['promotions', 'coupons', 'interests', 'autopromotions'].includes(r)) ok(await ev("(()=>{const b=document.getElementById('gridImportBtn');return !b||b.classList.contains('hidden')})()"), 'import button must be hidden on ' + r);
+      else if (['promotions', 'interests', 'autopromotions'].includes(r)) ok(await ev("(()=>{const b=document.getElementById('gridImportBtn');return !b||b.classList.contains('hidden')})()"), 'import button must be hidden on ' + r);
       if (['products', 'giftmappings'].includes(r)) await shot('grid-' + r);
       await ev("window.Swal && Swal.isVisible && Swal.isVisible() && Swal.close(); true");
     });
@@ -605,7 +605,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
       return JSON.stringify(out); })()`));
     ok(r.hot[0] === true && r.hot[1] === false && r.none, JSON.stringify(r));
   });
-  await T('promo hub: entry points (top bar, category menu); lists unique promotion banners + coupons + bundle rules; campaign click closes and searches; Esc closes', async () => {
+  await T('promo hub: entry points (top bar, category menu); lists unique promotion banners + discounts + bundle rules; campaign click closes and searches; Esc closes', async () => {
     const r = JSON.parse(await P(`(()=>{ const a=window.app,pos=a.pos,g=a.globalData,out={};
       const savedGrid=g.gridBanners; g.gridBanners=[{url:'https://example.invalid/x.png',title:'แคมเปญทดสอบ',details:'รายละเอียด',link:''}].concat(g.gridBanners||[],[{url:'https://example.invalid/x.png',title:'ซ้ำ'}]);
       pos.clearStoreFilters(true);
@@ -614,7 +614,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
       const m=document.getElementById('promoHubModal'); out.open=!m.classList.contains('hidden');
       const uniq=new Set((g.gridBanners||[]).map(b=>typeof b==='string'?b:(b.url||'')).filter(Boolean)).size;
       out.camps=m.querySelectorAll('.sf-camp').length; out.uniq=uniq;
-      out.coupons=m.querySelectorAll('.sf-promo-coupon').length; out.promos=(g.promotions||[]).filter(p=>String(p.Status||'').trim()==='เปิด').length;
+      out.cards=m.querySelectorAll('.sf-promo-coupon').length; out.promos=(g.promotions||[]).filter(p=>String(p.Status||'').trim()==='เปิด').length;
       out.firstTitle=m.querySelector('.sf-camp-cap b')&&m.querySelector('.sf-camp-cap b').textContent;
       const idx=pos._promoCamps.findIndex(c=>c.title==='แคมเปญทดสอบ'); m.querySelectorAll('.sf-camp')[idx].click();
       out.closed=m.classList.contains('hidden'); out.search=document.getElementById('searchProduct').value;
@@ -625,7 +625,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
       return JSON.stringify(out); })()`));
     ok(r.entry.every(Boolean), 'entry points ' + JSON.stringify(r.entry));
     ok(r.open && r.camps === r.uniq && r.camps >= 1, 'campaigns ' + JSON.stringify(r));
-    ok(r.coupons >= r.promos + 1, 'coupons + bundle rule cards ' + JSON.stringify(r));
+    ok(r.cards >= r.promos + 1, 'discount + bundle rule cards ' + JSON.stringify(r));
     ok(r.closed && r.search === 'แคมเปญทดสอบ' && r.escClosed && r.bundle, JSON.stringify(r));
   });
   await T('news menu: "ข่าวสาร" stands right after "โปรโมชั่น" in both menus and opens the list (escaped); a card opens the reader on top of the list and closing it leads back there; without news there is no entry, bad data never throws', async () => {
@@ -749,7 +749,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     await ev("document.querySelector('#cmsRoot th[data-col=\"3\"]').click();true");
     // Seq edit: ข่าว 11 (seq 9, อันดับ 2) -> 0 should move to the top and persist on the server
     await ev("(()=>{const i=[...document.querySelectorAll('#cmsBody tr')].find(r=>r.querySelector('.cms-link').textContent==='ข่าวทดสอบ 11').querySelector('.cms-seq');i.value='0';i.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
-    await sleep(1200);
+    await waitFor("document.querySelector('#cmsBody tr .cms-link').textContent==='ข่าวทดสอบ 11'").catch(() => {});
     eq(await ev("document.querySelector('#cmsBody tr .cms-link').textContent"), 'ข่าวทดสอบ 11', 'seq 0 goes first');
     eq((await A('NEWS_LIST', {})).data.news[0].title, 'ข่าวทดสอบ 11', 'persisted');
     // select 2 rows and delete
@@ -757,7 +757,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     await ev("(()=>{const c=[...document.querySelectorAll('#cmsBody input[data-act=sel]')];c[1].click();return true})()"); await sleep(100);
     ok(/\(2\)/.test(await ev("document.querySelector('#cmsRoot [data-act=delmany]').textContent")), 'selected count on delete button');
     await ev("document.querySelector('#cmsRoot [data-act=delmany]').click();true"); await sleep(400);
-    await P("Swal.clickConfirm();true"); await sleep(1500);
+    await P("Swal.clickConfirm();true"); await waitFor("/จากทั้งหมด 10 รายการ/.test(document.getElementById('cmsInfo').textContent)").catch(() => {});
     eq((await A('NEWS_LIST', {})).data.news.length, 10, 'two deleted');
     await P("Swal.close();true");
     // category page: in-use category cannot be deleted
@@ -1063,9 +1063,9 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(400); await shot('pos-gallery-mobile'); await send('Emulation.clearDeviceMetricsOverride'); await sleep(300);
     eq(await ev("(()=>{const a=window.app,p=a.globalData.products.find(x=>x.SKU==='T3-0');p['Image URL']='https://img.test/one.png';a.pos.openAddToCartModal('T3-0');const v=['btnPrevImg','btnNextImg','modalThumbnails','pdImgCount'].map(i=>getComputedStyle(document.getElementById(i)).display).join();p['Image URL']=window.__galBak;a.hideModal('addToCartModal');return v})()"), 'none,none,none,none');
   });
-  await T('home order: popular and brands, the product list, then only the recently viewed row: coupons and news are in the menu (owner 2026-12-29); header cart is an icon button, not an orange pill', async () => {
+  await T('home order: popular and brands, the product list, then only the recently viewed row: discounts and news are in the menu (owner 2026-12-29); header cart is an icon button, not an orange pill', async () => {
     const r = JSON.parse(await ev("(()=>{const g=document.getElementById('productGrid'),rows=[...document.getElementById('posRecentlyViewed').parentElement.children],at=rows.findIndex(e=>e.contains(g)),before=id=>rows.findIndex(e=>e.id===id)>-1&&rows.findIndex(e=>e.id===id)<at;return JSON.stringify({under:rows.slice(at+1).map(e=>e.id),pop:before('posPopular'),br:before('posBrands'),cards:[...document.querySelectorAll('#page-content .bnn-voucher-card, #page-content .sf-news-card')].filter(e=>e.getClientRects().length).length,cb:getComputedStyle(document.querySelector('.pos-cart-btn')).backgroundColor})})()"));
-    eq(r.under, ['posRecentlyViewed'], 'under the product list'); eq(r.cards, 0, 'coupon and news cards on the page itself'); ok(r.pop && r.br, 'popular/brands must precede the grid');
+    eq(r.under, ['posRecentlyViewed'], 'under the product list'); eq(r.cards, 0, 'discount and news cards on the page itself'); ok(r.pop && r.br, 'popular/brands must precede the grid');
     ok(!/255, 107, 0/.test(r.cb), 'cart button still orange: ' + r.cb);
     await ev("document.getElementById('storeFilterBar').scrollIntoView({block:'start',behavior:'instant'});window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});true"); await sleep(250); await shot('pos-after-grid');
     await ev("window.scrollTo({top:0,behavior:'instant'});true"); await sleep(150);
@@ -1087,8 +1087,6 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     await ev("window.app.toast('ทดสอบ','success');true"); await sleep(250);
     ok(await ev("!!document.querySelector('.swal2-container.swal2-top-end .swal2-toast')"), 'storefront toast is not top-end'); await shot('pos-toast');
     {
-      const hub = JSON.parse(await P("(async()=>{const g=window.app.globalData,pos=window.app.pos;const bak=g.publicCoupons,bc=pos.cartData,ba=pos.appliedCoupons;g.publicCoupons=[{code:'WELCOME500',description:'<i>ต้อนรับ</i>',type:'Fixed',value:500,minSpend:5000,expiry:''}];pos.cartData=[];pos.appliedCoupons=[];pos.openPromoHub();const sec=document.getElementById('promoHubCodes');const out={sec:!!sec,code:sec?sec.querySelector('.pm-v-code').textContent:'',raw:sec?!!sec.querySelector('.pm-v-name i'):true,val:sec?sec.querySelector('.pm-v-val').textContent:''};await pos.usePublicCoupon(0);out.emptyCart=pos.appliedCoupons.length;g.publicCoupons=[];pos.openPromoHub();out.gone=!document.getElementById('promoHubCodes');g.publicCoupons=bak;pos.cartData=bc;pos.appliedCoupons=ba;window.app.hideModal('promoHubModal');if(window.Swal)Swal.close();return JSON.stringify(out)})()"));
-      ok(hub.sec, 'coupon code section missing from the promotions page'); eq(hub.code, 'WELCOME500'); eq(hub.val, 'ลด ฿500'); ok(!hub.raw, 'coupon description must be escaped'); eq(hub.emptyCart, 0, 'empty cart must not apply a code'); ok(hub.gone, 'no public coupons = no section');
       const nm = JSON.parse(await ev("JSON.stringify({keys:window.app.grid.NAME_KEYS.join(','),csv:typeof window.app.grid.exportCSV})"));
       eq(nm.keys, 'Product Name,Marketing Model');
     }
@@ -1196,17 +1194,17 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     await ev(`(()=>{const c=document.getElementById('posChannelSelect');c.value='Retail';c.dispatchEvent(new Event('change'));const b=document.getElementById('posBranchSelect');b.value='B01';b.dispatchEvent(new Event('change'));window.app.pos.checkCriteria();return true})()`); await sleep(900);
   });
   await T('system settings: four grouped tabs, each shows only its own cards, unsaved edits are confirmed before switching, old hashes still land on the right tab', async () => {
-    await ev("window.location.hash='#systemsettings';true"); await sleep(1500);
-    const vis = "[...document.querySelectorAll('#ssTabContent [data-sec]')].filter(e=>!e.classList.contains('hidden')).map(e=>e.getAttribute('data-sec')).join(',')";
+    const vis = "[...document.querySelectorAll('#ssTabContent [data-sec]')].filter(e=>!e.classList.contains('hidden')).map(e=>e.getAttribute('data-sec')).join(',')", shown = cards => waitFor(vis + "==='" + cards + "'").catch(() => {});
+    await ev("window.location.hash='#systemsettings';true"); await shown('appname,contact,loginbg,menumode');
     const a = JSON.parse(await ev("JSON.stringify({tabs:[...document.querySelectorAll('[id^=ssTab-]')].map(b=>b.textContent.trim()),active:window.app.systemSettings.activeTab,vis:" + vis + "})"));
     eq(a.tabs, ['ร้านค้า', 'การจอง', 'เอกสารและนโยบาย', 'ระบบ']); eq(a.active, 'ss_shop'); eq(a.vis, 'appname,contact,loginbg,menumode', 'shop tab cards');
     await shot('admin-settings-shop');
-    await ev("window.app.systemSettings.openTab('ss_docs');true"); await sleep(900);
+    await ev("window.app.systemSettings.openTab('ss_docs');true"); await shown('policies,company');
     eq(await ev(vis), 'policies,company', 'documents tab cards'); ok(await ev("!!document.getElementById('policyBookingInput') && document.getElementById('policyBookingInput').offsetParent !== null"), 'policy editor not visible');
-    await ev("window.app.systemSettings.openTab('autosetup');true"); await sleep(900);
+    await ev("window.app.systemSettings.openTab('autosetup');true"); await shown('backup,audit,adv,notify,cache,tidy,drive,setup');
     eq(await ev(vis), 'backup,audit,adv,notify,cache,tidy,drive,setup', 'system tab cards');
     eq(JSON.parse(await ev("JSON.stringify(['webhookUrlInput','driveFolderIdInput','restoreBackupFileInput'].map(i=>!!document.getElementById(i).closest('details[data-sec=adv]')).concat(document.querySelector('[data-sec=adv]').open))")), [true, true, false, false], 'technical cards folded, backup outside');
-    await ev("window.app.systemSettings.openTab('bookingsettings');true"); await sleep(900);
+    await ev("window.app.systemSettings.openTab('bookingsettings');true"); await waitFor("!document.querySelector('#ssTabContent [data-sec]')&&!!document.querySelector('#ssTabContent input[type=text], #ssTabContent input[type=number]')").catch(() => {});
     eq(await ev("document.querySelectorAll('#ssTabContent [data-sec]').length"), 0, 'booking tab has its own form');
     // unsaved edit -> switching asks first; declining keeps the tab and the typed value
     await ev("(()=>{const i=document.querySelector('#ssTabContent input[type=text], #ssTabContent input[type=number]');i.value='7';i.dispatchEvent(new Event('input',{bubbles:true}));window.__ssIn=i.id;return true})()"); await sleep(100);
@@ -1214,10 +1212,12 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     await ev("window.app.systemSettings.openTab('ss_shop');true"); await sleep(400);
     ok(await ev("Swal.isVisible()"), 'no unsaved-changes warning'); await ev("Swal.clickCancel();true"); await sleep(400);
     eq(await ev("window.app.systemSettings.activeTab"), 'bookingsettings', 'declining must stay on the tab');
-    await ev("window.app.systemSettings.openTab('ss_shop');true"); await sleep(400); await ev("Swal.clickConfirm();true"); await sleep(1000);
+    await ev("window.app.systemSettings.openTab('ss_shop');true"); await sleep(400); await ev("Swal.clickConfirm();true"); await shown('appname,contact,loginbg,menumode');
+    await waitFor("!document.querySelector('.swal2-container')").catch(() => {}); await sleep(200); // a closing message box puts the page back where it was, that would stop the scrolling below
     eq(await ev("window.app.systemSettings.activeTab + '|' + window.app.systemSettings.dirty"), 'ss_shop|false');
-    await ev("window.location.hash='#loginbg';true"); await sleep(1500);
-    eq(await ev("location.hash + '|' + window.app.systemSettings.activeTab"), '#systemsettings|ss_shop', 'old hash redirect'); ok(await ev("(()=>{const r=document.querySelector('[data-sec=loginbg]').getBoundingClientRect();return r.top<innerHeight&&r.bottom>0})()"), 'old #loginbg link lands on its card');
+    const card = "(()=>{const e=document.querySelector('[data-sec=loginbg]:not([data-old])'),r=e&&e.getBoundingClientRect();return !!r&&r.top>=0&&r.bottom<=innerHeight})()"; // the card drawn anew, whole on the screen
+    await ev("document.querySelector('[data-sec=loginbg]').dataset.old='1';window.location.hash='#loginbg';true"); await waitFor(card).catch(() => {});
+    eq(await ev("location.hash + '|' + window.app.systemSettings.activeTab"), '#systemsettings|ss_shop', 'old hash redirect'); ok(await ev(card), 'old #loginbg link lands on its card');
     await ev("window.Swal&&Swal.close();window.location.hash='#pos';true"); await sleep(1500);
     await ev(`(()=>{const c=document.getElementById('posChannelSelect');c.value='Retail';c.dispatchEvent(new Event('change'));const b=document.getElementById('posBranchSelect');b.value='B01';b.dispatchEvent(new Event('change'));window.app.pos.checkCriteria();return true})()`); await sleep(900);
   });
@@ -1472,7 +1472,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     const m = JSON.parse(await ev("(()=>{const a=[...document.querySelectorAll('#desk-sub-admin_settings a')],p=window.app.menuConfig.find(x=>x.isParent);return JSON.stringify({parent:document.querySelector('#nav-desk-admin_settings .nav-th').textContent.trim(),items:a.map(x=>x.querySelector('.nav-th').textContent),hrefs:a.map(x=>x.getAttribute('href')),mob:document.querySelectorAll('#sub-admin_settings a').length,tabs:p.groups.flatMap(g=>g.tabs),kids:p.children.map(x=>x.id)})})()"));
     eq(m.parent, 'จัดการร้าน'); eq(m.items, ['รอบจอง', 'สินค้า', 'สาขาและช่องทาง', 'ผู้ใช้งาน', 'โปรโมชั่น', 'เนื้อหาหน้าร้าน', 'ตั้งค่าระบบ']); eq(m.mob, 7);
     eq(m.hrefs, ['#rounds', '#products', '#branches', '#members', '#giftmappings', '#banners', '#systemsettings']);
-    const all = ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'coupons', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'rounds', 'systemsettings'];
+    const all = ['auditlog', 'autopromotions', 'banners', 'branches', 'channels', 'giftmappings', 'interests', 'inventorylog', 'members', 'news', 'newscats', 'products', 'promotions', 'rounds', 'systemsettings'];
     eq(m.tabs.slice().sort(), all, 'every page belongs to exactly one item'); eq(m.kids.slice().sort(), all);
   });
   section('TIDY SHEETS / PAGE TABS / SYSTEM TAB', 4);
@@ -1487,8 +1487,8 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
   });
   await T('page tabs: shown above the page, follow the route, highlight the menu item, respect permissions', async () => {
     const st = async h => { await ev("window.location.hash='#" + h + "';true"); await sleep(1300); return JSON.parse(await ev("JSON.stringify({t:[...document.querySelectorAll('#pageTabs .pt-tab')].map(x=>x.textContent+(x.classList.contains('on')?'*':'')),hint:(document.querySelector('.pt-hint')||{}).textContent||'',nav:[...document.querySelectorAll('#desk-sub-admin_settings .active-link')].map(x=>x.id),title:document.getElementById('pageTitle').textContent,over:document.documentElement.scrollWidth-innerWidth,hash:location.hash})")); };
-    const a = await st('giftmappings'); eq(a.t, ['ชุดของแถม*', 'ส่วนลดซื้อคู่อัตโนมัติ', 'ส่วนลดตอนจอง', 'โค้ดส่วนลด']); eq(a.nav, ['nav-desk-g_promos']); ok(a.hint && a.over <= 1, JSON.stringify(a)); ok(await ev("(()=>{const n=document.getElementById('desktopMenu').getBoundingClientRect(),r=document.getElementById('nav-desk-g_promos').getBoundingClientRect();return r.top>=n.top&&r.bottom<=n.bottom})()"), 'open menu item is visible in the sidebar'); await shot('page-tabs-promos');
-    await ev("[...document.querySelectorAll('#pageTabs .pt-tab')][3].click();true"); await sleep(1300); const b = JSON.parse(await ev("JSON.stringify([location.hash,window.app.grid.tableName,document.querySelector('#pageTabs .on').textContent,document.getElementById('pageTitle').textContent])")); eq(b, ['#coupons', 'Coupons', 'โค้ดส่วนลด', 'โค้ดส่วนลด']);
+    const a = await st('giftmappings'); eq(a.t, ['ชุดของแถม*', 'ส่วนลดซื้อคู่อัตโนมัติ', 'ส่วนลดตอนจอง']); eq(a.nav, ['nav-desk-g_promos']); ok(a.hint && a.over <= 1, JSON.stringify(a)); ok(await ev("(()=>{const n=document.getElementById('desktopMenu').getBoundingClientRect(),r=document.getElementById('nav-desk-g_promos').getBoundingClientRect();return r.top>=n.top&&r.bottom<=n.bottom})()"), 'open menu item is visible in the sidebar'); await shot('page-tabs-promos');
+    await ev("[...document.querySelectorAll('#pageTabs .pt-tab')][2].click();true"); await sleep(1300); const b = JSON.parse(await ev("JSON.stringify([location.hash,window.app.grid.tableName,document.querySelector('#pageTabs .on').textContent,document.getElementById('pageTitle').textContent])")); eq(b, ['#promotions', 'Promotions', 'ส่วนลดตอนจอง', 'ส่วนลดตอนจอง']);
     eq((await st('members')).t, [], 'single page: no tab bar'); eq((await st('dashboard')).t, []);
     const i = await st('interests'); eq(i.t, ['ร้านค้า', 'การจอง*', 'เอกสารและนโยบาย', 'ระบบ']); eq(i.nav, ['nav-desk-g_settings']); eq((await st('auditlog')).t[3], 'ระบบ*');
     await ev("document.getElementById('ssTab-ss_docs').click();true"); await sleep(1500); eq(await ev("location.hash+'|'+window.app.systemSettings.activeTab+'|'+document.querySelector('#pageTabs .on').textContent"), '#systemsettings|ss_docs|เอกสารและนโยบาย');
@@ -1496,10 +1496,10 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     await ev("window.app.systemSettings.dirty=true;document.querySelector('#ssTabContent a[href=\"#interests\"]').click();true"); await sleep(500); ok(await ev("Swal.isVisible()&&location.hash==='#systemsettings'"), 'link out of a card asks about unsaved edits'); await ev("Swal.clickCancel();true"); await sleep(400);
     await ev("window.app.systemSettings.dirty=false;document.querySelector('#ssTabContent a[href=\"#interests\"]').click();true"); await sleep(1200); eq(await ev("location.hash"), '#interests');
     await ev("window.location.hash='#autosetup';true"); await sleep(1500); await ev("document.querySelector('[data-sec=adv]').open=true;window.app.settingsManager.render();true"); ok(await ev("document.querySelector('[data-sec=adv]').open"), 'advanced part stays open after a save redraws the tab');
-    const lim = JSON.parse(await ev("(()=>{const a=window.app,u=a.user,bk={r:u.Role,m:u['Accessible Menus']};const see=(r,m)=>{u.Role=r;u['Accessible Menus']=m;a.buildMenu();return [...document.querySelectorAll('#desk-sub-admin_settings a')].map(x=>x.querySelector('.nav-th').textContent+x.getAttribute('href')).join()};const out=[see('Manager',''),see('Sales',''),see('Sales','pos,coupons,auditlog'),see('Sales','pos,herobanners')];a.renderPageTabs('coupons');u.Role=bk.r;u['Accessible Menus']=bk.m;a.buildMenu();return JSON.stringify(out)})()"));
-    eq(lim, ['โปรโมชั่น#giftmappings', '', 'โปรโมชั่น#coupons,ตั้งค่าระบบ#auditlog', 'เนื้อหาหน้าร้าน#banners']);
+    const lim = JSON.parse(await ev("(()=>{const a=window.app,u=a.user,bk={r:u.Role,m:u['Accessible Menus']};const see=(r,m)=>{u.Role=r;u['Accessible Menus']=m;a.buildMenu();return [...document.querySelectorAll('#desk-sub-admin_settings a')].map(x=>x.querySelector('.nav-th').textContent+x.getAttribute('href')).join()};const out=[see('Manager',''),see('Sales',''),see('Sales','pos,promotions,auditlog'),see('Sales','pos,herobanners'),see('Sales','pos,coupons')];a.renderPageTabs('promotions');u.Role=bk.r;u['Accessible Menus']=bk.m;a.buildMenu();return JSON.stringify(out)})()"));
+    eq(lim, ['โปรโมชั่น#giftmappings', '', 'โปรโมชั่น#promotions,ตั้งค่าระบบ#auditlog', 'เนื้อหาหน้าร้าน#banners', ''], 'a tick for the coupon page (gone) opens nothing');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    const ph = await st('coupons'); ok(ph.over <= 1 && ph.t.length === 4, 'phone overflow ' + ph.over); ok(await ev("(()=>{const r=document.querySelector('.pt-tab.on').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})()"), 'open tab visible on a phone'); await shot('page-tabs-phone');
+    const ph = await st('promotions'); ok(ph.over <= 1 && ph.t.length === 3, 'phone overflow ' + ph.over); ok(await ev("(()=>{const r=document.querySelector('.pt-tab.on').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})()"), 'open tab visible on a phone'); await shot('page-tabs-phone');
     await send('Emulation.clearDeviceMetricsOverride'); await ev("window.location.hash='#products';true"); await sleep(1200);
   });
   await T('member form: branch is a list (blank / ALL / real branches), role shows what it can do, Sales without a branch is stopped before the form closes', async () => {
@@ -1518,12 +1518,10 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     ok(kept.indexOf('OLD-99|OLD-99') === 0, 'stored value must stay selected: ' + kept);
     await closeForm();
   });
-  await T('coupon form: dates are date pickers (sheet text in any known format is shown), discount type reads in Thai', async () => {
+  await T('dates typed in the sheet are read in every known form; the discount type reads in Thai in the form', async () => {
     eq(await ev("JSON.stringify(['2026-12-31','31/12/2569','2026/1/5','สิ้นปี',''].map(v=>window.app.grid.isoDate(v)))"), '["2026-12-31","2026-12-31","2026-01-05","",""]');
-    await ev("window.location.hash='#coupons';true"); await sleep(1500);
-    const r = JSON.parse(await ev("(()=>{const g=window.app.grid;g.openForm(Object.assign({},g.dataList[0]||{Code:'X'},{'Start Date':'01/12/2569','Expiry Date':'สิ้นปี'}));const s=document.getElementById('field_Start Date'),e=document.getElementById('field_Expiry Date'),d=document.getElementById('field_Discount Type');return JSON.stringify({s:s.type+'|'+s.value,e:e.type+'|'+e.value,d:[...d.options].map(o=>o.value+'|'+o.textContent)})})()"));
-    eq(r.s, 'date|2026-12-01'); eq(r.e, 'text|สิ้นปี', 'an unreadable stored date must stay editable as text, not be blanked');
-    eq(r.d, ['Fixed|ลดเป็นบาท', 'Percent|ลดเป็นเปอร์เซ็นต์ (%)']);
+    await ev("window.location.hash='#promotions';true"); await sleep(1500);
+    eq(JSON.parse(await ev("(()=>{const g=window.app.grid;g.openForm(g.dataList[0]||null);return JSON.stringify([...document.getElementById('field_Discount Type').options].map(o=>o.value+'|'+o.textContent))})()")), ['Fixed|ลดเป็นบาท', 'Percent|ลดเป็นเปอร์เซ็นต์ (%)']);
     await closeForm();
   });
   await T('gift set form: target suggestions are values the matching rule knows, and the hint says how many products match', async () => {
@@ -1798,7 +1796,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     const go = async (hash, ms) => { await ev(`window.Swal&&Swal.close();window.location.hash='${hash}';true`); await sleep(ms || 1300); };
     const swalText = () => ev("(window.Swal&&Swal.isVisible())?(document.querySelector('.swal2-title').textContent+' | '+document.querySelector('.swal2-html-container').textContent):''");
     const orders = () => sheets.Orders.rows.slice(1), ocol = n => sheets.Orders.rows[0].indexOf(n);
-    const cart = async (...skus) => { await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();p._companionPrompted={};p.isBookingBlocked=false;p.appliedCoupons=[];document.getElementById('cartPromosContainer').innerHTML='';p.cartData=${JSON.stringify(skus)}.map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()`); await sleep(250); };
+    const cart = async (...skus) => { await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();p._companionPrompted={};p.isBookingBlocked=false;document.getElementById('cartPromosContainer').innerHTML='';p.cartData=${JSON.stringify(skus)}.map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()`); await sleep(250); };
     const fillCheckout = async () => { await ev(`(()=>{const pick=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))};pick('posChannelSelect','Retail');pick('posBranchSelect','B01');window.app.pos.openCheckoutModal();const set=(id,v)=>{document.getElementById(id).value=v};set('coCustomer','ลูกค้า ทดสอบ');set('coPhone','0812345678');set('coEmail','a@b.co');set('coIdCard','AB123456');set('bkStaffName','พนักงาน');set('bkPhone','0899999999');document.getElementById('radResF').checked=true;document.getElementById('coConsent').checked=true;return true})()`); await sleep(300); };
     const confirmBooking = async () => { await ev("window.app.pos.submitCheckout();true"); await waitFor("Swal.isVisible()&&/ยืนยัน/.test(Swal.getConfirmButton().textContent)&&!!Swal.getCancelButton()&&Swal.getCancelButton().offsetParent!==null"); await ev("Swal.getConfirmButton().click();true"); await sleep(1700); };
     const coState = async () => JSON.parse(await ev("JSON.stringify({open:!document.getElementById('checkoutModal').classList.contains('hidden'),name:document.getElementById('coCustomer').value,total:document.getElementById('coBarTotal').textContent,price:(window.app.pos.cartData[0]||{}).Price,done:!document.getElementById('orderDoneModal').classList.contains('hidden')})"));
@@ -1861,7 +1859,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     });
     await T('discounts larger than the goods: cart, summary and the booking sent all stop at the price of the goods', async () => {
       await go('#pos', 1600); await cart('CASE-T3'); const price = await ev("window.app.pos.getCartSubtotal()"); ok(price > 0, 'fixture price ' + price);
-      await ev(`(()=>{const g=window.app.globalData;g.__pb=g.promotions;g.promotions=[{'Promo Name':'ลดใหญ่','Discount Type':'Fixed','Value':${price + 100},'Status':'เปิด'}];const p=window.app.pos;p.addPromoRow();const s=document.querySelector('.cart-promo-select');s.selectedIndex=1;p.appliedCoupons=[{code:'EXTRA',type:'Fixed',value:50,minSpend:0}];p.updateTotal();return true})()`);
+      await ev(`(()=>{const g=window.app.globalData;g.__pb=g.promotions;g.promotions=[['A','ลดใหญ่',${price + 100}],['B','ลดเล็ก',50]].map(x=>({'Promo ID':x[0],'Promo Name':x[1],'Discount Type':'Fixed',Value:x[2],Status:'เปิด'}));const p=window.app.pos;[1,2].forEach(i=>{p.addPromoRow();[...document.querySelectorAll('.cart-promo-select')].pop().selectedIndex=i;p.updateTotal()});return [...document.querySelectorAll('.cart-promo-select')].every(s=>s.value)})()`);
       const r = JSON.parse(await ev("(()=>{const p=window.app.pos,s=p.checkoutSummary(),d=document.createElement('div');d.innerHTML=s.html;return JSON.stringify({list:p.capDiscounts().map(x=>[x.name,x.value]),disc:document.getElementById('cartDiscount').textContent,total:document.getElementById('cartTotal').textContent,rows:d.querySelectorAll('.co-disc').length,sum:s.total})})()"));
       eq(r.list, [['ลดใหญ่', price]]); eq([r.disc, r.total, r.rows, r.sum], ['-฿' + price.toLocaleString('en-US'), '฿0', 1, 0]);
       await ev("window.app.globalData.promotions=window.app.globalData.__pb;true"); await cart();
@@ -1931,9 +1929,10 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
       eq(st.rows.find(x => x[0] === 'MenuMode')[1], 'basic');
       const see = "[...document.querySelectorAll('#desktopMenu a.nav-link')].map(a=>a.getAttribute('href'))";
       const nav = JSON.parse(await ev("JSON.stringify(" + see + ")")); ok(nav.length < full && !nav.includes('#invoice') && nav.includes('#analytics') && nav.includes('#products'), nav.join());
-      await ev("window.location.hash='#coupons';true"); await sleep(1300);
+      await ev("window.location.hash='#giftmappings';true"); await sleep(1300); eq(await ev("[...document.querySelectorAll('#pageTabs .pt-tab')].map(a=>a.getAttribute('href')).join()"), '#giftmappings,#autopromotions', 'a hidden page has no tab');
+      await ev("window.location.hash='#promotions';true"); await sleep(1300);
       const c = JSON.parse(await ev("JSON.stringify({table:window.app.grid.tableName,tabs:[...document.querySelectorAll('#pageTabs .pt-tab')].map(a=>a.getAttribute('href')),title:document.getElementById('pageTitle').textContent})"));
-      eq(c, { table: 'Coupons', tabs: ['#giftmappings', '#autopromotions', '#coupons'], title: 'โค้ดส่วนลด' });
+      eq(c, { table: 'Promotions', tabs: ['#giftmappings', '#autopromotions', '#promotions'], title: 'ส่วนลดตอนจอง' });
       await ev("window.location.hash='#invoice';true"); await sleep(1200); eq(await ev("document.getElementById('pageTitle').textContent+!!document.getElementById('invoice-paper')"), 'ใบเสนอราคา/แจ้งหนี้true');
       const staff = JSON.parse(await ev("(()=>{const a=window.app,u=a.user,bk={r:u.Role,m:u['Accessible Menus']};const see=(r,m)=>{u.Role=r;u['Accessible Menus']=m;a.buildMenu();return " + see + "};const o=[see('Sales',''),see('Sales','pos,invoice')];u.Role=bk.r;u['Accessible Menus']=bk.m;a.buildMenu();return JSON.stringify(o)})()"));
       ok(!staff[0].includes('#invoice') && staff[1].includes('#invoice'), JSON.stringify(staff));
@@ -2162,14 +2161,14 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
       const pic = n => 'https://img.test/' + n + '.png', isOpen = () => ev("!document.getElementById('promoHubModal').classList.contains('hidden')"), press = async i => { await ev("document.querySelectorAll('#promoHubBody .sf-camp')[" + i + "].click();true"); await sleep(400); };
       // read in the same step as opening: a picture that cannot be loaded is replaced a moment later
       const show = async o => JSON.parse(await ev(`JSON.stringify((()=>{const a=window.app;Object.assign(a.globalData,${JSON.stringify(o)});a.hideModal('promoHubModal');a.pos.openPromoHub();const b=document.getElementById('promoHubBody');return {pics:[...b.querySelectorAll('.sf-camp img')].map(i=>i.src),button:[...b.querySelectorAll('.sf-camp')].map(c=>c.matches('button,[onclick]')),name:[...b.querySelectorAll('.sf-camp')].map(c=>c.getAttribute('aria-label')),text:b.textContent.replace(/\\s+/g,' ').trim()}})())`));
-      await ev("(()=>{const g=window.app.globalData;window.__hub={};['heroBanners','gridBanners','popupBanners','promotions','publicCoupons','autoPromotions','news'].forEach(k=>{window.__hub[k]=g[k]});return true})()");
+      await ev("(()=>{const g=window.app.globalData;window.__hub={};['heroBanners','gridBanners','popupBanners','promotions','autoPromotions','news'].forEach(k=>{window.__hub[k]=g[k]});return true})()");
       try {
         let r = await show({ heroBanners: [{ url: pic('hero'), link: '#pos', title: 'รูปหน้าแรก' }], popupBanners: [{ url: pic('popup'), link: '#pos', title: 'รูปเด้ง' }], gridBanners: [{ url: pic('promo1'), link: '#pos', details: 'ลดทั้งร้าน' }, { url: pic('promo2'), link: '', details: '' }], promotions: [{ 'Promo Name': 'ลดท้ายบิล', 'Discount Type': 'Fixed', Value: 500, Status: 'เปิด' }] });
         eq(r.pics, [pic('promo1'), pic('promo2')], 'pictures on the page'); ok(/ลดทั้งร้าน/.test(r.text) && /2 รายการ/.test(r.text) && !/รูปหน้าแรก|รูปเด้ง/.test(r.text), r.text);
         eq(r.button, [true, false], 'which pictures can be pressed'); eq(r.name, ['ลดทั้งร้าน', 'แคมเปญ 2'], 'names for screen readers'); await sleep(400); await shot('promo-page'); await press(1); eq(await isOpen(), true, 'pressing a picture without a link leaves the page open');
         await press(0); eq(await isOpen(), false, 'a banner with a link still goes there');
         r = await show({ gridBanners: [] }); eq(r.pics, [], 'no promotion banner: main banners and popups do not fill in'); ok(/ลดท้ายบิล/.test(r.text) && !/แคมเปญ|ยังไม่มีโปรโมชั่น/.test(r.text), r.text);
-        r = await show({ promotions: [], publicCoupons: [], autoPromotions: [], news: [] }); ok(/ยังไม่มีโปรโมชั่น/.test(r.text), 'nothing at all: ' + JSON.stringify(r.text)); await sleep(400); await shot('promo-page-empty');
+        r = await show({ promotions: [], autoPromotions: [], news: [] }); ok(/ยังไม่มีโปรโมชั่น/.test(r.text), 'nothing at all: ' + JSON.stringify(r.text)); await sleep(400); await shot('promo-page-empty');
       } finally { await ev("Object.assign(window.app.globalData,window.__hub);window.app.hideModal('promoHubModal');true"); }
     });
 
@@ -2188,8 +2187,9 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
 
     // ===== ใบเสนอราคา =====
     // the message of the step before must be gone, not just told to close: with a slow screen it is still there 0.3 seconds later
-    const cart = async (...skus) => { await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();p._companionPrompted={};p.appliedCoupons=[];document.getElementById('cartPromosContainer').innerHTML='';p.cartData=${JSON.stringify(skus)}.map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()`); await waitFor("!window.Swal||!Swal.isVisible()"); };
+    const cart = async (...skus) => { await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();p._companionPrompted={};document.getElementById('cartPromosContainer').innerHTML='';p.cartData=${JSON.stringify(skus)}.map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:1,brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()`); await waitFor("!window.Swal||!Swal.isVisible()"); };
     const quote = async src => { await ev(`window.app.pos.openQuoteModal('${src || 'cart'}');true`); await sleep(120); return JSON.parse(await ev("JSON.stringify({card:document.getElementById('quotePrintableCard').textContent.replace(/\\s+/g,' '),text:window.app.pos.currentQuoteText})")); };
+    const OFF50 = "(()=>{const g=window.app.globalData,p=window.app.pos;window.__promos=g.promotions;g.promotions=[{'Promo ID':'P-50','Promo Name':'ลด 50','Discount Type':'Fixed',Value:50,Status:'เปิด'}];p.addPromoRow();document.querySelector('.cart-promo-select').selectedIndex=1;p.updateTotal();return true})()", NO_OFF = "(()=>{if(window.__promos)window.app.globalData.promotions=window.__promos;delete window.__promos;return true})()"; // one discount of 50, chosen in the cart
     await T('quote from the product page lists the gifts that are ticked there, with their quantity', async () => {
       await goShop(); await ev("window.app.pos.openAddToCartModal('SKU-S24U');true"); await waitFor("!!document.querySelector('#modalBrandGifts input[type=checkbox]:not(:disabled)')&&!!document.querySelector('#modalChannelGifts input[type=checkbox]:not(:disabled)')");
       eq(/ของแถมฟรี/.test((await quote('product')).text), false, 'nothing ticked');
@@ -2198,12 +2198,12 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
       const shown = JSON.parse(await ev(`JSON.stringify(${JSON.stringify(names)}.map(n=>window.app.titleCaseName(n)))`)); ok(q.card.includes(shown[0]) && q.card.includes(shown[1] + ' (x2)'), 'card: ' + q.card);
       await ev("window.app.hideModal('quoteSummaryModal');window.app.hideModal('addToCartModal');true"); await sleep(250);
     });
-    await T('quote from the cart: the price of the goods less the coupon, the same net total on the card and in the copied text', async () => {
+    await T('quote from the cart: the price of the goods less the discount, the same net total on the card and in the copied text', async () => {
       await goShop(); const price = Number(prow('T3-0')[pcol('Price')]), baht = n => '฿' + n.toLocaleString('en-US'), net = q => [q.card.includes('ยอดชำระสุทธิ (Net Total) ' + q.want), q.text.includes('ยอดสุทธิที่ต้องชำระ: ' + q.want)];
       try {
         await cart('T3-0'); let q = await quote(); eq(net({ ...q, want: baht(price) }), [true, true], 'nothing taken off: ' + q.card);
-        await ev("window.app.pos.appliedCoupons=[{code:'OLD50',type:'Fixed',value:50,minSpend:0}];true"); q = await quote(); eq(net({ ...q, want: baht(price - 50) }), [true, true], 'coupon of 50: ' + q.card); await shot('quote-cart');
-      } finally { await cart(); await ev("window.app.hideModal('quoteSummaryModal');true"); await sleep(250); }
+        await ev(OFF50); q = await quote(); eq(net({ ...q, want: baht(price - 50) }), [true, true], 'discount of 50: ' + q.card); ok(/ส่วนลดโปรโมชั่น \(ลด 50\)/.test(q.card), q.card); await shot('quote-cart');
+      } finally { await ev(NO_OFF); await cart(); await ev("window.app.hideModal('quoteSummaryModal');true"); await sleep(250); }
     });
     // the owner does not use trade-ins (2026-12-29): the calculator, its links and its line in the quote were taken out
     await T('the product page has only the compare button beside the price, and no page, popup or quote mentions a trade-in', async () => {
@@ -2213,6 +2213,19 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
         eq(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#pdActions button')].map(b=>b.textContent.trim()))")), ['เทียบสเปคกับรุ่นอื่น']); await quote('product');
         eq(await ev("(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script,style').forEach(e=>e.remove());return [d.innerHTML,window.app.pos.currentQuoteText].map(t=>(/.{0,40}(เก่าแลกใหม่|เทรดอิน|trade-?in).{0,40}/i.exec(t)||[''])[0]).join('|')})()"), '|', 'on the page | in the copied quote');
       } finally { await ev("window.app.hideModal('quoteSummaryModal');window.app.hideModal('addToCartModal');true"); await sleep(250); }
+    });
+    // the owner does not use coupon codes (2026-12-30): their page, the field in the cart and the cards were taken out; the discounts staff choose in the cart stay
+    await T('no page, popup or quote mentions a coupon, the discounts are still offered, and an old link to the coupon page opens the discounts without a message', async () => {
+      // every text, id and tip of the page as it stands (class names do not count) | the copied quote
+      const found = () => ev("(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script,style').forEach(e=>e.remove());return [d.innerHTML.replace(/ class=\"[^\"]*\"/g,''),window.app.pos.currentQuoteText||''].map(t=>(/.{0,40}(คูปอง|โค้ดส่วนลด|ใช้โค้ด|หรือโค้ด|coupon).{0,40}/i.exec(t)||[''])[0]).join('|')})()");
+      try {
+        await goShop(); await cart('T3-0'); await ev(OFF50); await quote(); await ev("window.app.hideModal('quoteSummaryModal');window.app.pos.openPromoHub();true"); await sleep(400);
+        eq(await ev("[...document.querySelectorAll('#promoHubBody [onclick*=applyVoucher]')].map(c=>c.textContent.replace(/\\s+/g,' ').trim()).join()"), 'ลด ฿50ลด 50ส่วนลดท้ายบิลใช้อยู่'); await shot('promo-page-discounts');
+        await ev("window.app.hideModal('promoHubModal');window.app.pos.toggleCart();true"); await sleep(450); await shot('cart-without-codes'); eq(await found(), '|', 'shop'); await ev("window.app.pos.toggleCart();true");
+        await go('#dashboard', "!!document.querySelector('#dashPromoGiftAnalyticsWrap .chart-card')"); eq(await found(), '|', 'dashboard');
+        await go('#coupons', "window.app.currentRoute!=='coupons'&&!!document.querySelector('#page-content > *')"); eq([await ev("location.hash+'|'+window.app.grid.tableName"), await swal()], ['#promotions|Promotions', '']); eq(await found(), '|', 'back office');
+        await go('#ss_shop', "!!document.getElementById('contactPhoneInput')"); eq(await found(), '|', 'settings');
+      } finally { await ev("window.Swal&&Swal.close();true"); await goShop(); await ev(NO_OFF); await cart(); }
     });
 
     // ===== ตั้งค่าระบบโหลดไม่สำเร็จ =====
@@ -2495,16 +2508,16 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     const loggedIn = async () => { if (await ev('!!window.app.user')) return; await ev('window.Swal&&Swal.close();true'); await login('admin', ADMIN_PW); await waitFor("!!window.app.currentRoute&&!!document.querySelector('#page-content > *')&&!document.querySelector('.swal2-container')"); };
     const booking = async () => {
       await loggedIn(); await goShop();
-      await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();sessionStorage.setItem('tg_bk_staff','พนักงานคนแรก');sessionStorage.setItem('tg_bk_phone','089-999-9999');p._companionPrompted={'T3-0':true};p.cartData=[{...window.app.globalData.products.find(x=>x.SKU==='T3-0'),qty:1,brandGifts:[],channelGifts:[]}];p.saveAndRender();p.appliedCoupons=[{code:'OLD50',type:'Fixed',value:50,minSpend:0}];p.renderCouponChips();p.openCheckoutModal();document.getElementById('radResT').checked=true;document.getElementById('coConsent').checked=true;const i=document.querySelector('#dynamicInterests input');if(i)i.checked=true;return true})()`);
+      await ev(`(()=>{const p=window.app.pos;window.Swal&&Swal.close();sessionStorage.setItem('tg_bk_staff','พนักงานคนแรก');sessionStorage.setItem('tg_bk_phone','089-999-9999');p._companionPrompted={'T3-0':true};p.cartData=[{...window.app.globalData.products.find(x=>x.SKU==='T3-0'),qty:1,brandGifts:[],channelGifts:[]}];p.saveAndRender();p.openCheckoutModal();document.getElementById('radResT').checked=true;document.getElementById('coConsent').checked=true;const i=document.querySelector('#dynamicInterests input');if(i)i.checked=true;return true})()`);
       await setF(CO); await waitFor("!document.getElementById('checkoutModal').classList.contains('hidden')");
     };
     const kicked = async () => { await waitFor("!!document.getElementById('loginUsername')&&window.app.user===null"); await says(/เข้าสู่ระบบใหม่/); };
     const kick = async () => { await ev("window.app.user=Object.assign({},window.app.user,{Token:'bad.token'});window.app.api('GET_TABLE',{tableName:'Products'}).catch(()=>{});true"); await kicked(); };
-    const work = async () => JSON.parse(await ev("(()=>{const p=window.app.pos,s=k=>sessionStorage.getItem(k);return JSON.stringify({cart:p.cartData.length,stored:JSON.parse(localStorage.getItem('tg_cart')||'[]').length,coupons:(p.appliedCoupons||[]).length,req:!!p.pendingRequestId,staff:s('tg_bk_staff'),phone:s('tg_bk_phone')})})()"));
-    const NOTHING = { cart: 0, stored: 0, coupons: 0, req: false, staff: null, phone: null };
+    const work = async () => JSON.parse(await ev("(()=>{const p=window.app.pos,s=k=>sessionStorage.getItem(k);return JSON.stringify({cart:p.cartData.length,stored:JSON.parse(localStorage.getItem('tg_cart')||'[]').length,req:!!p.pendingRequestId,staff:s('tg_bk_staff'),phone:s('tg_bk_phone')})})()"));
+    const NOTHING = { cart: 0, stored: 0, req: false, staff: null, phone: null };
     const relogin = async (u, p, page) => { await ev('window.Swal&&Swal.close();true'); await login(u, p); await waitFor(page ? "window.app.currentRoute==='" + page + "'" : "window.app.currentRoute==='pos'&&!!document.getElementById('checkoutModal')"); await waitFor("!document.querySelector('.swal2-container')"); };
 
-    await T('forced login: another person gets nothing of the one before (cart, coupon, staff name, customer), and the page scrolls', async () => {
+    await T('forced login: another person gets nothing of the one before (cart, staff name, customer), and the page scrolls', async () => {
       book('คนก่อน'); // the search by phone number finds a customer; its answer arrives when the next person is already at work
       await withApi('GET_CUSTOMER_BY_PHONE', '(p,real)=>{const r=real();return new Promise(ok=>{window.__go=()=>ok(r)})}', async () => {
         await booking(); await waitFor('window.__calls===1'); await ev("window.app.pos.pendingRequestId='REQ-OLD';true"); await kick();
@@ -2513,14 +2526,14 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
         await ev('window.__go();true'); await sleep(300);
       });
       ok(await ev("window.__seen.length>0&&window.__seen.every(x=>x==='')"), 'the customer of the one before is never shown, not even for a moment: ' + await ev('JSON.stringify(window.__seen)'));
-      eq(await work(), NOTHING); eq(await val('coCustomer', 'coPhone', 'coIdCard', 'bkStaffName', 'coRemark'), ['', '', '', '', '']); eq(await ev("document.body.style.overflow+'|'+document.getElementById('cartCouponChips').textContent"), '|');
+      eq(await work(), NOTHING); eq(await val('coCustomer', 'coPhone', 'coIdCard', 'bkStaffName', 'coRemark'), ['', '', '', '', '']); eq(await ev("document.body.style.overflow"), '');
     });
-    await T('forced login: the same person goes on with the same cart, coupon and typed customer; only the consent is asked again', async () => {
+    await T('forced login: the same person goes on with the same cart and typed customer; only the consent is asked again', async () => {
       await ev('window.app.logout();true'); await waitFor("!!document.getElementById('loginUsername')"); await login('admin', ADMIN_PW); await booking();
       await kick(); ok(/ตะกร้า/.test(await swal()), 'the message says the cart is kept: ' + await swal()); await relogin('admin', ADMIN_PW);
-      eq(await work(), { cart: 1, stored: 1, coupons: 1, req: false, staff: 'พนักงานคนแรก', phone: '089-999-9999' }); eq(await val(...Object.keys(CO)), Object.values(CO));
-      eq(await ev("[document.getElementById('radResT').checked,document.getElementById('coConsent').checked,(document.querySelector('#dynamicInterests input')||{checked:true}).checked,/OLD50/.test(document.getElementById('cartCouponChips').textContent),document.body.style.overflow].join('|')"), 'true|false|true|true|');
-      await go('#orders', "window.app.currentRoute==='orders'"); await goShop(); eq(await val('coCustomer'), [''], 'put back once only'); ok(await ev("/OLD50/.test(document.getElementById('cartCouponChips').textContent)"), 'a coupon still in use is always shown');
+      eq(await work(), { cart: 1, stored: 1, req: false, staff: 'พนักงานคนแรก', phone: '089-999-9999' }); eq(await val(...Object.keys(CO)), Object.values(CO));
+      eq(await ev("[document.getElementById('radResT').checked,document.getElementById('coConsent').checked,(document.querySelector('#dynamicInterests input')||{checked:true}).checked,document.body.style.overflow].join('|')"), 'true|false|true|');
+      await go('#orders', "window.app.currentRoute==='orders'"); await goShop(); eq(await val('coCustomer'), [''], 'put back once only');
     });
     await T('forced login when a booking is confirmed: nothing is booked, the login page says why, and the same person books the same thing after logging in', async () => {
       const orders = () => sheets.Orders.rows.length, before = orders(), shown = id => "!document.getElementById('" + id + "').classList.contains('hidden')";
@@ -2528,7 +2541,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
         await ev("(()=>{const p=window.app.pos,g=i=>document.getElementById(i);g('posChannelSelect').value='Retail';p.onChannelChange();g('posBranchSelect').value='B01';p.checkCriteria();p.openCheckoutModal();return true})()"); await waitFor(shown('checkoutModal'));
         await ev("document.getElementById('coConsent').checked=true;window.app.pos.submitCheckout();true"); await says(/ยืนยันการบันทึกใบจอง/); await ev('Swal.clickConfirm();true');
       };
-      await booking(); await ev("window.app.pos.appliedCoupons=[];window.app.pos.renderCouponChips();window.app.user=Object.assign({},window.app.user,{Token:'bad.token'});true"); await confirm(); await kicked(); await sleep(300);
+      await booking(); await ev("window.app.user=Object.assign({},window.app.user,{Token:'bad.token'});true"); await confirm(); await kicked(); await sleep(300);
       ok(/ตะกร้าและข้อมูลที่พิมพ์ไว้/.test(await swal()), await swal()); eq(orders(), before, 'nothing booked');
       await relogin('admin', ADMIN_PW); await confirm(); await waitFor(shown('orderDoneModal')); ok(orders() > before, 'booked now');
       const row = sheets.Orders.rows.slice(before)[0].map(String), pick = c => row[sheets.Orders.rows[0].indexOf(c)]; eq([pick('Customer Name'), pick('Receipt No'), pick('Branch Code')], ['คุณลูกค้า', 'RC-9', 'B01']);
@@ -2558,7 +2571,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     });
 
     // keep last: it ends the session
-    await T('logging out drops everything of the customer before (cart, coupon, staff name)', async () => {
+    await T('logging out drops everything of the customer before (cart, staff name)', async () => {
       await booking(); await ev("window.app.pos.pendingRequestId='REQ-OLD';window.app.logout();true"); await waitFor("!!document.getElementById('loginUsername')"); eq(await work(), NOTHING);
     });
   }
@@ -2821,10 +2834,10 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     await T('phone: discount cards of the promotions page are as wide as the page, the picture link of a banner stays inside the form', async () => {
       try {
         await phone(true); await go('#pos');
-        await ev("(()=>{const g=window.app.globalData;window.__pr=g.promotions;window.__pc=g.publicCoupons;g.promotions=[{'Promo Name':'ลดท้ายบิล 300',Value:300,'Discount Type':'Fixed',Status:'เปิด'}];g.publicCoupons=[{code:'WELCOME500',description:'ลดทันที 500',type:'Fixed',value:500,minSpend:5000,expiry:'2099-01-31'}];window.app.pos.openPromoHub();return true})()"); await sleep(500);
+        await ev("(()=>{const g=window.app.globalData;window.__pr=g.promotions;g.promotions=[{'Promo Name':'ลดท้ายบิล 300',Value:300,'Discount Type':'Fixed',Status:'เปิด'},{'Promo Name':'ลดทันที 500',Value:500,'Discount Type':'Fixed',Status:'เปิด'}];window.app.pos.openPromoHub();return true})()"); await sleep(500);
         const cards = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#promoHubBody .sf-promo-coupon')].map(e=>Math.round(e.parentElement.clientWidth-e.getBoundingClientRect().width)))")); ok(cards.length >= 2, 'cards: ' + cards.length); eq([...new Set(cards)], [0], 'free space beside a card');
         await ev("document.querySelector('#promoHubBody .sf-promo-coupon').scrollIntoView({block:'center'});true"); await sleep(200); await shot('phone-promo-cards');
-        await ev("window.app.hideModal('promoHubModal');window.app.globalData.promotions=window.__pr;window.app.globalData.publicCoupons=window.__pc;true");
+        await ev("window.app.hideModal('promoHubModal');window.app.globalData.promotions=window.__pr;true");
         ctx.apiHandler('NEWS_CAT_SAVE', { name: 'ข่าวทดสอบ', status: 'เปิด' }, AT);
         for (const h of ['#banners', '#news']) {
           await go(h); await ev("document.querySelector('.cms-actions button').click();true"); await waitFor("!!document.getElementById('cmsUrl')"); await sleep(400);
@@ -2934,7 +2947,7 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
     const P = (id, name, value, target, channel, more) => Object.assign({ 'Promo ID': id, 'Promo Name': name, 'Discount Type': 'Fixed', Value: String(value), Status: 'เปิด', [TGT]: target || '', Channel: channel || '' }, more);
     // the discounts the page knows, and the goods in the cart: {SKU: pieces}
     const promos = list => ev("(()=>{const g=window.app.globalData;window.__promos=window.__promos||g.promotions;g.promotions=" + JSON.stringify(list) + ";window.app.pos.populateSelects();return true})()");
-    const cart = async goods => { await ev("(()=>{const p=window.app.pos,q=" + JSON.stringify(goods) + ";p._companionPrompted={};p.isBookingBlocked=false;p.appliedCoupons=[];p.cartData=Object.keys(q).map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:q[s],brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()"); };
+    const cart = async goods => { await ev("(()=>{const p=window.app.pos,q=" + JSON.stringify(goods) + ";p._companionPrompted={};p.isBookingBlocked=false;p.cartData=Object.keys(q).map(s=>({...window.app.globalData.products.find(x=>x.SKU===s),qty:q[s],brandGifts:[],channelGifts:[]}));p.saveAndRender();return true})()"); };
     const leave = async () => { await ev("(()=>{const p=window.app.pos,g=window.app.globalData;window.Swal&&Swal.close();if(window.__promos){g.promotions=window.__promos;delete window.__promos}['promoHubModal','checkoutModal','orderDoneModal','cartDrawer'].forEach(m=>{if(m!=='cartDrawer'&&document.getElementById(m))window.app.hideModal(m)});p.cartData=[];if(document.getElementById('cartPromosContainer')){p.populateSelects();p.saveAndRender()}return true})()"); await waitFor("!document.querySelector('.swal2-container')"); };
     // rows of the cart: the names offered (* chosen, - cannot be chosen again), whether a row can be added, the money taken off
     const look = async () => JSON.parse(await ev("JSON.stringify({rows:[...document.querySelectorAll('.cart-promo-select')].map(s=>[...s.options].slice(1).map(o=>(o.selected?'*':'')+(o.disabled?'-':'')+o.textContent)),add:!document.getElementById('cartAddPromo').classList.contains('hidden'),off:document.getElementById('cartDiscount').textContent})"));
@@ -2974,11 +2987,11 @@ const pages = async more => (Buffer.from((await send('Page.printToPDF', Object.a
       try {
         await shop(); await cart({}); await promos([P('P-1', 'ลดเปิดตัว', 300, 'Galaxy Test1'), P('P-2', 'ลดเปิดตัว', 5, 'Series-1', '', { 'Discount Type': 'Percent' }), P('P-3', 'ลดทั้งร้าน', 100), P('P-4', 'ลดออนไลน์', 50, '', 'Online'), P('P-5', 'รุ่นที่ไม่ขายแล้ว', 50, 'ไม่มีรุ่นนี้')]); await open();
         eq(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#promoHubBody .sf-promo-coupon[onclick*=applyVoucher] .pm-v-note')].map(n=>getComputedStyle(n).color===getComputedStyle(n.parentElement.querySelector('.pm-v-name')).color))")), [true, true, false], 'the models are as easy to read as the name');
-        const all = 'คูปองส่วนลดท้ายบิล', list = [['ลด ฿300', 'ลดเปิดตัว', 'เฉพาะ Samsung Galaxy Test1', false], ['ลด 5%', 'ลดเปิดตัว', 'เฉพาะ Samsung Galaxy Test1, Samsung Galaxy Test5 และอีก 6 รุ่น', false], ['ลด ฿100', 'ลดทั้งร้าน', all, false]];
+        const all = 'ส่วนลดท้ายบิล', list = [['ลด ฿300', 'ลดเปิดตัว', 'เฉพาะ Samsung Galaxy Test1', false], ['ลด 5%', 'ลดเปิดตัว', 'เฉพาะ Samsung Galaxy Test1, Samsung Galaxy Test5 และอีก 6 รุ่น', false], ['ลด ฿100', 'ลดทั้งร้าน', all, false]];
         eq(await cards(), list); await sleep(300); await shot('promo-page-by-model');
-        await press(0); ok(/Samsung Galaxy Test1/.test(await toast()) && /ตะกร้า/.test(await toast()), 'message: ' + await toast()); eq([(await look()).rows.length, (await cards())[0][3]], [0, false], 'nothing was added');
-        await press(2); eq([(await look()).rows.length, (await cards())[2][3]], [1, true], 'one for everything can be taken first');
-        await cart({ 'T1-0': 1 }); await open(); await press(1); eq([(await look()).off, (await cards()).map(c => c[3])], ['-฿425', [false, true, true]], '5% of 6,500 + 100'); await press(1); eq([(await look()).off, (await cards()).map(c => c[3])], ['-฿100', [false, false, true]], 'pressed again');
+        await press(0); eq(await toast(), 'ส่วนลดนี้ใช้เฉพาะ Samsung Galaxy Test1 กรุณาเลือกสินค้าลงตะกร้าก่อน'); eq([(await look()).rows.length, (await cards())[0][3]], [0, false], 'nothing was added');
+        await press(2); eq(await toast(), 'ใช้ส่วนลด "ลดทั้งร้าน" แล้ว'); eq([(await look()).rows.length, (await cards())[2][3]], [1, true], 'one for everything can be taken first');
+        await cart({ 'T1-0': 1 }); await open(); await press(1); eq([(await look()).off, (await cards()).map(c => c[3])], ['-฿425', [false, true, true]], '5% of 6,500 + 100'); await press(1); eq(await toast(), 'ยกเลิกส่วนลด ลดเปิดตัว'); eq([(await look()).off, (await cards()).map(c => c[3])], ['-฿100', [false, false, true]], 'pressed again');
         await ev("window.app.hideModal('promoHubModal');true"); await pick('posChannelSelect', 'Online'); await open(); eq((await cards()).map(c => c[1]), ['ลดเปิดตัว', 'ลดเปิดตัว', 'ลดทั้งร้าน', 'ลดออนไลน์'], 'channel Online');
       } finally { await leave(); }
     });

@@ -440,9 +440,6 @@ function checkoutLocked_(payload, secureUser, ss, after) {
       let autoBundleUsed = 0;
       // สะสมยอดใช้ต่อแถวในชีต Promotions — กัน client ส่งโปรเดิมซ้ำหลายแถวแล้วแต่ละแถวผ่านเพดานแยกกันเป็นเอกเทศ (เพดานจริงต้องนับรวมต่อโปรหนึ่งแถว)
       const promoUsed = {};
-      // โค้ดคูปอง (ชื่อส่วนลดขึ้นต้นด้วย COUPON:) — ตรวจกับชีต Coupons ฝั่ง server ทุกครั้ง และนับการใช้งานหลังบันทึกออเดอร์สำเร็จ
-      const couponRows = getTableDataAsJson_(ss.getSheetByName("Coupons"), true);
-      var couponCodesUsed = [];
       // ส่วนลดรวมไม่เกินค่าสินค้า: ตัดตามลำดับจนเหลือ 0 แถวที่ไม่เหลือให้ลดไม่ถูกบันทึก (หน้าเว็บคิดแบบเดียวกันใน pos.capDiscounts)
       let goodsLeft = Object.keys(catTotals).reduce((s, k) => s + catTotals[k], 0);
       discountsList.forEach(d => {
@@ -452,14 +449,6 @@ function checkoutLocked_(payload, secureUser, ss, after) {
         if (dName.indexOf('ส่วนลดพิเศษ (Bundle') === 0 || dName.indexOf('Auto Bundle') > -1) { // ชื่อเดิม: หน้าเว็บที่เปิดค้างไว้ยังส่งมา
           autoBundleUsed += val;
           if (autoBundleUsed > maxAutoTotal + 0.01) throw new Error("ส่วนลด Bundle ไม่ตรงกับเงื่อนไขโปรโมชั่นของระบบ");
-        } else if (dName.indexOf('COUPON:') === 0) {
-          const cCode = dName.substring(7).trim();
-          if (couponCodesUsed.indexOf(cCode.toUpperCase()) > -1) throw new Error("ใช้โค้ดคูปองซ้ำในออเดอร์เดียวกันไม่ได้: " + cCode);
-          const goodsTotalC = Object.keys(catTotals).reduce((s, k) => s + catTotals[k], 0);
-          const ev = evaluateCoupon_(couponRows, cCode, goodsTotalC);
-          if (!ev.ok) throw new Error(ev.message);
-          if (val > ev.discount + 0.01) throw new Error("มูลค่าส่วนลดเกินที่คูปองกำหนด: " + cCode);
-          if (goodsLeft > 0) couponCodesUsed.push(cCode.toUpperCase()); // ไม่ได้ลดจริง = ไม่นับสิทธิ์คูปอง
         } else {
           // ชื่อซ้ำกันได้ (แยกแถวตามรุ่น) จึงดูจากรหัสที่หน้าเว็บส่งมา ; หน้าที่เปิดค้างไว้ก่อนอัปเดตไม่ส่งรหัส = แถวที่ใช้กับตะกร้านี้ได้และเพดานพอดีกับยอดที่สุด
           // ผิดข้อไหนก็ตอบ CART_CHANGED: หน้าเว็บโหลดส่วนลดใหม่ ถอดตัวที่ใช้ไม่ได้ออก แล้วให้ยืนยันอีกครั้ง
@@ -548,10 +537,6 @@ function checkoutLocked_(payload, secureUser, ss, after) {
 
     logAudit_(secureUser.Username, "CHECKOUT", "Created Order: " + orderId);
     if (orderRows.length > 0) logOrderStatus_(ss, orderId, '', 'Pending', secureUser.Username);
-    // นับจำนวนใช้คูปองพลาด = คูปองจำกัดสิทธิ์อาจถูกใช้เกิน — ไม่ทำให้การจองล้ม แต่ต้องมีร่องรอยใน AuditLog (ไม่บันทึกตัวโค้ด)
-    try { bumpCouponUsage_(ss, couponCodesUsed || []); } catch (cuErr) {
-      try { logAudit_(secureUser.Username, "COUPON_USAGE_ERROR", "Order " + orderId + ": coupon usage count was not updated (" + (couponCodesUsed || []).length + " code) - " + cuErr); } catch (e3) {}
-    }
     after.notify = () => sendCheckoutWebhookNotification_(ss, orderId, actualChannel, actualBranch, payload, orderRows, prodData, skuIdx, nameIdx, stockIdx);
     return { status: 'success', orderId: orderId };
   } catch(e) {
@@ -1197,15 +1182,6 @@ function updateFullOrder_(dataObj, secureUser, ss, opts) {
         try { logAudit_(secureUser.Username, "EDIT_ORDER_WARN", "Order " + orderId + " saved but InventoryLog was not written: " + invErr); } catch (e) {}
       }
     }
-    // คูปองจำกัดสิทธิ์: ยกเลิกใบจอง = คืนสิทธิ์, นำกลับมาใช้ = นับใหม่
-    const couponMove = { back: [], again: [] };
-    matchingRows.forEach(m => {
-      const code = couponCodeOfRow_(m.rowData[oHeaders.indexOf("SKU")], m.rowData[oHeaders.indexOf("Product Name")]);
-      const was = cellText_(m.rowData[oHeaders.indexOf("Order Status")]) === 'Cancelled', is = cellText_(newStatus) === 'Cancelled';
-      if (code && was !== is) couponMove[is ? 'back' : 'again'].push(code);
-    });
-    if (couponMove.back.length) shiftCouponUsage_(ss, couponMove.back, -1, orderId, secureUser.Username);
-    if (couponMove.again.length) shiftCouponUsage_(ss, couponMove.again, 1, orderId, secureUser.Username);
     
     logAudit_(secureUser.Username, "EDIT_ORDER", "Edited Order Bill: " + orderId + " (Status: " + newStatus + ")");
     const prevOrderStatus = matchingRows.length ? (matchingRows[0].rowData[oHeaders.indexOf("Order Status")] || 'Pending').toString().trim() : '';

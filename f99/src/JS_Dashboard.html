@@ -662,7 +662,7 @@ window.app.dashboard = {
         const discLines = lines.filter(r => r.SKU === 'DISCOUNT' || (parseFloat(String(r['Row Total'] || 0).replace(/,/g, '')) || 0) < 0);
         const pName = discLines.length > 0
           ? discLines.map(d => d['Product Name']).filter(Boolean).join(' + ')
-          : ((lines[0] && lines[0].Promo && lines[0].Promo !== '-') ? lines[0].Promo : 'ราคาปกติ Pre Booking (ไม่ใช้คูปอง)');
+          : ((lines[0] && lines[0].Promo && lines[0].Promo !== '-') ? lines[0].Promo : 'ราคาปกติ Pre Booking (ไม่มีส่วนลด)');
         if (!promoStats[pName]) promoStats[pName] = { count: 0, revenue: 0 };
         promoStats[pName].count += 1;
         promoStats[pName].revenue += Math.max(0, net);
@@ -690,7 +690,7 @@ window.app.dashboard = {
 
       wrap.innerHTML = `
         <div class="chart-card flex flex-col">
-          <h6 class="flex items-center justify-between"><span class="flex items-center gap-2"><i class="fas fa-ranking-star text-amber-500"></i>ท็อปแคมเปญ & คูปองทำเงินสูงสุด (ROI)</span><span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold">Top 5</span></h6>
+          <h6 class="flex items-center justify-between"><span class="flex items-center gap-2"><i class="fas fa-ranking-star text-amber-500"></i>ท็อปแคมเปญ & ส่วนลดทำเงินสูงสุด (ROI)</span><span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold">Top 5</span></h6>
           <div class="space-y-2.5 mt-2 flex-1">
             ${topPromos.length ? topPromos.map(([name, st], idx) => `
               <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">

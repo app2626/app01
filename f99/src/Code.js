@@ -81,7 +81,7 @@ function getPublicConfig() {
 
 // action ที่ "อ่านอย่างเดียว" — ไม่ต้องล้างแคช Dashboard; action อื่นทั้งหมด (บันทึก/ลบ/จอง/แก้/อัปโหลด/เคลียร์แคช) ล้างแคชก่อนและหลังทำงาน
 // (ล้างหลังด้วย กันผู้อ่านที่ยิงเข้ามาระหว่างเขียนแล้วเขียนค่าเก่ากลับลงแคช) — เพิ่ม action อ่านใหม่ต้องมาเพิ่มที่นี่ ไม่งั้นแค่ล้างแคชเกินจำเป็น (ปลอดภัย)
-var DASH_READ_ACTIONS_ = ['LOGIN', 'GET_ADVANCED_DASHBOARD', 'GET_TABLE', 'GET_ALL_DATA', 'GET_SETTINGS_LIST', 'NEWS_LIST', 'GET_CUSTOMER_BY_PHONE', 'GET_INVOICES', 'TRACK_ORDER', 'PUBLIC_TRACK_ORDER', 'VALIDATE_COUPON', 'EXPORT_BACKUP', 'ROUND_LIST'];
+var DASH_READ_ACTIONS_ = ['LOGIN', 'GET_ADVANCED_DASHBOARD', 'GET_TABLE', 'GET_ALL_DATA', 'GET_SETTINGS_LIST', 'NEWS_LIST', 'GET_CUSTOMER_BY_PHONE', 'GET_INVOICES', 'TRACK_ORDER', 'PUBLIC_TRACK_ORDER', 'EXPORT_BACKUP', 'ROUND_LIST'];
 
 function apiHandler(action, payload, userToken) {
   const isWrite = DASH_READ_ACTIONS_.indexOf(action) === -1;
@@ -131,7 +131,6 @@ function apiHandlerInner_(action, payload, userToken) {
           if (!allowedRoles) throw new Error("Permission Denied: table not available");
           if (allowedRoles.indexOf(secureUser.Role) === -1) throw new Error("Permission Denied: " + allowedRoles.join('/') + " only");
         }
-        // Coupons: โค้ดส่วนลดเป็นความลับ — อ่านได้เฉพาะ Admin (ฝั่ง POS ตรวจโค้ดผ่าน VALIDATE_COUPON เท่านั้น)
         // AutoPromotions: Admin เปิดหน้านี้ครั้งแรกหลังอัปเดต → แปลง Active/Inactive เดิมเป็น เปิด/ปิด (idempotent)
         if (payload.tableName === 'AutoPromotions' && secureUser.Role === 'Admin' && migrateStatusColumn_(ss.getSheetByName('AutoPromotions'), 'Status') > 0) clearTableCache_('AutoPromotions');
         // GiftMappings: Admin เปิดหน้านี้ครั้งแรกหลังอัปเดต → จัดคอลัมน์ชุดที่ 2/3 ให้อยู่ถัดจาก Channel Gifts (idempotent)
@@ -143,10 +142,6 @@ function apiHandlerInner_(action, payload, userToken) {
         if (payload.tableName === 'Promotions' && secureUser.Role === 'Admin') {
           const pLock = writeLock_();
           try { ensurePromoColumns_(ss); } finally { pLock.releaseLock(); }
-        }
-        if (payload.tableName === 'Coupons') {
-          if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
-          ensureCouponsSheet_(ss);
         }
         let tableData = getTableDataAsJson_(ss.getSheetByName(payload.tableName), secureUser.Role === 'Admin');
         if ((payload.tableName === 'Orders' || payload.tableName === 'InventoryLog') && secureUser.Role === 'Sales') {
@@ -205,7 +200,6 @@ function apiHandlerInner_(action, payload, userToken) {
       case 'BULK_UPDATE_PRODUCTS': return bulkUpdateProducts_(payload, secureUser, ss);
       case 'IMPORT_PRODUCTS': return importProducts_(payload, secureUser, ss);
       case 'IMPORT_RECORDS': return importRecords_(payload, secureUser, ss);
-      case 'VALIDATE_COUPON': return validateCouponApi_(payload, ss);
       case 'CLEAR_CACHE':
         if (secureUser.Role !== 'Admin') throw new Error("Permission Denied: Admin only");
         return clearAllCaches_(secureUser);

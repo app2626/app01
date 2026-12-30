@@ -276,9 +276,6 @@
   "OrderStatusLog": [
    "Admin"
   ],
-  "Coupons": [
-   "Admin"
-  ],
   "UI_Banners": [
    "Admin"
   ],
@@ -309,7 +306,6 @@
   "Settings",
   "UI_Banners",
   "Target",
-  "Coupons",
   "Invoices",
   "News",
   "NewsCategories",
@@ -337,7 +333,6 @@
   "Mapping ID",
   "Promo ID",
   "Rule ID",
-  "Code",
   "Area",
   "Invoice ID",
   "Invoice No",
@@ -348,7 +343,6 @@
   "Banner ID",
   "Start Date",
   "End Date",
-  "Expiry Date",
   "Sale Start",
   "Sale End",
   "Round ID",
@@ -368,7 +362,6 @@
   "AutoPromotions": "Rule ID",
   "Promotions": "Promo ID",
   "Interests": "Interest Name",
-  "Coupons": "Code",
   "Target": "Area"
  },
  "bulkDelete": {
@@ -544,10 +537,6 @@
   "AutoPromotions": [
    "Message Suggest",
    "Message Apply"
-  ],
-  "Coupons": [
-   "Code",
-   "Description"
   ],
   "Members": [
    "Name"
