@@ -3190,6 +3190,7 @@
   #dynamicForm input[type="password"],
   #dynamicForm input[type="date"],
   #dynamicForm input[type="email"],
+  #dynamicForm input[type="search"],
   #dynamicForm select,
   #productGroupModal .pg-input { min-height: 40px; border-radius: 8px; box-shadow: none; }
   #dynamicForm .fm-note,
@@ -3199,6 +3200,40 @@
   #dynamicForm .fm-checks > label:first-child { margin-bottom: 4px; }
   #dynamicForm .fm-checks input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 auto; }
   #dynamicForm .fm-checks span { font-size: 13px; line-height: 1.4; }
+  /* ช่อง "ใช้กับสินค้า" (ส่วนลดตอนจอง / ชุดของแถม, grid.targetPicker_): ช่องค้นหา, รายการติ๊ก, ป้ายของที่เลือก
+     ป้ายอยู่ใต้รายการ แถวจึงไม่ขยับหนีเมาส์ตอนติ๊ก ; จอกว้างกินที่ 2 คอลัมน์ข้างช่องเล็กที่เรียงอยู่ทางซ้าย และรายการยืดเต็มความสูงของช่องเหล่านั้น */
+  #dynamicForm .tp-list { margin-top: 8px; align-content: start; }
+  #dynamicForm .tp-row:not(.hidden) { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+  #dynamicForm .tp-row:hover { background: #e8edf3; }
+  #dynamicForm .tp-row span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+  #dynamicForm .tp-row small { font-size: 11.5px; color: #475569; }
+  #dynamicForm .fm-checks > .tp-all { margin-bottom: 4px; }
+  #dynamicForm .tp-word:not(.hidden) { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 6px; text-align: left; font-weight: 600; color: #1d4e79; }
+  #dynamicForm .tp-word:hover { background: #e8edf3; }
+  #dynamicForm .tp-word span { min-width: 0; overflow-wrap: anywhere; }
+  #dynamicForm .tp-none { padding: 6px 8px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+  #dynamicForm .tp-all, #dynamicForm .tp-word, #dynamicForm .tp-none { grid-column: 1 / -1; }
+  #dynamicForm .tp-picked { display: flex; flex-wrap: wrap; gap: 6px; max-height: 98px; margin-top: 8px; overflow-y: auto; flex: 0 0 auto; }
+  #dynamicForm .tp-picked:empty { display: none; }
+  #dynamicForm .tp-picked button { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 28px; padding: 3px 8px; border: 1px solid #cfd5dd; border-radius: 6px; background: #eef2f7; font-size: 12.5px; font-weight: 500; line-height: 1.5; text-align: left; color: #0f2a43; }
+  #dynamicForm .tp-picked button:hover { border-color: #0f2a43; }
+  #dynamicForm .tp-picked button.bad { order: -1; border-color: #fda4af; background: #fff1f2; color: #be123c; }
+  #dynamicForm .tp-picked span { min-width: 0; overflow-wrap: anywhere; }
+  #dynamicForm .tp-picked i { flex: 0 0 auto; font-size: 11px; }
+  html.dark #dynamicForm .tp-row:hover, html.dark #dynamicForm .tp-word:hover { background: #273449; }
+  html.dark #dynamicForm .tp-row small { color: #cbd5e1; }
+  html.dark #dynamicForm .tp-word { color: #93c5fd; }
+  html.dark #dynamicForm .tp-picked button { border-color: #475569; background: #273449; color: #f1f5f9; }
+  html.dark #dynamicForm .tp-picked button.bad { border-color: #9f1239; background: #4c0519; color: #fda4af; }
+  @media (min-width: 640px) {
+    #dynamicForm .fm-target { grid-column: span 2; }
+    #dynamicForm .tp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
+  }
+  @media (min-width: 768px) {
+    #dynamicForm .fm-target { grid-row: span 2; align-self: stretch; display: flex; flex-direction: column; }
+    #dynamicForm .fm-target-3 { grid-row: span 3; }
+    #dynamicForm .tp-list { flex: 1 1 0; height: auto; min-height: 176px; }
+  }
   #productGroupModal h4 { font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; }
   #productGroupModal .rounded-2xl { border-radius: 12px; }
   #productGroupModal button.rounded-xl { border-radius: 8px; }
@@ -3211,6 +3246,10 @@
     #formModal .overflow-y-auto.flex-1,
     #productGroupModal .overflow-y-auto.flex-1 { padding-left: 16px; padding-right: 16px; }
     #dynamicForm .fm-checks { height: auto; max-height: 176px; }
+    #dynamicForm .tp-list { max-height: 264px; }
+    #dynamicForm .tp-row, #dynamicForm .tp-word { padding-top: 9px !important; padding-bottom: 9px !important; }
+    #dynamicForm .tp-picked { max-height: none; }
+    #dynamicForm .tp-picked button { min-height: 34px; }
   }
 
   /* =====================================================================

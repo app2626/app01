@@ -566,19 +566,7 @@ window.app.grid = {
       if (this.tableName === 'Orders' && data) fHtml += this.orderTimelineHtml(data);
       if (this.tableName === 'Orders') fHtml += '<datalist id="customerList">' + [...new Set(this.dataList.map(o=>o['Customer Name']))].filter(Boolean).map(c=>'<option value="' + window.app.esc(c) + '">').join('') + '</datalist>';
       
-      // รายการแนะนำของช่อง "ใช้กับสินค้า" (ชุดของแถม / ส่วนลดตอนจอง) — ค่าที่เลือกต้องเป็นค่าที่กติกาจับคู่รู้จักจริง: กลุ่มสินค้า, รุ่น หรือ SKU (ส่วนลดใช้ชื่อที่แสดงหน้าร้านได้ด้วย = ทุกความจุ)
-      // เดิมเสนอ "SKU / ชื่อสินค้า" ซึ่งไม่ตรงกับกติกาข้อไหนเลย เลือกแล้วของแถมไม่ขึ้น
-      const byProduct = this.tableName === 'GiftMappings' || this.tableName === 'Promotions';
-      if (byProduct) {
-        const tSeen = {}, tOpts = ['<option value="*" label="ทุกรุ่น">'];
-        const tAdd = (v, label) => { const t = String(v === undefined || v === null ? '' : v).trim(); if (!t || tSeen[t.toLowerCase()]) return; tSeen[t.toLowerCase()] = true; tOpts.push('<option value="' + window.app.esc(t) + '" label="' + window.app.esc(label) + '">'); };
-        const tProds = (window.app.globalData.products || []).filter(p => p.Category !== 'ของแถมแบรนด์' && p.Category !== 'ของแถมช่องทาง');
-        tProds.forEach(p => tAdd(p['Product Group'], 'กลุ่มสินค้า'));
-        if (this.tableName === 'Promotions') tProds.forEach(p => tAdd(p['Marketing Model'], 'รุ่น ทุกความจุ'));
-        tProds.forEach(p => tAdd(p.Model, 'รุ่น'));
-        tProds.forEach(p => tAdd(p.SKU, 'SKU: ' + (p['Product Name'] || '')));
-        fHtml += '<datalist id="targetList">' + tOpts.join('') + '</datalist>';
-      }
+      const byProduct = this.tableName === 'GiftMappings' || this.tableName === 'Promotions'; // มีช่อง "ใช้กับสินค้า" (targetPicker_)
 
       this.columns.forEach(c => {
         let val = data ? (data[c.key] || '') : ''; let inp = '';
@@ -721,7 +709,7 @@ window.app.grid = {
           let numVal = String(val === null || val === undefined ? '' : val).replace(/[^\d.\-]/g, '');
           inp='<input type="number" class="'+inputClass + ' ' + numDis +'" id="field_' + c.key + '" value="' + window.app.esc(numVal) + '" onkeyup="' + (c.onchange||'') + '" onchange="' + (c.onchange||'') + '" ' + (numDis?'readonly':'') + ' ' + dis + '>';
         }
-        else if(byProduct && c.key === 'Target Mobile (SKU or Group)') inp=`<div class="relative"><input type="text" class="${inputClass} pr-8" id="field_${c.key}" value="${escVal}" list="targetList" autocomplete="off" placeholder="เลือกจากรายการ หรือพิมพ์ * = ทุกรุ่น" oninput="window.app.grid.targetHint(this.value)" ${dis}><button type="button" aria-label="ล้างค่า" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none" onclick="document.getElementById('field_${c.key}').value=''; window.app.grid.targetHint('')"><i class="fas fa-times"></i></button></div><p id="giftTargetHint" class="text-[11px] mt-1 text-slate-500" aria-live="polite"></p>`;
+        else if(byProduct && c.key === this.TARGET_COL) inp = '<input type="hidden" id="field_' + c.key + '" value="' + escVal + '">' + this.targetPicker_(val, inputClass);
         else if(this.AUTO_ID[this.tableName] && c.key === this.idField) {
           // สร้างรหัสอัตโนมัติเฉพาะตอนเพิ่มแถวใหม่ — ล็อกไม่ให้พิมพ์เอง กันรหัสชนกัน/พิมพ์ผิดรูปแบบ
           inp = '<input type="text" class="' + inputClass + ' bg-slate-100" id="field_' + c.key + '" value="' + window.app.esc(data ? val : this.nextAutoId_()) + '" readonly>';
@@ -743,15 +731,15 @@ window.app.grid = {
         
         // ป้ายชื่อช่องที่ลงท้ายด้วยวงเล็บ (คำอธิบาย) — แยกคำอธิบายลงไปเป็นบรรทัดช่วยใต้ช่อง ป้ายจึงสั้นบรรทัดเดียวและช่องในแถวเดียวกันเรียงตรงกัน
         const lbParts = String(c.label || '').match(/^(.*\S)\s*\(([^()]*)\)\s*$/);
-        const lbMain = lbParts ? lbParts[1] : c.label, lbNote = lbParts ? '<p class="fm-note text-[11px] mt-1 text-slate-500">' + lbParts[2] + '</p>' : '';
+        const picker = byProduct && c.key === this.TARGET_COL, lbMain = lbParts ? lbParts[1] : c.label, lbNote = lbParts && !picker ? '<p class="fm-note text-[11px] mt-1 text-slate-500">' + lbParts[2] + '</p>' : '';
         // c.fold = ช่องไม่จำเป็น: ถ้ายังว่างจะพับไว้ใต้ปุ่ม "แสดงช่องเพิ่มเติม" (มีค่าแล้วแสดงเสมอ) — ฟอร์มตอนเริ่มจึงเหลือเฉพาะช่องที่ต้องกรอก
         const folded = !!c.fold && !String(val).trim();
         if (folded) foldCount++;
-        fHtml += '<div class="fm-field' + (c.type.startsWith('multi_select_') ? ' fm-wide' : '') + (folded ? ' fm-fold hidden' : '') + '"><label class="block text-xs font-bold text-slate-600 mb-1.5">' + lbMain + '</label>' + inp + lbNote + (c.hint ? '<p class="text-[11px] mt-1 text-slate-500">' + window.app.esc(c.hint) + '</p>' : '') + '</div>';
+        fHtml += '<div class="fm-field' + (c.type.startsWith('multi_select_') ? ' fm-wide' : '') + (picker ? ' fm-target' + (this.tableName === 'Promotions' ? ' fm-target-3' : '') : '') + (folded ? ' fm-fold hidden' : '') + '"><label class="block text-xs font-bold text-slate-600 mb-1.5">' + lbMain + '</label>' + inp + lbNote + (c.hint ? '<p class="text-[11px] mt-1 text-slate-500">' + window.app.esc(c.hint) + '</p>' : '') + '</div>';
       });
       if (foldCount) fHtml += '<div class="fm-field fm-wide"><button type="button" id="gridFoldBtn" class="text-xs font-bold text-indigo-600 hover:underline" onclick="window.app.grid.unfold()"><i class="fas fa-plus mr-1"></i> ' + window.app.esc(this.foldLabel || 'แสดงช่องเพิ่มเติม') + ' (' + foldCount + ')</button></div>';
       f.innerHTML = fHtml;
-      if (byProduct) this.targetHint(data ? data['Target Mobile (SKU or Group)'] : '');
+      if (byProduct) this.drawTarget_();
       if(document.getElementById('formModalTitle')) { const subj = (this.TITLES[this.tableName] || '').replace(/^จัดการ/, '') || 'ข้อมูล'; document.getElementById('formModalTitle').innerText = (data ? 'แก้ไข' : 'เพิ่ม') + subj; }
       window.app.showModal('formModal');
     },
@@ -789,13 +777,112 @@ window.app.grid = {
       const el = document.getElementById('giftTargetHint'); if (!el) return;
       const t = String(text === undefined || text === null ? '' : text).trim(), promo = this.tableName === 'Promotions';
       el.classList.remove('text-rose-600', 'font-bold'); el.classList.add('text-slate-500');
-      if (!t) { el.textContent = promo ? 'ใช้ได้กับทุกรุ่น ถ้าต้องการเฉพาะบางรุ่น เลือกจากรายการ ใส่หลายค่าได้โดยคั่นด้วยจุลภาค' : 'เลือกรุ่น กลุ่มสินค้า หรือ SKU จากรายการ ใส่หลายค่าได้โดยคั่นด้วยจุลภาค'; return; }
+      if (!t) { el.textContent = promo ? 'ใช้ได้กับทุกรุ่น ถ้าต้องการเฉพาะบางรุ่น ติ๊กเลือกจากรายการ เลือกได้หลายรายการ' : 'ติ๊กเลือกกลุ่มสินค้า รุ่น หรือ SKU เลือกได้หลายรายการ'; return; }
       const hit = this.targetProducts(t);
-      if (!hit.length) { el.classList.replace('text-slate-500', 'text-rose-600'); el.classList.add('font-bold'); el.textContent = 'ไม่ตรงกับสินค้าใดเลย ' + (promo ? 'ส่วนลดนี้จะไม่ขึ้นให้เลือก ต้องพิมพ์ชื่อให้ครบตามรายการ' : 'ของแถมชุดนี้จะไม่แสดงในหน้าร้าน ตรวจตัวสะกดอีกครั้ง'); return; }
-      // ค่าที่ไม่มีผล: ตัวมันเองไม่ตรงกับอะไร และเอาออกแล้วสินค้าที่ตรงเท่าเดิม (ชื่อที่มีจุลภาคในตัวถูกแยกเป็นหลายค่า จึงดูทีละค่าอย่างเดียวไม่ได้)
-      const vals = t.split(',').map(v => v.trim()).filter(Boolean), miss = promo ? vals.filter((v, i) => !this.targetProducts(v).length && this.targetProducts(vals.filter((_, j) => j !== i).join(',')).length === hit.length) : [];
+      if (!hit.length) { el.classList.replace('text-slate-500', 'text-rose-600'); el.classList.add('font-bold'); el.textContent = 'ไม่ตรงกับสินค้าใดเลย ' + (promo ? 'ส่วนลดนี้จะไม่ขึ้นให้เลือก' : 'ของแถมชุดนี้จะไม่แสดงในหน้าร้าน') + ' ติ๊กเลือกจากรายการแทน'; return; }
+      const miss = this.targetParts_(t).filter(p => p.bad).map(p => p.t);
       const models = []; hit.forEach(p => { const m = String(p.Model || p['Product Name'] || '').trim(); if (m && models.indexOf(m) === -1) models.push(m); });
       el.textContent = 'ตรงกับสินค้า ' + hit.length + ' รายการ (' + models.length + ' รุ่น): ' + models.slice(0, 3).join(', ') + (models.length > 3 ? ' ...' : '') + (miss.length ? ' · ไม่พบ: ' + miss.join(', ') : '');
+    },
+    // ===== ช่อง "ใช้กับสินค้า" ของชุดของแถมและส่วนลดตอนจอง: ค้นหาแล้วติ๊กได้หลายค่า =====
+    // เดิมเป็นช่องพิมพ์ที่ใช้รายการแนะนำของเบราว์เซอร์ (datalist) ซึ่งเทียบตัวเลือกกับข้อความทั้งช่อง พอเลือกค่าแรกแล้วตัวเลือกอื่นหายหมด จึงเลือกได้ค่าเดียว
+    // ค่าที่บันทึกยังเป็นชื่อที่คั่นด้วยจุลภาคเหมือนเดิม อยู่ในช่องซ่อน field_<คอลัมน์> และเปลี่ยนเฉพาะตอนติ๊กหรือเอาออก ค่าเดิมที่ไม่มีในรายการแล้วจึงไม่หายไปเอง
+    TARGET_COL: 'Target Mobile (SKU or Group)',
+    targetOpts: [], targetAt: new Map(), targetWords: 1, targetUsed: false,
+    targetKey_: function(v) { return String(v === undefined || v === null ? '' : v).toLowerCase().split(',').map(w => w.trim()).filter(Boolean).join(','); },
+    targetPicker_: function(val, inputClass) {
+      // ตัวเลือก = ค่าที่กติกาจับคู่รู้จักจริงเท่านั้น: กลุ่มสินค้า, รุ่น, SKU (ส่วนลดใช้ชื่อที่แสดงหน้าร้านได้ด้วย = ทุกความจุ)
+      const esc = window.app.esc, opts = this.targetOpts = [{ v: '*', name: 'ทุกรุ่น', kind: '', find: '* all ทุกรุ่น ทั้งหมด' }], at = this.targetAt = new Map();
+      this.targetWords = 1; this.targetUsed = false;
+      const add = (v, kind, name) => {
+        const t = String(v === undefined || v === null ? '' : v).trim(), key = this.targetKey_(t);
+        if (!key || at.has(key) || (key.includes(',') && !this.targetProducts(t).length)) return; // กลุ่มที่มีจุลภาคในชื่อ: กติกาของแถมแยกเป็นคำแล้วอาจหาไม่เจอ อย่าเสนอค่าที่ไม่มีผล
+        at.set(key, opts.length); this.targetWords = Math.max(this.targetWords, key.split(',').length);
+        opts.push({ v: t, name: name || t, kind: kind, find: [t, name || '', kind].join(' ').toLowerCase() });
+      };
+      const prods = this.targetProducts('*');
+      prods.forEach(p => add(p['Product Group'], 'กลุ่มสินค้า'));
+      if (this.tableName === 'Promotions') prods.forEach(p => add(p['Marketing Model'], 'รุ่น ทุกความจุ'));
+      prods.forEach(p => add(p.Model, 'รุ่น'));
+      prods.forEach(p => add(p.SKU, 'SKU: ' + p.SKU, p['Product Name']));
+      // ที่เลือกไว้แล้วขึ้นก่อนเฉพาะตอนเปิดฟอร์ม หลังจากนั้นแถวอยู่ที่เดิมเสมอ (ติ๊กต่อกันหลายแถวได้โดยรายการไม่ขยับ)
+      const on = new Set(this.targetParts_(val).map(p => p.i)), rank = i => (i === 0 ? 0 : on.has(i) ? 1 : 2);
+      const rows = opts.map((o, i) => i).sort((a, b) => rank(a) - rank(b) || a - b).map(i => '<label class="tp-row' + (i ? '' : ' tp-all bg-white border border-slate-100') + '" data-i="' + i + '"><input type="checkbox" data-i="' + i + '" value="' + esc(opts[i].v) + '"><span class="' + (i ? 'text-slate-700' : 'font-bold text-indigo-600') + '">' + window.app.pn(opts[i].name) + (opts[i].kind ? ' <small>' + esc(opts[i].kind) + '</small>' : '') + '</span></label>').join('');
+      return '<input type="search" id="targetSearch" class="' + inputClass + '" placeholder="ค้นหากลุ่มสินค้า รุ่น หรือ SKU" aria-label="ค้นหาสินค้าที่จะเลือก" autocomplete="off" oninput="window.app.grid.searchTarget()" onkeydown="window.app.grid.targetKeydown(event)">'
+        + '<div id="targetList" class="fm-checks tp-list overflow-y-auto custom-scrollbar bg-slate-50 border border-slate-200" role="group" aria-label="สินค้าที่เลือกได้ เลือกได้หลายรายการ" onchange="window.app.grid.tickTarget(event.target)">'
+        + '<button type="button" id="targetWord" class="tp-word hidden" onclick="window.app.grid.addTargetWord()"><i class="fas fa-plus" aria-hidden="true"></i><span></span></button><p id="targetNone" class="tp-none hidden"></p>' + rows + '</div>'
+        + '<div id="targetPicked" class="tp-picked" role="group" aria-label="ที่เลือกไว้"></div><p id="giftTargetHint" class="text-[11px] mt-1 text-slate-500" aria-live="polite"></p>';
+    },
+    // ข้อความที่บันทึก -> [{ t: ข้อความ, i: ลำดับใน targetOpts (0 = ทุกรุ่น, -1 = ไม่มีในรายการ), bad: ไม่ตรงกับสินค้าใดเลย }] ไม่มีตัวซ้ำ
+    // ชื่อที่มีจุลภาคในตัว (POWERBANK 10,000MAH) ถูกแยกเป็นหลายคำ จึงลองรวมคำที่ติดกันก่อน ; * ที่ปนอยู่กับค่าอื่น: ส่วนลด = ทุกรุ่น, ของแถม = ไม่มีผล (กติกาของแต่ละตาราง)
+    targetParts_: function(text) {
+      const promo = this.tableName === 'Promotions', words = String(text === undefined || text === null ? '' : text).split(',').map(w => w.trim()).filter(Boolean), out = [];
+      const isAll = w => (promo ? window.app.listHits(w, []) : words.length === 1 && (w === '*' || w === 'all'));
+      for (let k = 0; k < words.length;) {
+        let n = Math.min(this.targetWords, words.length - k);
+        while (n > 1 && !this.targetAt.has(this.targetKey_(words.slice(k, k + n).join(',')))) n--;
+        const key = this.targetKey_(words.slice(k, k + n).join(',')), i = isAll(key) ? 0 : (this.targetAt.has(key) ? this.targetAt.get(key) : -1), t = n > 1 ? this.targetOpts[i].v : words[k];
+        k += n;
+        if (!out.some(p => (i > -1 ? p.i === i : p.key === key))) out.push({ t: t, key: key, i: i, bad: i === -1 && (key === '*' || !this.targetProducts(t).length) });
+      }
+      return out;
+    },
+    drawTarget_: function() {
+      const el = document.getElementById('field_' + this.TARGET_COL), box = document.getElementById('targetPicked'); if (!el || !box) return;
+      const parts = this.targetParts_(el.value), on = new Set(parts.map(p => p.i));
+      document.querySelectorAll('#targetList input[data-i]').forEach(b => { b.checked = on.has(+b.dataset.i); });
+      box.innerHTML = parts.map((p, k) => { const name = p.i > -1 ? window.app.pn(this.targetOpts[p.i].name) : window.app.esc(p.t); return '<button type="button"' + (p.bad ? ' class="bad"' : '') + ' title="' + window.app.esc(p.t) + '" aria-label="เอา ' + name + ' ออก" onclick="window.app.grid.dropTarget(' + k + ')"><span>' + name + '</span><i class="fas fa-times" aria-hidden="true"></i></button>'; }).join('');
+      this.targetHint(el.value);
+    },
+    // change(ที่เลือกไว้ตอนนี้) คืนรายการใหม่ ; "ทุกรุ่น" อยู่คู่กับค่าอื่นไม่ได้
+    setTarget_: function(change) {
+      const el = document.getElementById('field_' + this.TARGET_COL); if (!el) return;
+      const next = change(this.targetParts_(el.value));
+      el.value = next.map(p => p.t).join(', ');
+      this.drawTarget_();
+    },
+    tickTarget: function(box) {
+      const i = +box.dataset.i, one = { t: this.targetOpts[i].v, i: i };
+      this.targetUsed = true;
+      this.setTarget_(cur => (!box.checked ? cur.filter(p => p.i !== i) : i === 0 ? [one] : cur.filter(p => p.i !== 0).concat(one)));
+    },
+    dropTarget: function(k) { this.setTarget_(cur => cur.filter((p, j) => j !== k)); },
+    // คำที่พิมพ์ซึ่งใช้เป็นค่าได้ทั้งที่ไม่ใช่แถวในรายการ: ส่วนหนึ่งของชื่อสินค้า (ชุดของแถมเท่านั้น) หรือหลายชื่อที่วางมาทีเดียว — ทุกคำต้องตรงกับสินค้า ไม่งั้นคืน []
+    targetTyped_: function(q) {
+      const parts = this.targetParts_(q);
+      return parts.some(p => p.bad) || (parts.length === 1 && parts[0].i > -1) ? [] : parts;
+    },
+    addTargetWord: function() {
+      const box = document.getElementById('targetSearch'), typed = this.targetTyped_(box.value), all = typed.find(p => p.i === 0); if (!typed.length) return;
+      this.setTarget_(cur => (all ? [all] : cur.filter(p => p.i !== 0 && !typed.some(x => x.key === p.key)).concat(typed)));
+      box.value = ''; this.searchTarget();
+    },
+    searchTarget: function() {
+      const q = document.getElementById('targetSearch').value.trim(), want = q.toLowerCase().split(' ').filter(Boolean), list = document.getElementById('targetList'), word = document.getElementById('targetWord'), none = document.getElementById('targetNone');
+      let shown = 0;
+      this.targetUsed = false;
+      list.querySelectorAll('.tp-row').forEach(r => { const o = this.targetOpts[+r.dataset.i], hit = want.every(w => o.find.includes(w)); r.classList.toggle('hidden', !hit); if (hit) shown++; });
+      const typed = this.targetTyped_(q), n = typed.length ? this.targetProducts(q).length : 0;
+      word.classList.toggle('hidden', !typed.length); none.classList.toggle('hidden', shown > 0 || typed.length > 0);
+      word.querySelector('span').textContent = typed.length > 1 ? 'เพิ่ม ' + q + ' (สินค้า ' + n + ' รายการ)' : 'ใช้คำว่า "' + q + '" (มีในชื่อสินค้า ' + n + ' รายการ)';
+      none.textContent = 'ไม่พบ "' + q + '" ในรายการ';
+      list.scrollTop = 0;
+    },
+    // Enter = ติ๊กชื่อที่พิมพ์ครบ หรือแถวเดียวที่เหลือ ; Escape ล้างคำค้นก่อน กดอีกครั้งจึงปิดฟอร์ม (ตัวฟังปุ่มใน JS_Boot)
+    targetKeydown: function(e) {
+      const box = e.target;
+      if (e.key === 'Escape' && box.value) { e.preventDefault(); e.stopPropagation(); box.value = ''; this.searchTarget(); return; }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!box.value.trim()) return;
+      const rows = [...document.querySelectorAll('#targetList .tp-row:not(.hidden) input')], full = this.targetAt.get(this.targetKey_(box.value)), row = rows.find(b => +b.dataset.i === full) || (rows.length === 1 ? rows[0] : null);
+      if (!row) this.addTargetWord(); else if (!row.checked) row.click();
+      box.select(); // พิมพ์ชื่อถัดไปทับคำเดิมได้เลย
+    },
+    // คำค้นที่พิมพ์ค้างไว้โดยไม่ได้ติ๊กอะไรจากคำนั้น ('' = ไม่มี) — ถ้าปล่อยให้บันทึก ส่วนลดที่ไม่มีสินค้า = ลดทุกรุ่น
+    targetLeft_: function() {
+      const box = document.getElementById('targetSearch'), q = box ? box.value.trim() : '';
+      return q && !this.targetUsed && !document.querySelector('#targetList .tp-row:not(.hidden) input:checked') ? q : '';
     },
     onProductChange: function(sel) {
       const o = sel.options[sel.selectedIndex]; if(!o) return;
@@ -885,13 +972,20 @@ window.app.grid = {
         else { pay._rowIndex = ed._rowIndex; pay._orig = { id: ed[this.idField] }; if (this.tableName === 'Branches') pay._orig.channel = ed.Channel; }
       }
 
+      const left = this.targetLeft_();
+      if (left) {
+        restoreBtn();
+        window.app.alertError('ยังไม่ได้ติ๊กเลือกสินค้า', 'พิมพ์ "' + left + '" ไว้ในช่องค้นหา แต่ยังไม่ได้ติ๊กเลือกจากรายการ ติ๊กเลือกหรือล้างคำค้น แล้วกดบันทึกอีกครั้ง', 'warning');
+        return;
+      }
+
       // เงื่อนไขของแถมที่เปิดใช้ต้องมีสินค้าเป้าหมายและของแถมอย่างน้อยหนึ่งช่อง — ไม่งั้นบันทึกได้แต่ไม่มีผลอะไรเลย (server ตรวจซ้ำใน saveRecord)
       if (this.tableName === 'GiftMappings' && pay.Status !== 'ปิด') {
         const noTarget = !String(pay['Target Mobile (SKU or Group)'] || '').trim();
         const noGift = !['Brand Gifts', 'Channel Gifts', 'Channel Gifts 2', 'Channel Gifts 3'].some(k => String(pay[k] || '').trim());
         if (noTarget || noGift) {
           restoreBtn();
-          window.app.alertError(noTarget ? 'ยังไม่ได้ระบุสินค้า' : 'ยังไม่ได้เลือกของแถม', noTarget ? 'ใส่รุ่น กลุ่มสินค้า หรือ SKU ที่จะได้ของแถม (หรือ * = ทุกรุ่น)' : 'เลือกของแถมแบรนด์ หรือของแถมช่องทางอย่างน้อยหนึ่งรายการ', 'warning');
+          window.app.alertError(noTarget ? 'ยังไม่ได้ระบุสินค้า' : 'ยังไม่ได้เลือกของแถม', noTarget ? 'ติ๊กเลือกกลุ่มสินค้า รุ่น หรือ SKU ที่จะได้ของแถม หรือเลือก "ทุกรุ่น"' : 'เลือกของแถมแบรนด์ หรือของแถมช่องทางอย่างน้อยหนึ่งรายการ', 'warning');
           return;
         }
       }
