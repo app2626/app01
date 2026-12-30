@@ -1,6 +1,6 @@
 // ============================================================================
 // ระบบโค้ดคูปอง (Coupon Codes) + ล้างแคช
-// ชีต "Coupons" สร้างอัตโนมัติเมื่อ Admin เปิดหน้า Coupons ครั้งแรก
+// ชีต "Coupons" สร้างอัตโนมัติเมื่อ Admin เปิดหน้า Coupons ครั้งแรก มีแต่หัวคอลัมน์ ไม่มีโค้ดตัวอย่าง
 // คอลัมน์: Code | Description | Discount Type (Fixed/Percent) | Value | Min Spend | Max Uses (0/ว่าง = ไม่จำกัด)
 //          | Used Count | Start Date | Expiry Date | Status (เปิด/ปิด) | Show On Store (เปิด = แสดงโค้ดในหน้า "โปรโมชั่นทั้งหมด" ของหน้าร้าน)
 // ============================================================================
@@ -13,7 +13,6 @@ function ensureCouponsSheet_(ss) {
     sheet.appendRow(COUPON_HEADERS_);
     sheet.getRange(1, 1, 1, COUPON_HEADERS_.length).setFontWeight("bold").setBackground("#4F46E5").setFontColor("white");
     sheet.setFrozenRows(1);
-    sheet.appendRow(["WELCOME500", "ส่วนลดต้อนรับ 500 บาท (ตัวอย่าง)", "Fixed", 500, 5000, 100, 0, "", "", "ปิด", "ปิด"]);
   } else {
     // ชีตเก่ายังไม่มีคอลัมน์ "Show On Store" — เติมต่อท้าย (ทำซ้ำได้ ; ชีต Coupons อ่าน/เขียนตามชื่อหัวคอลัมน์ จึงไม่กระทบข้อมูลเดิม)
     const lastCol = Math.max(sheet.getLastColumn(), 1);

@@ -2258,6 +2258,11 @@ t('discounts: a SKU typed as the product stays as typed (00123), text starting w
   save('P-1', '00123'); save('P-2', SPY); eq([one('P-1')[TGT], one('P-2')[TGT]], ['00123', "'" + SPY]); eq(s.g.formulas(), []);
   ok(s.g.ctx.BACKUP_TEXT_COLS_.includes(TGT), 'restored as text');
 });
+t('coupons: the sheet made on the first visit to the page has no sample code; the first code that is typed is the only one', () => {
+  const s = roundShop(); ok(!s.g.sheets.Coupons, 'the setup does not make the sheet');
+  s.call('GET_TABLE', { tableName: 'Coupons' }); eq(s.g.sheets.Coupons.rows, [s.g.ctx.COUPON_HEADERS_], 'headers only');
+  s.good('SAVE_RECORD', { tableName: 'Coupons', data: { Code: 'ONE', 'Discount Type': 'Fixed', Value: 100, Status: 'เปิด' } }); eq(s.col('Coupons', 'Code'), ['ONE']);
+});
 
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('\nFAILURES:'); fails.forEach(f => console.log(' - ' + f)); }
