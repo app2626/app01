@@ -262,7 +262,7 @@ let oid; t('have an order id', () => { oid = sheets.Orders.rows[1][0]; ok(/./.te
 t('TRACK_ORDER finds order by ID', () => { const r = api('TRACK_ORDER', { query: oid }, sales); eq(r.status, 'success', JSON.stringify(r).slice(0, 200)); ok(r.orders && r.orders.length >= 1, 'orders found=' + (r.orders || []).length); });
 t('TRACK_ORDER finds order by phone', () => { const r = api('TRACK_ORDER', { query: '0812345678' }, sales); ok(r.orders && r.orders.length >= 1, 'orders found=' + (r.orders || []).length); });
 t('TRACK_ORDER order has items + net total', () => { const r = api('TRACK_ORDER', { query: oid }, sales); const o = r.orders[0]; ok(o.items && o.items.length >= 1, 'items=' + JSON.stringify(o.items)); ok(o.netTotal > 0, 'netTotal=' + o.netTotal); });
-t('TRACK_ORDER shows deposit for จอง T order', () => { const tRow = sheets.Orders.rows.find(r => r[14] === TSTAT); const r = api('TRACK_ORDER', { query: tRow[0] }, sales); eq(r.orders[0].deposit, 500, 'deposit=' + r.orders[0].deposit); });
+t('TRACK_ORDER shows deposit for จอง T order', () => { const tRow = sheets.Orders.rows.find(r => r[ctx.ORDERS_HEADERS_.indexOf('Reservation Status')] === TSTAT); const r = api('TRACK_ORDER', { query: tRow[0] }, sales); eq(r.orders[0].deposit, 500, 'deposit=' + r.orders[0].deposit); });
 t('PUBLIC_TRACK_ORDER correct phone', () => { const r = api('PUBLIC_TRACK_ORDER', { orderId: oid, phone: '0812345678' }, null); eq(r.status, 'success', JSON.stringify(r).slice(0, 200)); });
 t('PUBLIC_TRACK_ORDER wrong phone => no data/PII', () => { const r = api('PUBLIC_TRACK_ORDER', { orderId: oid, phone: '0000000000' }, null); ok(r.status === 'error' && !/1234567890123|ลูกค้าทดสอบ/.test(JSON.stringify(r)), JSON.stringify(r).slice(0, 200)); });
 t('PUBLIC_TRACK_ORDER masks PII on success', () => { const r = api('PUBLIC_TRACK_ORDER', { orderId: oid, phone: '0812345678' }, null); ok(!/1234567890123/.test(JSON.stringify(r)) && !/0812345678/.test(JSON.stringify(r)), 'unmasked PII in ' + JSON.stringify(r).slice(0, 300)); });
@@ -1763,14 +1763,14 @@ const failWrite = (g, names, n, fn) => {
   A.flush = hit;
   list.forEach(sh => {
     sh.getRange = function (...a) { const r = P.getRange.apply(this, a); ['setValue', 'setValues', 'clearContent'].forEach(m => { const real = r[m]; r[m] = function (...x) { hit(); return real.apply(this, x); }; }); return r; };
-    ['appendRow', 'deleteRow', 'deleteRows'].forEach(m => { sh[m] = function (...x) { hit(); return P[m].apply(this, x); }; });
+    ['appendRow', 'deleteRow', 'deleteRows', 'moveColumns'].forEach(m => { sh[m] = function (...x) { hit(); return P[m].apply(this, x); }; });
   });
-  try { return { r: fn(), writes }; } finally { A.flush = flush; list.forEach(sh => ['getRange', 'appendRow', 'deleteRow', 'deleteRows'].forEach(m => { delete sh[m]; })); }
+  try { return { r: fn(), writes }; } finally { A.flush = flush; list.forEach(sh => ['getRange', 'appendRow', 'deleteRow', 'deleteRows', 'moveColumns'].forEach(m => { delete sh[m]; })); }
 };
 // ให้ล้มทีละจุดจนกว่างานจะผ่านโดยไม่ล้ม: check(คำตอบ, จุดที่ล้ม) หลังการล้มแต่ละครั้ง แล้วคืนข้อมูลก่อนลองจุดถัดไป; คืนจำนวนจุดที่ลอง
 const failEverywhere = (g, names, run, check) => {
-  const keep = Object.keys(g.sheets).map(k => [k, g.sheets[k].rows.map(r => r.slice())]);
-  const back = () => { Object.keys(g.sheets).forEach(k => { if (!keep.some(x => x[0] === k)) delete g.sheets[k]; }); keep.forEach(([k, rows]) => { g.sheets[k].rows = rows.map(r => r.slice()); g.cache.remove('TABLE_' + k); }); };
+  const keep = Object.keys(g.sheets).map(k => [k, g.sheets[k].rows.map(r => r.slice()), Object.assign({}, g.sheets[k].fmt)]);
+  const back = () => { Object.keys(g.sheets).forEach(k => { if (!keep.some(x => x[0] === k)) delete g.sheets[k]; }); keep.forEach(([k, rows, fmt]) => { g.sheets[k].rows = rows.map(r => r.slice()); g.sheets[k].fmt = Object.assign({}, fmt); g.cache.remove('TABLE_' + k); }); };
   for (let n = 1; n < 80; n++) { const f = failWrite(g, names, n, run); if (f.writes < n) return n - 1; check(f.r, 'write ' + n + ' failed, answer ' + JSON.stringify(f.r)); back(); }
   throw new Error('never finished');
 };
@@ -2041,7 +2041,8 @@ t('gifts with one name in two product groups: the group named in the gift rule d
 const kinds = (s, id) => { const O = s.g.sheets.Orders.rows, c = n => O[0].indexOf(n); return O.slice(1).filter(r => r[0] === id).map(r => ['SKU', 'Category', 'Model'].map(k => r[c(k)])); };
 const S24 = ['SKU-S24U', 'โมบาย', '0815'], CAM = ['00222', 'ของแถมช่องทาง', 'HERO'];
 // ร้านที่เปิดก่อนอัปเดต: ชีต Orders ยังไม่มีสองคอลัมน์นี้ และร้านเพิ่มคอลัมน์ของตัวเองไว้ท้ายสุด
-const beforeCols = s => { const O = s.g.sheets.Orders, n = O.rows[0].indexOf('Campaign') + 1; O.rows.forEach((r, i) => { r.length = n; r.push(i ? 'โน้ต ' + r[0] : 'โน้ตร้าน'); }); Object.keys(O.fmt).forEach(k => { if (Number(k.split(':')[1]) > n) delete O.fmt[k]; }); };
+const shopCol = O => O.rows.forEach((r, i) => { r.length = O.rows[0].length - (i ? 1 : 0); r.push(i ? 'โน้ต ' + r[0] : 'โน้ตร้าน'); });
+const beforeCols = s => { const O = s.g.sheets.Orders; ['Category', 'Model'].forEach(n => O.deleteColumn(O.rows[0].indexOf(n) + 1)); shopCol(O); };
 const kindShop = () => { const s = twinShop(); s.set('SKU-S24U', { Model: '0815' }); return s; };
 t('orders keep the category and model of what was booked: goods and gifts, nothing on a discount line', () => {
   const s = withOff(kindShop());
@@ -2248,6 +2249,95 @@ t('a booking from before with a coupon line is cancelled, brought back and delet
 t('a backup from before with the coupon tab in it is restored without that tab and says so', () => {
   const s = roundShop(), backup = { sheets: { Interests: [['Interest Name', 'Status'], ['กล้อง', 'เปิด']], Coupons: COUPON_ROWS } };
   const r = s.good('IMPORT_BACKUP', { backup, dryRun: false }); eq([r.restored, r.skipped], [1, ['Coupons']]); eq(s.col('Interests', 'Interest Name').filter(Boolean), ['กล้อง']); ok(!s.g.sheets.Coupons);
+});
+
+// ----- Model กับ Category ของใบจองย้ายมาต่อจาก Product Name (เจ้าของร้าน 2026-12-30) -----
+// ใบจองตามชื่อหัวคอลัมน์ ไม่ขึ้นกับตำแหน่ง
+const byName = O => O.rows.slice(1).map(r => Object.fromEntries(O.rows[0].map((h, i) => [h, r[i] === undefined ? '' : r[i]]).filter(x => x[0])));
+// ชีตของร้านก่อนอัปเดต: Category กับ Model อยู่ท้ายสุดต่อจาก Campaign แล้วตามด้วยคอลัมน์ที่ร้านเพิ่มเอง
+const oldPlace = s => {
+  const O = s.g.sheets.Orders, at = n => O.rows[0].indexOf(n) + 1; shopCol(O);
+  O.moveColumns(O.getRange(1, at('Category')), at('Campaign') + 1); O.moveColumns(O.getRange(1, at('Model')), at('Category') + 1);
+  eq([O.rows[0].slice(10, 12), O.rows[0].slice(-4)], [['Product Name', 'Qty'], ['Campaign', 'Category', 'Model', 'โน้ตร้าน']], 'the old order'); return O;
+};
+const newPlace = (s, more) => s.g.ctx.ORDERS_HEADERS_.concat(more || []);
+// ร้านที่มีของให้จองครบทุกแบบ: มือถือ 1 เครื่อง + ของแถม, อุปกรณ์เสริม 2 ชิ้น, ส่วนลด 100 บาท — กรอกทุกช่อง
+const fullShop = () => { const s = withOff(kindShop()); s.set('SKU-IP15P', { Category: 'อุปกรณ์เสริม', Model: 'CASE', Price: 990 }); s.good('SAVE_SETTINGS_ITEM', { type: 'bookingsettings', settings: { CampaignName: 'S27' } }); return s; };
+const FULL = () => ({
+  channel: 'Retail', branch: 'B01', customerName: 'ลูกค้า', contactPhone: '0812345678', email: 'a@b.co', idCard: 'AB123456', codeHandraiser: '00123', promo: 'โปรหนึ่ง', resStatus: TSTAT, receiptNo: 'RC-1', depositAmount: 500,
+  bkStaffName: 'พนักงาน', bkPhone: '0899999999', customerInterests: 'กล้อง', remark: 'หมายเหตุ', preOrderNo: '00045', pickupDate: '1-5', clientRequestId: 'full' + Math.random(), discounts: OFF1.discounts,
+  cart: [{ SKU: 'SKU-S24U', qty: 1, Price: 46900, brandGifts: [], channelGifts: [HERO('00222')] }, { SKU: 'SKU-IP15P', qty: 2, Price: 990, brandGifts: [], channelGifts: [] }]
+});
+const fullRows = (s, p, id) => {
+  const name = sku => s.g.ctx.getTableDataAsJson_(s.g.sheets.Products, true).find(x => x.SKU === sku)['Product Name'], blank = Object.fromEntries(s.g.ctx.ORDERS_HEADERS_.map(h => [h, '']));
+  const row = o => Object.assign({}, blank, { OrderID: id, Channel: 'Retail', 'Branch Code': 'B01', 'Order Status': 'Pending', Campaign: 'S27' }, o);
+  return [
+    row({ 'Customer Name': 'ลูกค้า', 'Contact Number': '0812345678', Email: 'a@b.co', 'ID Card_Passport': 'AB123456', 'Code Handraiser': '00123', SKU: 'SKU-S24U', 'Product Name': name('SKU-S24U'), Model: '0815', Category: 'โมบาย', Qty: 1, 'Unit Price': 46900,
+      Promo: 'โปรหนึ่ง', 'Reservation Status': TSTAT, Staff: 'พนักงาน', 'Booking Phone': '0899999999', 'Customer Interests': 'กล้อง', Remark: 'หมายเหตุ', 'Row Total': 46900, 'Receipt No': 'RC-1', Deposit: 500, 'Client Request ID': p.clientRequestId, 'Pre Order No': '00045', 'Pickup Date': '1-5' }),
+    row({ SKU: '00222', 'Product Name': 'HERO CAM', Model: 'HERO', Category: 'ของแถมช่องทาง', Qty: 1, 'Unit Price': 0, 'Row Total': 0 }),
+    row({ SKU: 'SKU-IP15P', 'Product Name': name('SKU-IP15P'), Model: 'CASE', Category: 'อุปกรณ์เสริม', Qty: 2, 'Unit Price': 990, 'Row Total': 1980 }),
+    row({ SKU: 'DISCOUNT', 'Product Name': 'ลด 100', Qty: 1, 'Unit Price': -100, 'Row Total': -100 })
+  ];
+};
+const noTime = rows => rows.map(r => { const c = Object.fromEntries(ctx.ORDERS_HEADERS_.map(h => [h, r[h]])); ok(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(c.Timestamp), 'time ' + c.Timestamp); c.Timestamp = ''; return c; });
+const ofOrder = (s, id) => byName(s.g.sheets.Orders).filter(r => r.OrderID === id);
+t('orders: Model and Category stand right after the Product Name, and a booking writes every value under its own heading (goods, gift, discount)', () => {
+  const s = fullShop(), h = s.g.sheets.Orders.rows[0], p = FULL(); eq(h, newPlace(s)); eq(h.slice(9, 15), ['SKU', 'Product Name', 'Model', 'Category', 'Qty', 'Unit Price']); eq(h[h.length - 1], 'Campaign');
+  const id = s.good('CHECKOUT', p).orderId; eq(noTime(ofOrder(s, id)), fullRows(s, p, id));
+});
+t('orders in the old column order: staff can work before anything is moved, the next booking moves Model and Category with their data', () => {
+  const s = fullShop(), sale = addMember(s, 'sale', 'Sales', 'B01'), O = s.g.sheets.Orders, p1 = FULL(), a = s.good('CHECKOUT', p1).orderId; s.book(HERO('00111')); const b = s.last;
+  oldPlace(s); const was = O.rows[0].slice(), before = byName(O), stock = s.stock('SKU-S24U', '00111');
+  eq(s.call('GET_ALL_DATA', {}, sale).status, 'success'); eq(s.call('SET_ORDER_STATUS', { orderIds: [b], status: 'Cancelled' }, sale).updated, [b]); eq(s.stock('SKU-S24U', '00111'), stock.map(n => n + 1), 'the stock came back');
+  eq(s.good('TRACK_ORDER', { query: a }).orders[0].netTotal, 48780); eq(O.rows[0], was, 'nothing was moved for this');
+  const now = before.map(r => r.OrderID === b ? Object.assign({}, r, { 'Order Status': 'Cancelled' }) : r); eq(byName(O), now);
+  const p2 = FULL(), c = unwrap(s.call('CHECKOUT', p2, sale)).orderId; eq(O.rows[0], newPlace(s, 'โน้ตร้าน'));
+  eq(JSON.stringify(byName(O).slice(0, now.length).map(r => newPlace(s, 'โน้ตร้าน').map(h => r[h]))), JSON.stringify(now.map(r => newPlace(s, 'โน้ตร้าน').map(h => r[h]))), 'every older value is still under its heading');
+  eq([noTime(ofOrder(s, a)), noTime(ofOrder(s, c))], [fullRows(s, p1, a), fullRows(s, p2, c)]);
+  const fmt = (row, n) => O.fmt[row + ':' + (O.rows[0].indexOf(n) + 1)] || 'General'; [2, O.rows.length].forEach(row => eq(['SKU', 'Model', 'Booking Phone', 'Receipt No', 'Qty', 'Unit Price', 'Row Total', 'Deposit'].map(n => fmt(row, n)), ['@', '@', '@', '@', 'General', 'General', 'General', 'General'], 'cell formats of row ' + row));
+});
+t('orders in the old column order: the owner opening the page moves the two columns once, other roles move nothing; one column that was left behind follows', () => {
+  const s = fullShop(), sale = addMember(s, 'sale', 'Sales', 'B01'), O = s.g.sheets.Orders, p = FULL(), id = s.good('CHECKOUT', p).orderId, real = O.moveColumns; let moves = 0; oldPlace(s); const was = O.rows[0].slice();
+  O.moveColumns = function (...a) { moves++; return real.apply(this, a); };
+  s.call('GET_ALL_DATA', {}, sale); eq([moves, O.rows[0]], [0, was]);
+  s.good('GET_ALL_DATA'); eq([moves, O.rows[0]], [2, newPlace(s, 'โน้ตร้าน')]); eq(noTime(ofOrder(s, id)), fullRows(s, p, id)); eq(byName(O)[0]['โน้ตร้าน'], 'โน้ต ' + id);
+  s.good('GET_ALL_DATA'); s.good('CHECKOUT', FULL()); eq(moves, 2, 'once only');
+  const at = n => O.rows[0].indexOf(n) + 1; real.call(O, O.getRange(1, at('Category')), at('Campaign') + 1); s.good('GET_ALL_DATA'); eq([moves, O.rows[0]], [3, newPlace(s, 'โน้ตร้าน')]); eq(noTime(ofOrder(s, id)), fullRows(s, p, id));
+});
+t('orders in the old column order: whichever write fails, no value lands under another heading and the next booking works', () => {
+  const s = fullShop(), p = FULL(), id = s.good('CHECKOUT', p).orderId, O = oldPlace(s), n = O.rows.length, stock = s.stock('SKU-S24U', 'SKU-IP15P', '00222');
+  const tries = failEverywhere(s.g, ['Orders', 'Products'], () => s.call('CHECKOUT', FULL()), (r, why) => {
+    eq([byName(O).slice(n - 1).filter(x => x.OrderID).length, s.stock('SKU-S24U', 'SKU-IP15P', '00222')], r.status === 'error' ? [0, stock] : [4, [stock[0] - 1, stock[1] - 2, stock[2] - 1]], why); eq(noTime(ofOrder(s, id)), fullRows(s, p, id), why);
+    const p2 = FULL(), next = s.good('CHECKOUT', p2).orderId; eq(O.rows[0], newPlace(s, 'โน้ตร้าน'), why); eq([noTime(ofOrder(s, id)), noTime(ofOrder(s, next))], [fullRows(s, p, id), fullRows(s, p2, next)], 'next booking after ' + why);
+  });
+  ok(tries >= 7, 'tried ' + tries);
+});
+t('orders: a sheet whose other columns were moved by hand is still refused before anything is written', () => {
+  const s = fullShop(), O = s.g.sheets.Orders, at = n => O.rows[0].indexOf(n) + 1; s.good('CHECKOUT', FULL()); O.moveColumns(O.getRange(1, at('Unit Price')), at('Qty')); const rows = JSON.stringify(O.rows), stock = s.stock('SKU-S24U');
+  const r = s.call('CHECKOUT', FULL()); ok(r.status === 'error' && /โครงสร้างชีต Orders/.test(r.message) && /'Qty'/.test(r.message), JSON.stringify(r)); eq([JSON.stringify(O.rows), s.stock('SKU-S24U')], [rows, stock]);
+});
+t('orders from before the two columns: a column without a heading that holds data of the shop is never written over', () => {
+  const s = fullShop(), O = s.g.sheets.Orders; s.good('CHECKOUT', FULL()); beforeCols(s); O.insertColumnAfter(11); O.rows[1][11] = 'ของร้าน'; const n = O.rows.length, width = O.rows[0].length;
+  [1, 2].forEach(i => { s.good('GET_ALL_DATA'); const r = s.call('CHECKOUT', FULL()); ok(r.status === 'error' && /โครงสร้างชีต Orders/.test(r.message), JSON.stringify(r)); eq([O.rows[1].indexOf('ของร้าน'), O.rows.length, O.rows[0].length], [13, n, width + 2], 'try ' + i); });
+});
+t('chat message after a booking: names, quantities, net total and low stock are read from the right columns', () => {
+  const s = fullShop(); let sent = null; s.set('SKU-IP15P', { Stock: 4 }); s.g.sheets.Settings.rows.push(['WebhookUrl', 'https://chat.example.com/x', '']); s.g.ctx.UrlFetchApp.fetch = (u, o) => { sent = JSON.parse(o.payload); };
+  const p = FULL(), id = s.good('CHECKOUT', p).orderId, [phone, , extra] = fullRows(s, p, id); ok(sent, 'nothing was sent');
+  eq([sent.orderId, sent.netTotal, sent.lowStockAlerts], [id, 48780, [extra['Product Name'] + ' (เหลือ 2 ชิ้น)']]);
+  ok(sent.text.includes('\nรายการ: ' + phone['Product Name'] + ' x1, ' + extra['Product Name'] + ' x2\nยอดสุทธิ: ฿48,780'), sent.text);
+});
+// ไฟล์สำรองเก็บข้อความที่ชีตแสดง ตามลำดับคอลัมน์ของวันที่สำรอง
+const OLD_HEADS = s => newPlace(s).filter(h => h !== 'Model' && h !== 'Category').concat('Category', 'Model');
+const inOrder = (rows, heads) => [heads].concat(rows.slice(1).map(r => heads.map(h => r[rows[0].indexOf(h)])));
+t('a backup is restored whatever its column order was: numbers stay numbers, codes stay text, and the columns are in place after the owner opens the page', () => {
+  const cases = { 'made before the move': OLD_HEADS, 'made before the two columns existed': s => OLD_HEADS(s).slice(0, -2), 'made after the move': s => newPlace(s) };
+  Object.keys(cases).forEach(why => [false, true].forEach(sheetIsOld => {
+    const s = fullShop(), p = FULL(), id = s.good('CHECKOUT', p).orderId, file = s.good('EXPORT_BACKUP').backup.sheets.Orders, note = why + (sheetIsOld ? ', sheet not moved yet' : '');
+    s.good('CHECKOUT', FULL()); if (sheetIsOld) { const O = s.g.sheets.Orders; oldPlace(s); O.deleteColumn(O.rows[0].length); }
+    s.good('IMPORT_BACKUP', { backup: { sheets: { Orders: inOrder(file, cases[why](s)) } }, dryRun: false }); s.good('GET_ALL_DATA');
+    eq(s.g.sheets.Orders.rows[0].filter(Boolean), newPlace(s), note); eq(noTime(byName(s.g.sheets.Orders).filter(r => r.OrderID)), fullRows(s, p, id), note);
+    const p2 = FULL(), next = s.good('CHECKOUT', p2).orderId; eq(noTime(ofOrder(s, next)), fullRows(s, p2, next), 'next booking, ' + note);
+  }));
 });
 
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed');

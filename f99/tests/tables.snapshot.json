@@ -70,6 +70,8 @@
    "Code Handraiser",
    "SKU",
    "Product Name",
+   "Model",
+   "Category",
    "Qty",
    "Unit Price",
    "Promo",
@@ -85,9 +87,7 @@
    "Client Request ID",
    "Pre Order No",
    "Pickup Date",
-   "Campaign",
-   "Category",
-   "Model"
+   "Campaign"
   ],
   "InventoryLog": [
    "Log ID",

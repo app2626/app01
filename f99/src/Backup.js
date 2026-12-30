@@ -81,10 +81,11 @@ function importBackup_(payload, secureUser, ss) {
 // (เดิมล้างทั้งแผ่นก่อนเขียน — เขียนไม่สำเร็จเท่ากับข้อมูลเดิมหาย)
 function restoreSheet_(ss, item) {
   const sh = ss.getSheetByName(item.name) || ss.insertSheet(item.name);
-  const width = item.rows.reduce((m, r) => Math.max(m, r.length), 0);
+  const rows = item.name === 'Orders' ? orderRowsForSheet_(sh, item.rows) : item.rows;
+  const width = rows.reduce((m, r) => Math.max(m, r.length), 0);
   if (width === 0) { sh.clearContents(); return; }
-  const oldRows = sh.getLastRow(), oldCols = sh.getLastColumn(), n = item.rows.length;
-  const normRows = item.rows.map(r => {
+  const oldRows = sh.getLastRow(), oldCols = sh.getLastColumn(), n = rows.length;
+  const normRows = rows.map(r => {
     const out = [];
     for (let c = 0; c < width; c++) {
       const v = c < r.length ? r[c] : '';
@@ -102,4 +103,14 @@ function restoreSheet_(ss, item) {
   SpreadsheetApp.flush(); // ให้ error ของการเขียนเกิดก่อนล้างส่วนที่เกิน
   if (oldRows > n) sh.getRange(n + 1, 1, oldRows - n, Math.max(oldCols, width)).clearContent();
   if (oldCols > width) sh.getRange(1, width + 1, n, oldCols - width).clearContent();
+}
+
+// ลำดับคอลัมน์ใบจองในไฟล์อาจต่างจากในชีต (เปลี่ยนเมื่อ 2026-12-30): เขียนแต่ละคอลัมน์ลงตรงคอลัมน์ชื่อเดียวกันของชีต
+// ไม่งั้นจำนวนหรือยอดเงินไปลงเซลล์ข้อความของคอลัมน์อื่นแล้วกลายเป็นข้อความ; คอลัมน์ที่ไฟล์ไม่มี = เว้นว่างทั้งหัวและข้อมูล (ensureOrderCols_ เติม Model / Category ให้ตอนโหลดหน้าเว็บใหม่)
+// คอลัมน์ที่ชีตไม่มี = ต่อท้าย
+function orderRowsForSheet_(sheet, rows) {
+  const cols = sheet.getLastColumn(), have = cols ? sheet.getRange(1, 1, 1, cols).getValues()[0].map(cellText_) : [], file = (rows[0] || []).map(cellText_);
+  const from = have.map(h => h ? file.indexOf(h) : -1);
+  file.forEach((h, i) => { if (from.indexOf(i) === -1) from.push(i); });
+  return rows.map(r => from.map(i => i === -1 || r[i] === undefined ? '' : r[i]));
 }

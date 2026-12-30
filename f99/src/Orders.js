@@ -5,8 +5,8 @@
 // (เช่น มีคนแทรก/ย้ายคอลัมน์ใน Sheets UI ตรงๆ) ข้อมูลจะเขียนผิดคอลัมน์แบบเงียบๆ จึงต้องเช็คก่อนเขียนทุกครั้ง ดู rule ที่เกี่ยวข้องใน CLAUDE.md
 var ORDERS_HEADERS_ = [
   "OrderID", "Timestamp", "Channel", "Branch Code", "Customer Name", "Contact Number", "Email", "ID Card_Passport", "Code Handraiser",
-  "SKU", "Product Name", "Qty", "Unit Price", "Promo", "Reservation Status", "Staff", "Booking Phone",
-  "Customer Interests", "Remark", "Row Total", "Order Status", "Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign", "Category", "Model"
+  "SKU", "Product Name", "Model", "Category", "Qty", "Unit Price", "Promo", "Reservation Status", "Staff", "Booking Phone",
+  "Customer Interests", "Remark", "Row Total", "Order Status", "Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign"
 ];
 // คอลัมน์ที่ต้องเป็นเซลล์ข้อความ (@) ทุกครั้งที่เขียนใบจอง = text ของ Orders ใน TABLES_ (Tables.js) — ห้ามแยกรายการไว้ตรงนี้อีก:
 // เดิมรายการนี้มีแค่เบอร์โทรกับเลขบัตร ชีตจึงตัดเลข 0 นำหน้าของเลขที่ใบเสร็จ/เลขที่ Pre Booking และแปลงรอบรับเครื่อง "1-5" เป็นวันที่ (2026-12-27)
@@ -14,26 +14,36 @@ var ORDERS_HEADERS_ = [
 function orderTextCols_() { return TABLES_.Orders.text; }
 
 // คอลัมน์ที่เพิ่มทีหลัง: ชีตของร้านเก่าได้เพิ่มเอง (เรียกใต้ lock) — แทรกตรงที่ของมันใน ORDERS_HEADERS_ เสมอ คอลัมน์ที่ร้านเพิ่มเองท้ายชีตจึงเลื่อนไปพร้อมข้อมูล
-// Category / Model = หมวดและรุ่นของสินค้า ณ วันที่จอง: รายงานใช้เมื่อสินค้าถูกลบหรือเปลี่ยนรหัสไปแล้ว; ตอนเพิ่มคอลัมน์ เติมให้ใบจองเก่าที่สินค้ายังอยู่ครั้งเดียว
+// Model / Category = รุ่นและหมวดของสินค้า ณ วันที่จอง: รายงานใช้เมื่อสินค้าถูกลบหรือเปลี่ยนรหัสไปแล้ว; ตอนเพิ่มคอลัมน์ เติมให้ใบจองเก่าที่สินค้ายังอยู่ครั้งเดียว
+// สองคอลัมน์นี้เคยอยู่ท้ายสุด ย้ายมาต่อจาก Product Name เมื่อ 2026-12-30 (เจ้าของร้าน): ชีตที่ยังเป็นลำดับเดิมย้ายทั้งคอลัมน์พร้อมข้อมูลและรูปแบบเซลล์ให้เอง
+// รายชื่อข้างล่างต้องเรียงตาม ORDERS_HEADERS_ (แต่ละคอลัมน์ตรวจว่าคอลัมน์ก่อนหน้าถูกต้องแล้ว)
 function ensureOrderCols_(orderSheet, prodSheet) {
   const h = orderSheet.getRange(1, 1, 1, Math.max(1, orderSheet.getLastColumn())).getValues()[0].map(cellText_);
-  let added = false;
-  ["Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign", "Category", "Model"].forEach(col => {
-    const at = ORDERS_HEADERS_.indexOf(col);
-    if (h.indexOf(col) > -1 || !ORDERS_HEADERS_.slice(0, at).every((x, i) => h[i] === x)) return; // ลำดับเพี้ยนอยู่ก่อนแล้ว = ไม่แตะ (ตอนจองจะแจ้งเอง)
+  let changed = false;
+  ["Model", "Category", "Receipt No", "Deposit", "Client Request ID", "Pre Order No", "Pickup Date", "Campaign"].forEach(col => {
+    const at = ORDERS_HEADERS_.indexOf(col), now = h.indexOf(col), ofProduct = col === "Model" || col === "Category";
+    if (now === at || (now > -1 && !ofProduct) || !ORDERS_HEADERS_.slice(0, at).every((x, i) => h[i] === x)) return; // ลำดับเพี้ยนอยู่ก่อนแล้ว = ไม่แตะ (ตอนจองจะแจ้งเอง)
+    if (now > -1) {
+      orderSheet.moveColumns(orderSheet.getRange(1, now + 1), at + 1);
+      h.splice(at, 0, h.splice(now, 1)[0]);
+      changed = true;
+      return;
+    }
     const vals = [[col]], isText = orderTextCols_().indexOf(col) > -1;
-    if ((col === "Category" || col === "Model") && orderSheet.getLastRow() > 1) {
+    if (ofProduct && orderSheet.getLastRow() > 1) {
       const p = prodSheet.getDataRange().getDisplayValues(), ph = p[0].map(cellText_), from = ph.indexOf(col), kind = {};
       if (from > -1) p.slice(1).forEach(r => { kind['_' + cellText_(r[ph.indexOf("SKU")])] = r[from]; });
       orderSheet.getRange(2, h.indexOf("SKU") + 1, orderSheet.getLastRow() - 1, 1).getDisplayValues().forEach(r => vals.push([keepText_(cellText_(kind['_' + cellText_(r[0])]), isText)]));
     }
-    orderSheet.insertColumnAfter(at);
+    // ที่ตรงนี้ว่างทั้งคอลัมน์ = รอบก่อนแทรกไว้แล้วแต่เขียนหัวไม่สำเร็จ: ใช้ต่อ (แทรกซ้ำ = คอลัมน์ว่างค้างกลางตาราง แล้วจองไม่ได้อีกเลย)
+    const last = orderSheet.getLastRow(), spare = h[at] === "" && (last < 2 || orderSheet.getRange(2, at + 1, last - 1, 1).getDisplayValues().every(r => r[0] === ""));
+    if (!spare) orderSheet.insertColumnAfter(at);
     if (isText && vals.length > 1) orderSheet.getRange(2, at + 1, vals.length - 1, 1).setNumberFormat('@');
     orderSheet.getRange(1, at + 1, vals.length, 1).setValues(vals); // หัวคอลัมน์กับข้อมูลเก่าลงพร้อมกัน: ล้ม = ยังไม่มีหัว รอบหน้าทำใหม่
-    h.splice(at, 0, col);
-    added = true;
+    h.splice(at, spare ? 1 : 0, col);
+    changed = true;
   });
-  if (added) SpreadsheetApp.flush(); // คนถัดไปที่ได้ lock ต้องเห็นคอลัมน์แล้ว
+  if (changed) SpreadsheetApp.flush(); // คนถัดไปที่ได้ lock ต้องเห็นคอลัมน์แล้ว
   return h;
 }
 // ประวัติการเปลี่ยนสถานะออเดอร์ (ชีตแยก — ไม่แตะ Orders ที่เขียนแบบ positional) สร้างเองอัตโนมัติเมื่อมีการเขียนครั้งแรก
@@ -217,7 +227,7 @@ function checkoutLocked_(payload, secureUser, ss, after) {
     let stockIdx = headers.indexOf("Stock");
     let priceIdx = headers.indexOf("Price");
     let catIdx = headers.indexOf("Category");
-    const kindOf = row => [row[catIdx], row[headers.indexOf("Model")]].map(cellText_); // หมวดและรุ่นที่เก็บไว้กับใบจอง
+    const kindOf = row => [row[headers.indexOf("Model")], row[catIdx]].map(cellText_); // รุ่นและหมวดที่เก็บไว้กับใบจอง (ลำดับเดียวกับ ORDERS_HEADERS_)
     const statusIdx = headers.indexOf("Status"), channelIdx = headers.indexOf("Channel");
     const saleIdx = PRODUCT_SALE_COLS_.map(c => headers.indexOf(c)), saleOk = row => { const p = {}; PRODUCT_SALE_COLS_.forEach((c, k) => { p[c] = saleIdx[k] === -1 ? '' : row[saleIdx[k]]; }); return productSaleState_(p) === 'live'; };
     const isOpenRow = row => (statusIdx === -1 || cellText_(row[statusIdx]) === 'เปิด') && saleOk(row); // เหมือนหน้าร้าน: ต้องเป็น "เปิด" เท่านั้น
@@ -333,9 +343,9 @@ function checkoutLocked_(payload, secureUser, ss, after) {
       orderRows.push([
         orderId, now, actualChannel, actualBranch, fCustName, fContact,
         fEmail, fIdCard, fCodeHand,
-        item.SKU, itemName, qty, itemPrice,
+        item.SKU, itemName, ...kindOf(mainProductRow), qty, itemPrice,
         fPromo, fResStatus, fBkStaff, fBkPhone,
-        fInterests, fRemark, rowTotal, "Pending", fReceiptNo, fDeposit, fReqId, fPreOrderNo, fPickupDate, activeCampaign, ...kindOf(mainProductRow)
+        fInterests, fRemark, rowTotal, "Pending", fReceiptNo, fDeposit, fReqId, fPreOrderNo, fPickupDate, activeCampaign
       ]);
       
       isFirstRow = false; 
@@ -379,9 +389,9 @@ function checkoutLocked_(payload, secureUser, ss, after) {
           orderRows.push([
             orderId, now, actualChannel, actualBranch, "", "",
             "", "", "",
-            giftSku, giftName, gQty, 0,
+            giftSku, giftName, ...kindOf(prodData[giftRow]), gQty, 0,
             "", "", "", "",
-            "", (giftHasStock ? "" : "รอสต๊อกของแถม"), 0, "Pending", "", "", "", "", "", activeCampaign, ...kindOf(prodData[giftRow])
+            "", (giftHasStock ? "" : "รอสต๊อกของแถม"), 0, "Pending", "", "", "", "", "", activeCampaign
           ]);
         }
       };
@@ -473,9 +483,9 @@ function checkoutLocked_(payload, secureUser, ss, after) {
         orderRows.push([
           orderId, now, actualChannel, actualBranch, "", "",
           "", "", "",
-          "DISCOUNT", sanitizeSheetText_(dName), 1, -val,
+          "DISCOUNT", sanitizeSheetText_(dName), "", "", 1, -val,
           "", "", "", "",
-          "", "", -val, "Pending", "", "", "", "", "", activeCampaign, "", ""
+          "", "", -val, "Pending", "", "", "", "", "", activeCampaign
         ]);
       });
     }
@@ -561,12 +571,13 @@ function sendCheckoutWebhookNotification_(ss, orderId, channel, branch, payload,
   const mainItems = [];
   const lowStockItems = [];
 
+  const at = name => ORDERS_HEADERS_.indexOf(name);
   orderRows.forEach(r => {
-    const net = parseFloat(r[19]) || 0;
+    const net = parseFloat(r[at("Row Total")]) || 0;
     netTotal += net;
-    const sku = (r[9] || '').toString();
-    const pName = (r[10] || '').toString();
-    const qty = parseInt(r[11] || 0, 10);
+    const sku = (r[at("SKU")] || '').toString();
+    const pName = (r[at("Product Name")] || '').toString();
+    const qty = parseInt(r[at("Qty")] || 0, 10);
     if (sku && sku !== 'DISCOUNT' && net > 0) {
       mainItems.push(pName + ' x' + qty);
       for (let i = 1; i < prodData.length; i++) {

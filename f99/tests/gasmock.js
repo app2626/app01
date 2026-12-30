@@ -60,13 +60,21 @@ class Sheet {
     this.fmt = fmt;
   }
   clearContents() { this.rows = []; }
-  deleteColumn(c) { this.rows.forEach(r => r.splice(c - 1, 1)); }
+  deleteColumn(c) {
+    this.rows.forEach(r => r.splice(c - 1, 1));
+    const fmt = {}; Object.keys(this.fmt).forEach(k => { const [r, x] = k.split(':').map(Number); if (x !== c) fmt[r + ':' + (x > c ? x - 1 : x)] = this.fmt[k]; }); this.fmt = fmt; // formats move with their columns
+  }
   insertColumnAfter(c) {
     this.maxCols = this.getMaxColumns() + 1; this.rows.forEach(r => { while (r.length < c) r.push(''); r.splice(c, 0, ''); });
     const fmt = {}; Object.keys(this.fmt).forEach(k => { const [r, x] = k.split(':').map(Number); fmt[r + ':' + (x > c ? x + 1 : x)] = this.fmt[k]; }); this.fmt = fmt; // formats move with their columns
   }
   // moveColumns(range, destinationIndex): destinationIndex is in pre-move coordinates (the block lands before the column currently there)
-  moveColumns(range, dest) { const from = range.c, n = range.nc, w = this.getLastColumn(); this.rows.forEach(r => { while (r.length < w) r.push(''); const cut = r.splice(from - 1, n); const at = (dest > from ? dest - n : dest) - 1; r.splice(at, 0, ...cut); }); }
+  moveColumns(range, dest) {
+    const from = range.c, n = range.nc, w = this.getLastColumn(), at = (dest > from ? dest - n : dest) - 1, move = a => a.splice(at, 0, ...a.splice(from - 1, n));
+    this.rows.forEach(r => { while (r.length < w) r.push(''); move(r); });
+    const cols = Array.from({ length: this.getMaxColumns() }, (x, i) => i + 1), fmt = {}; move(cols);
+    Object.keys(this.fmt).forEach(k => { const [r, c] = k.split(':').map(Number); fmt[r + ':' + (cols.indexOf(c) + 1)] = this.fmt[k]; }); this.fmt = fmt; // formats move with their columns
+  }
   setFrozenRows(n) { this.frozen = n; } getFrozenRows() { return this.frozen || 0; }
   getMaxColumns() { return Math.max(this.maxCols || 26, this.getLastColumn()); }
   getTabColor() { return this.tabColor || null; } setTabColor(c) { this.tabColor = c; return this; }
